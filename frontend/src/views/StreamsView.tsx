@@ -1,0 +1,176 @@
+import { useMemo, useState } from "react";
+import { api, GameSummary, Stream } from "../api";
+import { ago, fmtDay, fmtTime, hhmm, isoDate, usePoll } from "../util";
+import { RunForm, Pick } from "../components/RunForm";
+import { JobsPanel } from "../components/JobsPanel";
+
+type Day = { date: string; label: string; t0: number; t1: number; lanes: Map<number, Stream[]> };
+
+const streamEnd = (s: Stream) => s.start + (s.duration ?? Date.now() / 1000 - s.start);
+
+function groupByDay(streams: Stream[]): Day[] {
+  const days = new Map<string, Day>();
+  for (const s of streams) {
+    const d = new Date(s.start * 1000);
+    const key = isoDate(d);
+    let day = days.get(key);
+    if (!day) {
+      day = { date: key, label: fmtDay(d), t0: Infinity, t1: -Infinity, lanes: new Map() };
+      days.set(key, day);
+    }
+    day.t0 = Math.min(day.t0, s.start);
+    day.t1 = Math.max(day.t1, streamEnd(s));
+    if (!day.lanes.has(s.sheet)) day.lanes.set(s.sheet, []);
+    day.lanes.get(s.sheet)!.push(s);
+  }
+  // round the axis out to whole hours
+  for (const day of days.values()) {
+    day.t0 = Math.floor(day.t0 / 3600) * 3600;
+    day.t1 = Math.ceil(day.t1 / 3600) * 3600;
+  }
+  return [...days.values()].sort((a, b) => b.date.localeCompare(a.date));
+}
+
+export function StreamsView({ games }: { games: GameSummary[] }) {
+  const streams = usePoll(api.streams, 4000);
+  const jobs = usePoll(api.jobs, 2000);
+  const [pick, setPick] = useState<Pick | null>(null);
+  const [refreshErr, setRefreshErr] = useState("");
+
+  const list = streams.data?.streams ?? [];
+  const days = useMemo(() => groupByDay(list), [list]);
+  const sheets = useMemo(() => {
+    const s = new Set<number>([1, 2, 3, 4, 5]);
+    list.forEach((x) => s.add(x.sheet));
+    return [...s].sort((a, b) => a - b);
+  }, [list]);
+
+  const refresh = async () => {
+    try {
+      await api.refreshStreams();
+      setRefreshErr("");
+      streams.reload();
+    } catch (e) {
+      setRefreshErr((e as Error).message);
+    }
+  };
+
+  const status = streams.data?.refreshing
+    ? "Checking the club's channel…"
+    : `Updated ${ago(streams.data?.updated ?? 0)}`;
+
+  return (
+    <div className="layout-2">
+      <div>
+        <div className="bar">
+          <h1>Available streams</h1>
+          <span className="muted">{status}</span>
+          <button className="btn" onClick={refresh} disabled={streams.data?.refreshing}>
+            Refresh
+          </button>
+        </div>
+        <p className="muted small">
+          Each sheet streams a whole session as one video. Click a bar at roughly the time your game
+          started to fill in the form.
+        </p>
+        <div className="legend">
+          <span><i style={{ background: "#c9d6f5" }} />Replay available</span>
+          <span><i style={{ background: "#fbd3a3" }} />Still live</span>
+          <span><i style={{ background: "#e6e8ec" }} />All-sheets view (not usable)</span>
+          <span><i style={{ border: "2px solid var(--ok)", background: "rgba(31,138,76,.12)" }} />Already processed</span>
+        </div>
+        {(streams.error || streams.data?.error || refreshErr) && (
+          <div className="notice error">{streams.error || streams.data?.error || refreshErr}</div>
+        )}
+        {!list.length && streams.data?.refreshing && (
+          <p className="empty">Listing streams; this takes about a minute the first time.</p>
+        )}
+        {days.map((d) => (
+          <DayTimeline key={d.date} day={d} games={games} pick={pick} onPick={setPick} />
+        ))}
+      </div>
+      <aside>
+        <RunForm pick={pick} sheets={sheets} onSubmitted={jobs.reload} />
+        <JobsPanel jobs={jobs.data ?? []} />
+      </aside>
+    </div>
+  );
+}
+
+function DayTimeline({
+  day, games, pick, onPick,
+}: { day: Day; games: GameSummary[]; pick: Pick | null; onPick: (p: Pick) => void }) {
+  const span = day.t1 - day.t0;
+  const pct = (t: number) => `${((t - day.t0) / span) * 100}%`;
+  const hours: number[] = [];
+  for (let t = day.t0; t <= day.t1; t += 3600) hours.push(t);
+  const step = hours.length > 14 ? 2 : 1;
+
+  const clickBar = (e: React.MouseEvent<HTMLDivElement>, s: Stream) => {
+    const box = e.currentTarget.parentElement!.getBoundingClientRect();
+    const t = day.t0 + ((e.clientX - box.left) / box.width) * span;
+    const snapped = Math.round(t / 900) * 900; // nearest 15 min
+    const d = new Date(snapped * 1000);
+    onPick({ date: isoDate(d), time: hhmm(d), sheet: s.sheet, at: snapped });
+  };
+
+  const sheetGames = (sheet: number) =>
+    games.filter((g) => g.sheet === sheet && g.draw.startsWith(day.date));
+
+  return (
+    <div className="day">
+      <h3>{day.label}</h3>
+      <div className="axis" style={{ ["--hour" as string]: `${(3600 / span) * 100}%` }}>
+        {hours.map((t, i) =>
+          i % step ? null : (
+            <span key={t} style={{ left: pct(t) }}>{fmtTime(new Date(t * 1000)).replace(":00", "")}</span>
+          ),
+        )}
+      </div>
+      {[...day.lanes.entries()].sort((a, b) => a[0] - b[0]).map(([sheet, ss]) => (
+        <div className="lane" key={sheet}>
+          <div className="label">Sheet {sheet}</div>
+          <div className="track" style={{ ["--hour" as string]: `${(3600 / span) * 100}%` }}>
+            {ss.map((s) => {
+              const live = s.status === "is_live";
+              const mosaic = s.layout === "all";
+              const usable = !live && !mosaic;
+              const title = mosaic
+                ? "This stream shows all sheets at once; it can't be analysed."
+                : live
+                  ? "Still live: wait for the replay."
+                  : `${fmtTime(new Date(s.start * 1000))}–${fmtTime(new Date(streamEnd(s) * 1000))}. Click at your game's start.`;
+              return (
+                <div
+                  key={s.id}
+                  className={`stream${live ? " live" : ""}${mosaic ? " mosaic" : ""}`}
+                  style={{ left: pct(s.start), width: `calc(${pct(streamEnd(s))} - ${pct(s.start)})` }}
+                  title={title}
+                  onClick={usable ? (e) => clickBar(e, s) : undefined}
+                />
+              );
+            })}
+            {sheetGames(sheet).map((g) => {
+              const t = new Date(g.draw).getTime() / 1000;
+              const len = (g.stones_per_end === 10 ? 120 : 135) * 60;
+              return (
+                <a
+                  key={g.id}
+                  href={`#game/${g.id}`}
+                  className="game-mark"
+                  style={{ left: pct(t), width: `calc(${pct(t + len)} - ${pct(t)})` }}
+                  title={`Processed: ${g.name}. Click to open.`}
+                />
+              );
+            })}
+            {pick && pick.sheet === sheet && pick.date === day.date && (
+              <div className="pick" style={{ left: pct(pick.at) }} />
+            )}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+

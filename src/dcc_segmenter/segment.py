@@ -1,8 +1,5 @@
 """Segment a Detroit Curling Club multi-view stream into (end, stone) throws.
 
-Usage:
-    python segment.py VIDEO_OR_MOTION.npy OUT_DIR [--video VIDEO]
-
 Pipeline
   1. Motion energy per panel band at 5 fps (extract_motion.py).
   2. Direction of play: the two end-view cameras face each other, so for a
@@ -15,7 +12,9 @@ Pipeline
   4. Ends: consecutive throws with opposite direction start a new end.
      Stone numbers count 1..N within an end (16 fours, 10 doubles); >N is flagged.
 """
-import argparse, csv, os, subprocess, sys
+import os
+import subprocess
+
 import numpy as np
 
 FPS = 5
@@ -278,7 +277,7 @@ def detect(motion, stones_per_end=16, occ=None):
 def review_sheet(video, throws, out_png):
     """One row per throw: delivery frame + target house just before next throw."""
     import cv2
-    from layout import crop
+    from .layout import crop
     cap = cv2.VideoCapture(video)
 
     def grab(sec):
@@ -354,52 +353,3 @@ def label_checks(throws, n):
             why.append("team colour uncertain")
         for t in grp:
             t["check"] = "; ".join(why)
-
-
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("source", help="video file/URL, or a precomputed motion .npy")
-    ap.add_argument("out_dir")
-    ap.add_argument("--video", help="video for review sheet, teams and clips (if source is .npy)")
-    ap.add_argument("--stones-per-end", type=int, default=16, help="16 for fours, 10 for doubles")
-    ap.add_argument("--no-clips", action="store_true", help="skip cutting per-throw clips")
-    a = ap.parse_args()
-    os.makedirs(a.out_dir, exist_ok=True)
-    if a.source.endswith(".npy"):
-        motion_path, video = a.source, a.video
-    else:
-        motion_path, video = os.path.join(a.out_dir, "motion.npy"), a.source
-        subprocess.run([sys.executable, "extract_motion.py", video, motion_path], check=True)
-    occ = None
-    if video:
-        from teams import occupancy
-        occ_path = os.path.join(a.out_dir, "occupancy.npy")
-        if not os.path.exists(occ_path):
-            np.save(occ_path, occupancy(video))
-        occ = np.load(occ_path)
-    throws = detect(np.load(motion_path), a.stones_per_end, occ)
-    if video:
-        from teams import assign_teams
-        assign_teams(video, throws, a.stones_per_end)
-        label_checks(throws, a.stones_per_end)
-        if not a.no_clips:
-            export_clips(video, throws, os.path.join(a.out_dir, "clips"), a.stones_per_end)
-
-    with open(os.path.join(a.out_dir, "throws.csv"), "w", newline="") as f:
-        w = csv.writer(f)
-        w.writerow(["end", "stone", "team", "time_s", "timestamp", "direction", "clip", "check", "flag"])
-        for th in throws:
-            ts = f"{int(th['t'] // 60)}:{th['t'] % 60:04.1f}"
-            w.writerow([th["end"], th["stone"], th.get("team") or "", f"{th['t']:.1f}", ts, th["dir"],
-                        th.get("clip", ""), th.get("check", ""), th["flag"]])
-    for e in sorted({th["end"] for th in throws}):
-        ts = [th for th in throws if th["end"] == e]
-        first = ts[0].get("team") if ts[0]["stone"] % 2 else {"red": "yellow", "yellow": "red"}.get(ts[0].get("team"))
-        print(f"end {e}: {len(ts)} stones, {ts[0]['dir']}, first stone={first}, "
-              f"{ts[0]['t'] / 60:.1f}-{ts[-1]['t'] / 60:.1f} min")
-    if video:
-        review_sheet(video, throws, os.path.join(a.out_dir, "review.jpg"))
-
-
-if __name__ == "__main__":
-    main()

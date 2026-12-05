@@ -1,6 +1,7 @@
-"""Record a draw from the Detroit Curling Club live streams, then segment it.
+"""Record a draw from the live streams, then analyse it (fallback if replays
+ever stop being available; normally use `dcc-segment run`).
 
-    python capture_game.py --name "Tuesday Evening" --sheet 2 \
+    dcc-segment record --name "Tuesday Evening" --sheet 2 \
         [--start 2026-12-09T19:00] [--duration 135] [--stones-per-end 16]
 
 --sheet: a sheet number, a comma list (1,3), or "all" (every live sheet).
@@ -13,16 +14,17 @@
 Output: games/<YYYY-MM-DD_HHMM>_<name>/sheet<N>/{game.mp4, motion.npy,
         throws.csv, review.jpg}, plus capture.log.
 """
-import argparse, datetime as dt, json, os, re, signal, subprocess, sys, threading, time
+import argparse, datetime as dt, json, re, signal, subprocess, sys, threading, time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
+from . import pipeline
+
 CHANNEL_STREAMS = "https://www.youtube.com/@detroitcurlingclub/streams"
 FORMAT = "231/230/232"      # 480p (enough: analysis runs at 640x360), fallbacks
 SEG_SECONDS = 300           # recording chunk length; a crash loses at most one chunk
 HLS_SEG = 5                 # YouTube live HLS segment duration (s)
 MAX_BACKFILL = 3500         # rewind buffer is ~1 h
-PY = str(ROOT / ".venv" / "bin" / "python")
+YTDLP = [sys.executable, "-m", "yt_dlp", "--no-warnings"]
 
 
 def log(msg):
@@ -32,7 +34,7 @@ def log(msg):
 def live_sheets():
     """{sheet_number: video_id} for streams currently live on the channel."""
     out = subprocess.run(
-        ["yt-dlp", "--flat-playlist", "--playlist-end", "40",
+        [*YTDLP, "--flat-playlist", "--playlist-end", "40",
          "--print", "%(id)s\t%(live_status)s\t%(title)s", CHANNEL_STREAMS],
         capture_output=True, text=True, timeout=120).stdout
     found = {}
@@ -48,7 +50,7 @@ def live_sheets():
             result[sheet] = vids[0]
             continue
         def started(v):
-            ts = subprocess.run(["yt-dlp", "--print", "%(release_timestamp)s",
+            ts = subprocess.run([*YTDLP, "--print", "%(release_timestamp)s",
                                  f"https://www.youtube.com/watch?v={v}"],
                                 capture_output=True, text=True).stdout.strip()
             return int(ts) if ts.isdigit() else 0
@@ -69,7 +71,7 @@ def record(video_id, out_dir: Path, deadline: float, backfill: float):
     while time.time() < deadline - 5:
         attempt += 1
         try:
-            hls = subprocess.run(["yt-dlp", "-g", "-f", FORMAT, url], capture_output=True,
+            hls = subprocess.run([*YTDLP, "-g", "-f", FORMAT, url], capture_output=True,
                                  text=True, timeout=120).stdout.strip().splitlines()[0]
         except Exception as e:  # noqa: BLE001
             log(f"  {video_id}: could not resolve stream ({e}); retry in 30 s")
@@ -117,25 +119,16 @@ def record(video_id, out_dir: Path, deadline: float, backfill: float):
     return game
 
 
-def analyse(game: Path, out_dir: Path, stones_per_end: int):
-    motion = out_dir / "motion.npy"
-    subprocess.run([PY, str(ROOT / "extract_motion.py"), str(game), str(motion)],
-                   check=True, cwd=ROOT)
-    subprocess.run([PY, str(ROOT / "segment.py"), str(motion), str(out_dir),
-                    "--video", str(game), "--stones-per-end", str(stones_per_end)],
-                   check=True, cwd=ROOT)
-
-
-def main():
-    ap = argparse.ArgumentParser()
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="dcc-segment record")
     ap.add_argument("--name", required=True)
     ap.add_argument("--sheet", default="all")
     ap.add_argument("--start", help="draw start, local time, e.g. 2026-12-09T19:00")
     ap.add_argument("--duration", type=float, default=135, help="minutes from draw start")
     ap.add_argument("--stones-per-end", type=int, default=16)
     ap.add_argument("--only-date", help="YYYY-MM-DD; exit unless today matches")
-    ap.add_argument("--games-dir", default=str(ROOT / "games"))
-    a = ap.parse_args()
+    ap.add_argument("--games-dir", default="games")
+    a = ap.parse_args(argv)
 
     if a.only_date and dt.date.today().isoformat() != a.only_date:
         return
@@ -195,9 +188,9 @@ def main():
             continue
         log(f"sheet {sheet}: analysing {game}")
         try:
-            analyse(game, game.parent, a.stones_per_end)
+            pipeline.analyse(game, game.parent, a.stones_per_end)
             log(f"sheet {sheet}: done -> {game.parent / 'throws.csv'}")
-        except subprocess.CalledProcessError as e:
+        except (subprocess.CalledProcessError, OSError) as e:
             log(f"sheet {sheet}: analysis failed ({e})")
 
 

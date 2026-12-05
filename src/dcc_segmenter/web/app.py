@@ -1,0 +1,346 @@
+"""Local web app (FastAPI): browse streams, run the pipeline, watch and export throws.
+
+    dcc-segment web [--config CONFIG] [--output-dir games] [--port 8765]
+
+Runs on this computer only (127.0.0.1). Games are processed one at a time by a
+background worker; results are the same folders `dcc-segment run` writes.
+The React frontend (frontend/) is built into ./static and served at /.
+"""
+from __future__ import annotations
+
+import csv
+import datetime as dt
+import io
+import itertools
+import json
+import logging
+import queue
+import threading
+import time
+import zipfile
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Literal
+
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from .. import config, replays
+
+log = logging.getLogger(__name__)
+STATIC = Path(__file__).parent / "static"
+STREAM_LIST_MAX_AGE = 15 * 60      # s before a job re-reads the channel's stream list
+
+
+# ------------------------------------------------------------------ jobs
+@dataclass
+class Job:
+    id: int
+    name: str
+    start: str                      # draw start, ISO local time
+    sheet: int
+    stones_per_end: int
+    duration_min: float
+    preroll_min: float
+    redo: bool = False
+    status: str = "queued"          # queued | running | done | failed
+    created: float = field(default_factory=time.time)
+    game_id: str = ""               # "<folder>/sheet<N>", the results' location
+    message: str = ""
+    log: list[str] = field(default_factory=list)
+
+    def game(self) -> config.Game:
+        return config.Game(name=self.name, start=dt.datetime.fromisoformat(self.start),
+                           sheets=[self.sheet], stones_per_end=self.stones_per_end,
+                           duration_min=self.duration_min, preroll_min=self.preroll_min)
+
+
+class JobRequest(BaseModel):
+    start: dt.datetime = Field(description="draw start, local time")
+    sheet: int = Field(ge=1, le=12)
+    stones_per_end: Literal[16, 10] = 16
+    name: str = ""
+    duration_min: float | None = Field(default=None, ge=30, le=300)
+    preroll_min: float | None = Field(default=None, ge=0, le=90)
+    redo: bool = False
+
+
+class _JobLog(logging.Handler):
+    """Copies log lines emitted on the worker thread into the running job."""
+
+    def __init__(self, state: "State"):
+        super().__init__(logging.INFO)
+        self.state = state
+
+    def emit(self, record):
+        job = self.state.current
+        if job and record.threadName == "dcc-worker":
+            job.log.append(f"{time.strftime('%H:%M:%S')} {record.getMessage()}")
+            del job.log[:-200]
+
+
+class State:
+    def __init__(self, settings: config.Settings):
+        self.settings = settings
+        self.out = settings.output_dir
+        self.cache_path = self.out / "logs" / "stream_cache.json"
+        self.list_path = self.out / "logs" / "streams.json"
+        self.lock = threading.Lock()
+        self.jobs: dict[int, Job] = {}
+        self.ids = itertools.count(1)
+        self.queue: queue.Queue[Job] = queue.Queue()
+        self.current: Job | None = None
+        self.refreshing = False
+        self.refresh_error = ""
+        logging.getLogger("dcc_segmenter").addHandler(_JobLog(self))
+        threading.Thread(target=self._worker, name="dcc-worker", daemon=True).start()
+
+    # -- streams
+    def streams(self) -> dict:
+        try:
+            data = json.loads(self.list_path.read_text())
+        except (OSError, ValueError):
+            data = {"updated": 0, "streams": []}
+        return {**data, "refreshing": self.refreshing, "error": self.refresh_error}
+
+    def refresh_streams(self):
+        with self.lock:
+            if self.refreshing:
+                return
+            self.refreshing = True
+        threading.Thread(target=self._refresh, name="dcc-refresh", daemon=True).start()
+
+    def _refresh(self):
+        try:
+            with self.lock:
+                cache = replays.load_cache(self.cache_path)
+            streams = replays.list_streams(self.settings.channel, cache)
+            with self.lock:
+                replays.save_cache(self.cache_path, {**replays.load_cache(self.cache_path), **cache})
+                self.list_path.parent.mkdir(parents=True, exist_ok=True)
+                self.list_path.write_text(json.dumps({"updated": time.time(), "streams": streams}))
+            self.refresh_error = ""
+        except Exception as e:  # noqa: BLE001  (shown in the UI)
+            log.exception("stream refresh failed")
+            self.refresh_error = str(e)
+        finally:
+            self.refreshing = False
+
+    # -- jobs
+    def submit(self, req: JobRequest) -> Job:
+        spe = req.stones_per_end
+        job = Job(id=next(self.ids), start=req.start.isoformat(timespec="minutes"), sheet=req.sheet,
+                  stones_per_end=spe,
+                  name=req.name.strip() or f"Sheet {req.sheet} {req.start:%Y-%m-%d %H%M}",
+                  duration_min=req.duration_min or (120 if spe == 10 else 135),
+                  preroll_min=req.preroll_min if req.preroll_min is not None else self.settings.preroll_min,
+                  redo=req.redo)
+        job.game_id = f"{job.game().folder}/sheet{job.sheet}"
+        self.jobs[job.id] = job
+        self.queue.put(job)
+        return job
+
+    def _worker(self):
+        while True:
+            job = self.queue.get()
+            self.current, job.status = job, "running"
+            try:
+                self._run(job)
+            except Exception as e:  # noqa: BLE001
+                log.exception("job %s failed", job.id)
+                job.status, job.message = "failed", str(e)
+            finally:
+                self.current = None
+
+    def _run(self, job: Job):
+        with self.lock:
+            cache = replays.load_cache(self.cache_path)
+        listed = self.streams()
+        streams = [(s["id"], s["sheet"], s["status"]) for s in listed["streams"]]
+        if not streams or time.time() - listed["updated"] > STREAM_LIST_MAX_AGE:
+            log.info("checking the channel for streams")
+            streams = replays.stream_list(self.settings.channel)
+        ok = replays.process_game(job.game(), self.settings, streams, cache, redo=job.redo)
+        with self.lock:
+            replays.save_cache(self.cache_path, {**replays.load_cache(self.cache_path), **cache})
+        if ok:
+            job.status, job.message = "done", "finished"
+        else:
+            job.status = "failed"
+            job.message = next((line.split(": ", 2)[-1] for line in reversed(job.log)
+                                if f"sheet {job.sheet}:" in line), "no replay found")
+
+
+# ------------------------------------------------------------------ games on disk
+def _read_throws(path: Path) -> list[dict]:
+    with open(path, newline="") as f:
+        return list(csv.DictReader(f))
+
+
+def _game_summary(d: Path) -> dict:
+    src = {}
+    if (d / "source.json").exists():
+        try:
+            src = json.loads((d / "source.json").read_text())
+        except ValueError:
+            pass
+    rows = [r for r in _read_throws(d / "throws.csv") if not r["flag"].startswith("suspect")]
+    folder = d.parent.name
+    try:
+        draw = dt.datetime.strptime(folder[:15], "%Y-%m-%d_%H%M").isoformat(timespec="minutes")
+    except ValueError:
+        draw = ""
+    return {
+        "id": f"{folder}/{d.name}", "folder": folder, "sheet": int(d.name[5:] or 0),
+        "name": src.get("name") or folder[16:].replace("-", " "),
+        "draw": src.get("draw") or draw,
+        "throws": len(rows), "ends": len({r["end"] for r in rows}),
+        "checks": len({r["end"] for r in rows if r["check"]}),
+        "clips": sum(1 for r in rows if r["clip"]),
+        "stones_per_end": src.get("stones_per_end"),
+        "video": src.get("video", ""),
+        "has_game_video": (d / "game.mp4").exists(),
+        "has_review": (d / "review.jpg").exists(),
+    }
+
+
+# ------------------------------------------------------------------ zip streaming
+class _Sink(io.RawIOBase):
+    """Unseekable write target: ZipFile then writes data descriptors, so the
+    archive can be streamed while it's built."""
+
+    def __init__(self):
+        self.chunks: list[bytes] = []
+
+    def writable(self):
+        return True
+
+    def write(self, b):
+        self.chunks.append(bytes(b))
+        return len(b)
+
+    def pop(self) -> bytes:
+        data, self.chunks = b"".join(self.chunks), []
+        return data
+
+
+def _zip_stream(files: list[tuple[str, Path | bytes]]):
+    """Yield a ZIP (stored: clips are already compressed video) as it's built."""
+    sink = _Sink()
+    with zipfile.ZipFile(sink, "w", zipfile.ZIP_STORED, allowZip64=True) as z:
+        for name, src in files:
+            if isinstance(src, bytes):
+                z.writestr(name, src)
+            else:
+                info = zipfile.ZipInfo(name, time.localtime(src.stat().st_mtime)[:6])
+                with z.open(info, "w", force_zip64=True) as w, open(src, "rb") as f:
+                    while chunk := f.read(1 << 20):
+                        w.write(chunk)
+                        yield sink.pop()
+            yield sink.pop()
+    yield sink.pop()
+
+
+# ------------------------------------------------------------------ app
+def create_app(settings: config.Settings) -> FastAPI:
+    app = FastAPI(title="DCC Stream Segmenter", docs_url="/api/docs", openapi_url="/api/openapi.json")
+    state = State(settings)
+    out = settings.output_dir.resolve()
+    app.state.dcc = state
+
+    def sheet_dir(folder: str, sheet: str) -> Path:
+        d = (out / folder / sheet).resolve()
+        if out not in d.parents or not (d / "throws.csv").exists():
+            raise HTTPException(404, "game not found")
+        return d
+
+    @app.get("/api/streams")
+    def streams():
+        data = state.streams()
+        if not data["streams"] and not data["refreshing"] and not data["error"]:
+            state.refresh_streams()
+            data["refreshing"] = True
+        return data
+
+    @app.post("/api/streams/refresh", status_code=202)
+    def refresh():
+        state.refresh_streams()
+        return {"refreshing": True}
+
+    @app.get("/api/jobs")
+    def jobs():
+        return [asdict(j) for j in sorted(state.jobs.values(), key=lambda j: -j.id)]
+
+    @app.post("/api/jobs", status_code=202)
+    def submit(req: JobRequest):
+        dur = req.duration_min or (120 if req.stones_per_end == 10 else 135)
+        if dt.datetime.now() < req.start + dt.timedelta(minutes=dur):
+            raise HTTPException(400, "That game hasn't finished yet, so its replay isn't complete.")
+        return asdict(state.submit(req))
+
+    @app.get("/api/games")
+    def games():
+        found = []
+        for f in out.glob("*/sheet*/throws.csv"):
+            try:
+                found.append(_game_summary(f.parent))
+            except (OSError, ValueError, KeyError):
+                continue
+        return sorted(found, key=lambda g: g["draw"], reverse=True)
+
+    @app.get("/api/games/{folder}/{sheet}")
+    def game(folder: str, sheet: str):
+        d = sheet_dir(folder, sheet)
+        return {**_game_summary(d), "rows": _read_throws(d / "throws.csv")}
+
+    @app.get("/api/games/{folder}/{sheet}/export.zip")
+    def export(folder: str, sheet: str, clips: str | None = Query(None, description="comma-separated clip names")):
+        d = sheet_dir(folder, sheet)
+        rows = _read_throws(d / "throws.csv")
+        if clips:
+            wanted = set(clips.split(","))
+            rows = [r for r in rows if r["clip"] in wanted]
+        rows = [r for r in rows if r["clip"] and (d / "clips" / r["clip"]).exists()]
+        if not rows:
+            raise HTTPException(404, "no clips to export")
+        buf = io.StringIO()
+        w = csv.DictWriter(buf, fieldnames=list(rows[0]))
+        w.writeheader()
+        w.writerows(rows)
+        base = f"{folder}_{sheet}"
+        files: list[tuple[str, Path | bytes]] = [(f"{base}/throws.csv", buf.getvalue().encode())]
+        files += [(f"{base}/{r['clip']}", d / "clips" / r["clip"]) for r in rows]
+        fname = f"{base}{'_selection' if clips else ''}.zip"
+        return StreamingResponse(_zip_stream(files), media_type="application/zip",
+                                 headers={"Content-Disposition": f'attachment; filename="{fname}"'})
+
+    @app.get("/media/{path:path}")
+    def media(path: str, download: bool = False):
+        full = (out / path).resolve()
+        if out not in full.parents or not full.is_file() or full.suffix not in (".mp4", ".jpg"):
+            raise HTTPException(404)
+        return FileResponse(full, filename=full.name if download else None,
+                            content_disposition_type="attachment" if download else "inline")
+
+    if (STATIC / "index.html").exists():
+        app.mount("/", StaticFiles(directory=STATIC, html=True), name="frontend")
+    else:
+        @app.get("/", response_class=HTMLResponse)
+        def no_frontend():
+            return ("<h1>Frontend not built</h1><p>Run <code>npm install && npm run build</code> "
+                    "in <code>frontend/</code>, or use the dev server (<code>npm run dev</code>).</p>")
+    return app
+
+
+def serve(settings: config.Settings, host="127.0.0.1", port=8765, open_browser=True):
+    import uvicorn
+    settings.output_dir.mkdir(parents=True, exist_ok=True)
+    app = create_app(settings)
+    url = f"http://{host}:{port}/"
+    if open_browser:
+        import webbrowser
+        threading.Timer(1.5, lambda: webbrowser.open(url)).start()
+    print(f"dcc-segment web: {url}  (results in {settings.output_dir.resolve()}; Ctrl-C to stop)")
+    uvicorn.run(app, host=host, port=port, log_level="warning")

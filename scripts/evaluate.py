@@ -1,13 +1,16 @@
-"""Per-end throw counts on the recorded games (expected 16 or 10 per completed end).
+"""Developer check: per-end throw counts on recorded test games.
 
-    python evaluate.py
+Needs the motion.npy / occupancy.npy files of those games locally (not in
+git). Expected 16 (fours) or 10 (doubles) throws per completed end.
+
+    python scripts/evaluate.py
 """
 import sys
 from pathlib import Path
 import numpy as np
-import segment as S
+from dcc_segmenter import segment as S
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 # (name, motion file, occupancy file, stones per end, number of completed
 #  ends to score -- later ends are post-game or an unfinished end)
 G2 = ROOT / "games/2026-12-03_1900_Thursday-Competitive-2026-12-03/sheet2"

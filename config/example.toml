@@ -1,0 +1,39 @@
+# Example season config. Copy it (e.g. to config/my_games.toml), list your
+# games, then either run it now or schedule it:
+#
+#   dcc-segment run config/my_games.toml               # process finished games now
+#   dcc-segment schedule install config/my_games.toml  # ...and every hour from now on
+#
+# Games are fetched from the club's YouTube replays once the draw is over, so
+# your computer doesn't need to be on during the game. Editing this file never
+# needs a reinstall: the hourly job re-reads it.
+
+[settings]                 # everything here is optional (defaults shown)
+output_dir = "games"       # where results go, relative to the folder you run from
+preroll_min = 15           # start the cut this long before the draw time
+settle_min = 15            # wait this long after the draw window before fetching
+max_age_days = 21          # stop retrying a game this long after it was played
+clips = true               # cut one clip per throw
+
+# One [[draw]] per game: the draw start (local time) and your sheet.
+[[draw]]
+name = "Thursday Competitive 2026-12-10"
+start = "2026-12-10T19:00"
+sheet = 1
+
+# Doubles: 10 stones per end. duration_min = how long after the draw start
+# to keep (default 135 = a full 2h15m draw slot).
+[[draw]]
+name = "Wednesday Doubles 2026-12-23"
+start = "2026-12-23T07:00"
+sheet = 4
+stones_per_end = 10
+duration_min = 120
+
+# A weekly league: every <weekday> at <time>, looking back two weeks.
+# sheet = "all" processes every sheet that streamed.
+[[league]]
+name = "Tuesday Evening"
+weekday = "tue"
+time = "19:00"
+sheet = 3
