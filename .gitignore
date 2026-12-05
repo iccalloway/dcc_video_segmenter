@@ -1,0 +1,6 @@
+games/*
+data/*
+out/*
+frames/*
+schedule.toml
+__pycache__/
