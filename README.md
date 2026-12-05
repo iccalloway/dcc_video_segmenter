@@ -83,8 +83,8 @@ docker compose --profile schedule up -d
 - **Logs:** `docker compose logs -f`. **Stop:** `docker compose down`.
 - **Settings**, as environment variables or in a `.env` file next to
   `docker-compose.yml`:
-  - `DCC_CONFIG`: the config file in `config/` that the scheduler runs
-    (default `schedule.toml`).
+  - `DCC_CONFIG`: the config file in `config/` that the scheduler runs and
+    the web app reads its settings from (default `schedule.toml`).
   - `DCC_PORT`: the web app's port (default 8765).
   - `DCC_TZ`: the club's time zone, used to read draw times (default
     `America/Detroit`).
@@ -109,6 +109,39 @@ docker compose --profile schedule up -d
   ```bash
   docker compose run --rm web run /data/config/schedule.toml --dry-run
   ```
+
+### Google Drive in Docker
+
+The image includes rclone. Its sign-in lives in `rclone/rclone.conf` in this
+folder (git-ignored; anyone with that file can reach the Drive account, so
+don't share it). Set it up once, either way:
+
+- **On the Docker machine:** run rclone's setup in the container. Name the
+  remote `gdrive`, choose Google Drive, and answer **n** to "Use web browser
+  to automatically authenticate?". rclone then prints a `rclone authorize`
+  command to run on any computer with a browser and rclone installed; paste
+  the token it gives back into the prompt.
+
+  ```bash
+  docker compose run --rm web rclone config
+  ```
+
+- **Or copy an existing setup:** if you've already run `rclone config` on
+  another computer, copy its config file (`rclone config file` shows where it
+  is) to `rclone/rclone.conf` here.
+
+Then add `upload = "gdrive:DCC Clips"` to `[settings]` in your
+`config/schedule.toml` and restart (`docker compose --profile schedule up -d`).
+Both the scheduler and the web app read that file, so games from either are
+uploaded. To check the connection, or to upload games already processed:
+
+```bash
+docker compose run --rm web rclone lsd gdrive:
+```
+
+```bash
+docker compose run --rm web upload /data/config/schedule.toml
+```
 
 ## Command line
 
@@ -161,7 +194,10 @@ so the league can watch clips without running the tool.
    ```
 
    The sign-in is stored in rclone's own config on your computer, not in this
-   project.
+   project. When rclone asks for a scope, `drive.file` limits it to the files
+   it creates rather than your whole Drive (let rclone create the `DCC Clips`
+   folder; with this scope it can't see one you make by hand). (Using Docker? See
+   [Google Drive in Docker](#google-drive-in-docker).)
 
 2. Add the destination to your config's `[settings]`:
 

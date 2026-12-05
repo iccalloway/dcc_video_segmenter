@@ -120,6 +120,10 @@ def main(argv=None):
             sys.exit('The web app needs extra packages: pip install -e ".[web]"')
         from pathlib import Path
         from . import config
+        if a.config and not Path(a.config).exists():
+            # e.g. Docker passes config/schedule.toml before anyone has made one
+            logging.warning("no config at %s: using default settings", a.config)
+            a.config = None
         settings = config.load(a.config)[0] if a.config else config.Settings()
         if a.output_dir:
             settings.output_dir = Path(a.output_dir)

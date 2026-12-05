@@ -3,6 +3,7 @@
 #
 #   docker compose up -d --build               # web app: http://localhost:8765
 #   docker compose --profile schedule up -d    # plus hourly runs of config/schedule.toml
+#   docker compose run --rm web rclone config  # connect Google Drive for `upload`
 #   docker compose logs -f                     # follow progress
 #   docker compose down                        # stop
 
@@ -18,6 +19,9 @@ x-common: &common
   volumes:
     - ./games:/data/games
     - ./config:/data/config:ro
+    # rclone.conf (the Google Drive sign-in for the `upload` setting); writable
+    # because rclone saves renewed tokens. Never commit this folder.
+    - ./rclone:/data/rclone
 
 services:
   web:
@@ -27,6 +31,9 @@ services:
     # only on a network you trust.
     ports:
       - "127.0.0.1:${DCC_PORT:-8765}:8765"
+    # same config as the scheduler, for settings such as `upload`
+    command: ["web", "--host", "0.0.0.0", "--no-browser",
+              "--config", "/data/config/${DCC_CONFIG:-schedule.toml}"]
 
   scheduler:
     <<: *common

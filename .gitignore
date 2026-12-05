@@ -4,6 +4,9 @@ data/
 out/
 frames/
 
+# rclone sign-in (Google Drive token): never commit
+rclone/
+
 # personal configs (keep only the examples in git)
 config/*.toml
 !config/example.toml
