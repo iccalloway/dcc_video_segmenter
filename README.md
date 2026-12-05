@@ -59,6 +59,54 @@ The web app and the commands below share the same `games/` folder, so games
 processed either way show up in both. To read settings such as `output_dir`
 from a config, use `dcc-segment web --config config/my_games.toml`.
 
+## Docker
+
+Instead of installing Python and ffmpeg, you can run the tool in
+[Docker](https://docs.docker.com/get-docker/) (Docker Desktop on macOS or
+Windows). From this folder:
+
+```bash
+docker compose up -d --build
+```
+
+This builds the image and starts the web app at <http://localhost:8765>.
+Results go to `games/` in this folder, just as with a local install.
+
+To also process the games in a config every hour (the Docker equivalent of
+`dcc-segment schedule install`), put the config at `config/schedule.toml` and
+start the `schedule` profile:
+
+```bash
+docker compose --profile schedule up -d
+```
+
+- **Logs:** `docker compose logs -f`. **Stop:** `docker compose down`.
+- **Settings**, as environment variables or in a `.env` file next to
+  `docker-compose.yml`:
+  - `DCC_CONFIG`: the config file in `config/` that the scheduler runs
+    (default `schedule.toml`).
+  - `DCC_PORT`: the web app's port (default 8765).
+  - `DCC_TZ`: the club's time zone, used to read draw times (default
+    `America/Detroit`).
+- **Other machines:** the web app only accepts connections from the computer
+  running it. It has no login and can start downloads, so only open it to a
+  network you trust, by changing the `ports` line in `docker-compose.yml` to
+  `"8765:8765"`.
+- **Updating:** YouTube changes often break downloads until yt-dlp catches up.
+  Rebuild to get the latest yt-dlp:
+
+  ```bash
+  docker compose build --pull --no-cache && docker compose up -d
+  ```
+
+- **Linux:** the container runs as user ID 1000. If `games/` belongs to
+  another user, run `sudo chown -R 1000 games` once.
+- **Other commands** run in the image, for example a dry run:
+
+  ```bash
+  docker compose run --rm web run /data/config/schedule.toml --dry-run
+  ```
+
 ## Command line
 
 1. Copy an example config and list your games:
@@ -129,9 +177,10 @@ git.
 |---|---|
 | `dcc-segment run CONFIG` | Fetch and analyse every finished game in the config that has no results yet. Use `--dry-run` to only show what it would do, `--game TEXT` to only run games whose name contains TEXT, and `--redo` to re-analyse games that already have results (reusing the downloaded video). |
 | `dcc-segment analyse VIDEO OUT_DIR` | Analyse a video file you already have. Use `--stones-per-end 10` for doubles and `--no-clips` to skip cutting clips. |
-| `dcc-segment web` | Open the web app. `--port`, `--output-dir`, `--config` for settings, `--no-browser`. |
+| `dcc-segment web` | Open the web app. `--port`, `--host` (`0.0.0.0` to accept other machines), `--output-dir`, `--config` for settings, `--no-browser`. |
 | `dcc-segment schedule install CONFIG` | Run that config every hour in the background (macOS launchd; on other systems it prints a crontab line). |
 | `dcc-segment schedule list` / `uninstall [CONFIG]` | Show or remove scheduled jobs. |
+| `dcc-segment schedule run CONFIG` | Run that config now and then hourly in the foreground (`--every MIN` to change), for Docker or a server. |
 | `dcc-segment record --name N --sheet S --start T` | Record a live stream instead of using the replay (only needed if replays stop being available). |
 | `dcc-segment doctor` | Check that ffmpeg and yt-dlp are available. |
 
@@ -194,7 +243,7 @@ Code: [`src/dcc_segmenter/`](src/dcc_segmenter/) (Python) and
 - `segment.py`: ends and throws, clips, review sheet.
 - `handle.py`: stone colour.
 - `teams.py`: house stone counts, numbering and teams.
-- `scheduler.py`: the hourly job.
+- `scheduler.py`: the hourly job (launchd, cron, or a foreground loop).
 - `web/app.py`: the web app's API (FastAPI).
 - `live.py`: live recording.
 - `layout.py`: the camera panel positions.

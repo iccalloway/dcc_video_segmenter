@@ -1,0 +1,33 @@
+# Results go to ./games and configs are read from ./config, the same folders
+# the command-line tool uses, so games processed either way show up in both.
+#
+#   docker compose up -d --build               # web app: http://localhost:8765
+#   docker compose --profile schedule up -d    # plus hourly runs of config/schedule.toml
+#   docker compose logs -f                     # follow progress
+#   docker compose down                        # stop
+
+x-common: &common
+  build: .
+  image: dcc-segmenter:latest
+  restart: unless-stopped
+  environment:
+    TZ: ${DCC_TZ:-America/Detroit}
+  volumes:
+    - ./games:/data/games
+    - ./config:/data/config:ro
+
+services:
+  web:
+    <<: *common
+    # Only this computer can open the app. The app has no login and can start
+    # downloads, so to share it on your network change this to "8765:8765"
+    # only on a network you trust.
+    ports:
+      - "127.0.0.1:${DCC_PORT:-8765}:8765"
+
+  scheduler:
+    <<: *common
+    profiles: ["schedule"]
+    command: ["schedule", "run", "/data/config/${DCC_CONFIG:-schedule.toml}"]
+    healthcheck:
+      disable: true

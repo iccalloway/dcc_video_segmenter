@@ -2,8 +2,8 @@
 
     dcc-segment run CONFIG [--dry-run] [--game TEXT] [--redo]
     dcc-segment analyse VIDEO OUT_DIR [--stones-per-end 10] [--no-clips]
-    dcc-segment schedule install CONFIG | list | uninstall [CONFIG]
-    dcc-segment web [--config CONFIG] [--output-dir games] [--port 8765]
+    dcc-segment schedule install CONFIG | list | uninstall [CONFIG] | run CONFIG
+    dcc-segment web [--config CONFIG] [--output-dir games] [--host H] [--port 8765]
     dcc-segment record --name NAME --sheet N [--start ...]   (live fallback)
     dcc-segment doctor
 """
@@ -54,10 +54,15 @@ def main(argv=None):
     ss.add_parser("list", help="show installed jobs")
     ss.add_parser("uninstall", help="remove jobs (all, or the one for CONFIG)").add_argument(
         "config", nargs="?")
+    sr = ss.add_parser("run", help="run in the foreground every hour (for Docker and servers)")
+    sr.add_argument("config")
+    sr.add_argument("--every", type=int, default=60, metavar="MIN", help="minutes between runs")
 
     p = sub.add_parser("web", help="open the web app (browse streams, run games, watch and export)")
     p.add_argument("--config", help="take settings (output_dir, channel, ...) from this config")
     p.add_argument("--output-dir", help="where results go (default: games, or the config's)")
+    p.add_argument("--host", default="127.0.0.1",
+                   help="address to listen on (0.0.0.0 to allow other machines, e.g. in Docker)")
     p.add_argument("--port", type=int, default=8765)
     p.add_argument("--no-browser", action="store_true", help="don't open a browser tab")
 
@@ -76,7 +81,8 @@ def main(argv=None):
         problems = _check_tools()
         print("\n".join(problems) or "ok: ffmpeg and yt-dlp found")
         return 1 if problems else 0
-    if a.cmd in ("run", "analyse", "analyze", "web") and (problems := _check_tools()):
+    if (a.cmd in ("run", "analyse", "analyze", "web")
+            or (a.cmd == "schedule" and a.action == "run")) and (problems := _check_tools()):
         sys.exit("\n".join(problems))
 
     if a.cmd == "run":
@@ -95,11 +101,13 @@ def main(argv=None):
         settings = config.load(a.config)[0] if a.config else config.Settings()
         if a.output_dir:
             settings.output_dir = Path(a.output_dir)
-        serve(settings, port=a.port, open_browser=not a.no_browser)
+        serve(settings, host=a.host, port=a.port, open_browser=not a.no_browser)
     elif a.cmd == "schedule":
         from . import scheduler
         if a.action == "install":
             print(scheduler.install(a.config))
+        elif a.action == "run":
+            scheduler.loop(a.config, a.every * 60)
         elif a.action == "list":
             print(scheduler.describe())
         else:
