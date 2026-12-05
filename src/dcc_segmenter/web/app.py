@@ -245,7 +245,7 @@ def _zip_stream(files: list[tuple[str, Path | bytes]]):
 
 # ------------------------------------------------------------------ app
 def create_app(settings: config.Settings) -> FastAPI:
-    app = FastAPI(title="DCC throw clips", docs_url="/api/docs", openapi_url="/api/openapi.json")
+    app = FastAPI(title="DCC Stream Segmenter", docs_url="/api/docs", openapi_url="/api/openapi.json")
     state = State(settings)
     out = settings.output_dir.resolve()
     app.state.dcc = state
