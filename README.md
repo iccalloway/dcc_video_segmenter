@@ -144,6 +144,50 @@ docker compose --profile schedule up -d
    like with no reinstall. Results land in `games/` under the folder you ran
    the install from, and the log is `games/logs/replays.log`.
 
+## Google Drive
+
+Processed games can be copied to Google Drive (or Dropbox, OneDrive, S3 and
+[many others](https://rclone.org/overview/)) with [rclone](https://rclone.org),
+so the league can watch clips without running the tool.
+
+1. Install rclone and connect it to Google Drive once. Name the remote
+   `gdrive` when it asks; it opens a browser to sign in to the Google account
+   the clips should go to (a club account is best if the clips are for the
+   whole league).
+
+   ```bash
+   brew install rclone
+   rclone config
+   ```
+
+   The sign-in is stored in rclone's own config on your computer, not in this
+   project.
+
+2. Add the destination to your config's `[settings]`:
+
+   ```toml
+   [settings]
+   upload = "gdrive:DCC Clips"
+   ```
+
+From then on, every game is uploaded as soon as it's processed, to
+`DCC Clips/<game>/sheet<N>/` in that Drive: the clips, `throws.csv` and
+`review.jpg`. The full game video isn't uploaded, since it's already on
+YouTube (set `upload_video = true` to include it). Games already processed
+are uploaded on the next run, and failed uploads are retried every run. To
+upload right away:
+
+```bash
+dcc-segment upload config/my_games.toml --dry-run   # show what would be uploaded
+dcc-segment upload config/my_games.toml
+```
+
+A re-analysed game replaces its files in Drive. Local copies are kept. The web
+app shows "Saved to …" on uploaded games, and uploads games it processes if
+you start it with `dcc-segment web --config config/my_games.toml`.
+
+Sharing the Drive folder with the league is up to you, in Google Drive.
+
 ## Config reference
 
 ```toml
@@ -153,6 +197,8 @@ preroll_min = 15           # start the cut this early (games often start before 
 settle_min = 15            # wait this long after the draw window before fetching
 max_age_days = 21          # stop retrying a game after this (raise it for old games)
 clips = true               # cut one clip per throw
+upload = ""                # rclone destination, e.g. "gdrive:DCC Clips" ("" = off)
+upload_video = false       # also upload the full game video
 
 [[draw]]                   # one game
 name = "Wednesday Doubles 2026-12-02"
@@ -185,6 +231,7 @@ git.
 | `dcc-segment schedule list` / `uninstall [CONFIG]` | Show or remove scheduled jobs. |
 | `dcc-segment schedule run CONFIG` | Run that config now and then hourly in the foreground (`--every MIN` to change), for Docker or a server. |
 | `dcc-segment record --name N --sheet S --start T` | Record a live stream instead of using the replay (only needed if replays stop being available). |
+| `dcc-segment upload CONFIG` | Upload processed games not yet uploaded to the config's `upload` destination. `--to REMOTE` to override it, `--game TEXT`, `--force` to upload again, `--dry-run`. |
 | `dcc-segment doctor` | Check that ffmpeg and yt-dlp are available. |
 
 ## Output
@@ -207,6 +254,7 @@ For each game and sheet: `games/<date>_<time>_<name>/sheet<N>/`
   target house afterwards. It's the quickest way to eyeball the labels.
 - `game.mp4`: the downloaded game, plus `motion.npy`, `occupancy.npy` and
   `source.json` (cached analysis and which replay was used).
+- `upload.json`: where and when the sheet was uploaded (only with `upload`).
 
 Disk use is roughly 0.7 GB per game video plus 0.6 GB of clips.
 
@@ -247,6 +295,7 @@ Code: [`src/dcc_segmenter/`](src/dcc_segmenter/) (Python) and
 - `handle.py`: stone colour.
 - `teams.py`: house stone counts, numbering and teams.
 - `scheduler.py`: the hourly job (launchd, cron, or a foreground loop).
+- `upload.py`: uploads with rclone.
 - `web/app.py`: the web app's API (FastAPI).
 - `live.py`: live recording.
 - `layout.py`: the camera panel positions.
