@@ -5,16 +5,21 @@ that runs at load and hourly, wrapped in `caffeinate -i` so the Mac stays awake
 while a run is going. The Mac doesn't need to be on during games: a missed
 hour runs at the next wake. The config is re-read on every run, so editing it
 needs no reinstall. Other systems: prints a crontab line to add instead.
+
+`loop()` (`dcc-segment schedule run CONFIG`) does the same in the foreground,
+for containers and servers where a process supervisor keeps it running.
 """
 from __future__ import annotations
 
 import datetime as dt
+import logging
 import os
 import platform
 import plistlib
 import shlex
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from . import config
@@ -105,3 +110,19 @@ def uninstall(config_path=None) -> str:
     for p in jobs:
         _unload(p)
     return "\n".join(f"removed {p.stem}" for p in jobs) or "nothing to remove"
+
+
+def loop(config_path, interval: int = INTERVAL):
+    """Run the config now and then every `interval` seconds, forever.
+    A failed run is logged and retried at the next interval."""
+    from . import replays
+    log = logging.getLogger(__name__)
+    config.load(config_path)                        # fail now on a bad config
+    log.info("running %s every %d min", config_path, interval // 60)
+    while True:
+        started = time.monotonic()
+        try:
+            replays.process(config_path)
+        except Exception:
+            log.exception("run failed; retrying in %d min", interval // 60)
+        time.sleep(max(60.0, interval - (time.monotonic() - started)))
