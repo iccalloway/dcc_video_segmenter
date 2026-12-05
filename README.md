@@ -88,6 +88,8 @@ docker compose --profile schedule up -d
   - `DCC_PORT`: the web app's port (default 8765).
   - `DCC_TZ`: the club's time zone, used to read draw times (default
     `America/Detroit`).
+  - `DCC_UID`, `DCC_GID`: who owns `games/` if Docker has to create it
+    (default 1000).
 - **Other machines:** the web app only accepts connections from the computer
   running it. It has no login and can start downloads, so only open it to a
   network you trust, by changing the `ports` line in `docker-compose.yml` to
@@ -99,8 +101,9 @@ docker compose --profile schedule up -d
   docker compose build --pull --no-cache && docker compose up -d
   ```
 
-- **Linux:** the container runs as user ID 1000. If `games/` belongs to
-  another user, run `sudo chown -R 1000 games` once.
+- **File ownership:** results are written as the user who owns `games/`. If
+  `games/` doesn't exist yet, it's created for user and group 1000; set
+  `DCC_UID` and `DCC_GID` (your `id -u` and `id -g`) to use another.
 - **Other commands** run in the image, for example a dry run:
 
   ```bash

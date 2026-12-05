@@ -12,6 +12,9 @@ x-common: &common
   restart: unless-stopped
   environment:
     TZ: ${DCC_TZ:-America/Detroit}
+    # who owns new results if games/ doesn't exist yet (otherwise its owner)
+    PUID: ${DCC_UID:-1000}
+    PGID: ${DCC_GID:-1000}
   volumes:
     - ./games:/data/games
     - ./config:/data/config:ro

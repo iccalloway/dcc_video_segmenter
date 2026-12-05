@@ -25,10 +25,10 @@ RUN pip install --no-cache-dir ".[web]"
 ENV TZ=America/Detroit \
     PYTHONUNBUFFERED=1
 
-RUN useradd --create-home --uid 1000 dcc \
- && mkdir -p /data/games /data/config \
- && chown -R dcc:dcc /data
-USER dcc
+RUN mkdir -p /data/games /data/config
+# The entrypoint starts as root, makes /data/games writable, then runs
+# dcc-segment as the folder's owner (see docker-entrypoint.sh).
+COPY --chmod=755 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 # output_dir "games" in configs resolves to /data/games (the mounted volume)
 WORKDIR /data
 
@@ -36,5 +36,5 @@ EXPOSE 8765
 HEALTHCHECK --interval=60s --timeout=5s --start-period=20s \
   CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/api/games', timeout=4)"
 
-ENTRYPOINT ["dcc-segment"]
+ENTRYPOINT ["docker-entrypoint.sh"]
 CMD ["web", "--host", "0.0.0.0", "--no-browser"]
