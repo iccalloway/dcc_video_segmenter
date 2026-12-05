@@ -1,104 +1,252 @@
-# Curling throw segmentation
+# dcc-segmenter
 
-Splits a Detroit Curling Club sheet stream into individual throws, each
-labelled by end, stone number and team colour, and cuts one video clip per
-throw. Uses only the fixed camera panels (motion + stone colour); no ML.
+Turns a Detroit Curling Club sheet stream into **one video clip per thrown
+stone**, named by end, stone number and team colour:
+
+```
+games/2026-12-03_1900_Thursday-Competitive/sheet2/clips/
+    E01_S01_yellow.mp4   E01_S02_red.mp4   ...   E06_S16_red.mp4
+```
+
+Pick a game in the web app (or list your games in a config file). The tool
+downloads it from the club's YouTube replays after it's over, finds every
+throw and cuts the clips, which you can watch in the browser or download.
+Your computer doesn't need to be on during the game, and no machine learning
+or GPU is involved.
+
+## Install
+
+You need Python 3.11+ and [ffmpeg](https://ffmpeg.org/). On macOS with
+[Homebrew](https://brew.sh):
+
+```bash
+brew install python ffmpeg
+```
+
+Then, from this folder:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[web]"      # or `pip install -e .` for the command line only
+dcc-segment doctor
+```
+
+`doctor` should print `ok`. In a new terminal, run `source .venv/bin/activate`
+again before using `dcc-segment` (or call `.venv/bin/dcc-segment` directly).
+
+## Web app
+
+```bash
+dcc-segment web
+```
+
+This opens <http://127.0.0.1:8765> in your browser. The app runs only on your
+computer.
+
+- **Streams** shows every recent sheet stream on the club's channel as a
+  timeline per day. Click a sheet's bar at roughly the time your game started
+  to fill in the form, choose fours or doubles, and press **Process game**.
+  Jobs run one at a time, and their progress shows in the Jobs panel. Games
+  already processed are outlined in green.
+- **Games** lists processed games. Open one to:
+  - watch each throw's clip, or jump to that moment in the full game;
+  - step through throws with ← / →;
+  - filter by colour;
+  - download one clip, a selection, or all clips plus `throws.csv` as a zip.
+
+The web app and the commands below share the same `games/` folder, so games
+processed either way show up in both. To read settings such as `output_dir`
+from a config, use `dcc-segment web --config config/my_games.toml`.
+
+## Command line
+
+1. Copy an example config and list your games:
+
+   ```bash
+   cp config/example.toml config/my_games.toml
+   ```
+
+   ```toml
+   [[draw]]
+   name = "Thursday Competitive 2026-12-03"
+   start = "2026-12-03T19:00"     # draw start, local time
+   sheet = 2
+   ```
+
+2. Process games that have already been played:
+
+   ```bash
+   dcc-segment run config/my_games.toml --dry-run   # shows which replay each game uses
+   dcc-segment run config/my_games.toml
+   ```
+
+   It takes about 5–10 minutes per game, mostly downloading.
+
+3. Optionally, have upcoming games processed automatically every hour:
+
+   ```bash
+   dcc-segment schedule install config/my_games.toml
+   ```
+
+   The hourly job re-reads the config each time, so add games whenever you
+   like with no reinstall. Results land in `games/` under the folder you ran
+   the install from, and the log is `games/logs/replays.log`.
+
+## Config reference
+
+```toml
+[settings]                 # optional; defaults shown
+output_dir = "games"       # relative to the folder you run from
+preroll_min = 15           # start the cut this early (games often start before the draw time)
+settle_min = 15            # wait this long after the draw window before fetching
+max_age_days = 21          # stop retrying a game after this (raise it for old games)
+clips = true               # cut one clip per throw
+
+[[draw]]                   # one game
+name = "Wednesday Doubles 2026-12-02"
+start = "2026-12-02T07:00"
+sheet = 4                  # a number, "1,3", or "all"
+stones_per_end = 10        # 16 = fours (default), 10 = doubles
+duration_min = 120         # minutes after the draw start to keep (default 135)
+preroll_min = 20           # per-game override of the setting
+
+[[league]]                 # weekly: checks the last two weeks of occurrences
+name = "Tuesday Evening"
+weekday = "tue"
+time = "19:00"
+sheet = 3
+```
+
+There are two worked examples: [`config/example.toml`](config/example.toml)
+for a season and [`config/example-past-games.toml`](config/example-past-games.toml)
+for games already played. Your own configs in `config/` are not committed to
+git.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `dcc-segment run CONFIG` | Fetch and analyse every finished game in the config that has no results yet. Use `--dry-run` to only show what it would do, `--game TEXT` to only run games whose name contains TEXT, and `--redo` to re-analyse games that already have results (reusing the downloaded video). |
+| `dcc-segment analyse VIDEO OUT_DIR` | Analyse a video file you already have. Use `--stones-per-end 10` for doubles and `--no-clips` to skip cutting clips. |
+| `dcc-segment web` | Open the web app. `--port`, `--output-dir`, `--config` for settings, `--no-browser`. |
+| `dcc-segment schedule install CONFIG` | Run that config every hour in the background (macOS launchd; on other systems it prints a crontab line). |
+| `dcc-segment schedule list` / `uninstall [CONFIG]` | Show or remove scheduled jobs. |
+| `dcc-segment record --name N --sheet S --start T` | Record a live stream instead of using the replay (only needed if replays stop being available). |
+| `dcc-segment doctor` | Check that ffmpeg and yt-dlp are available. |
 
 ## Output
 
-For each game: `games/<date>_<time>_<name>/sheet<N>/`
-- `clips/E03_S07_yellow.mp4`: one clip per throw, from ~5 s before the delivery
-  until the stone settles (max 40 s, or until the next delivery).
-- `throws.csv`: end, stone, team, time in the video, direction, clip name, and
-  a `check` column for ends whose labels need a look (see below).
-- `review.jpg`: per throw, the delivery frame and the target house afterwards.
-- `game.mp4` (the full game cut), `motion.npy`, `source.json`.
+For each game and sheet: `games/<date>_<time>_<name>/sheet<N>/`
 
-`direction` is `to_scoreboard_end` (the house in the left panel, scoreboard
-behind it) or `to_window_end` (right panel, clubhouse windows behind it).
-House colours differ per sheet, so they aren't used as names.
+- `clips/E03_S07_yellow.mp4`: one clip per throw, from about 5 s before the
+  release until the stone settles (20–40 s). Clip starts snap to the video's
+  keyframes, so a clip can begin up to 5 s earlier.
+- `throws.csv`: one row per throw, with these columns:
+  - `end`, `stone`, `team`: which throw it is.
+  - `time_s`, `timestamp`: position in `game.mp4`.
+  - `direction`: `to_scoreboard_end` or `to_window_end`.
+  - `clip`: the clip's file name.
+  - `check`: problems with the throw's end, such as an undetected stone
+    (which has no clip) or an uncertain colour.
+  - `flag`: problems with that one throw, such as a stone that looked the
+    other colour, or `suspect` for practice or post-game throws (no clip).
+- `review.jpg`: a contact sheet with, for each throw, the delivery and the
+  target house afterwards. It's the quickest way to eyeball the labels.
+- `game.mp4`: the downloaded game, plus `motion.npy`, `occupancy.npy` and
+  `source.json` (cached analysis and which replay was used).
 
-## Scheduled processing (from YouTube replays)
-
-The club streams each sheet for a whole session (several draws) and keeps the
-replay public afterwards, so games are fetched **after** they're played and
-the Mac doesn't need to be on during the game.
-
-1. List your games in `schedule.toml` (see `schedule.example.toml`): one
-   `[[draw]]` per game with start time and sheet, or a weekly `[[league]]`.
-   `stones_per_end = 10` for doubles. Edits apply on the next hourly run.
-2. `.venv/bin/python install_schedule.py` (once) installs a launchd job that
-   runs `process_pending.py` every hour (`--list`, `--uninstall`).
-
-For each game whose draw window has ended, `process_pending.py` finds that
-sheet's replay, downloads only the game (from 15 min before the draw time,
-since games often start early, `preroll_min`), then segments it, assigns
-teams and cuts clips. Games retry hourly until done; after 21 days they're
-marked `GAVE_UP`. Log: `games/logs/replays.log`. `--dry-run` shows what's
-pending. Disk: ~0.7 GB per game video plus ~0.6 GB of clips.
-
-Manual: `.venv/bin/python segment.py VIDEO OUT_DIR` (or `MOTION.npy OUT_DIR
---video VIDEO`), `--no-clips` to skip clips. `capture_game.py` still records a
-live stream by hand if replays ever disappear.
+Disk use is roughly 0.7 GB per game video plus 0.6 GB of clips.
 
 ## How it works
 
-- `extract_motion.py`: decodes at 5 fps via ffmpeg (~1 min per hour of video);
-  records changed-pixel fractions per panel band.
-- `segment.py`:
-  - **Direction of play**: the two end cameras face each other. For a throw,
-    the delivery-end camera's near zone fires first and the other's ~5–9 s
-    later. A 90 s sliding cross-correlation gives the direction over time;
-    flips under 3 min are merged away (shortest first).
-  - **Throws**: a near-camera burst followed 3–16 s later by a far-camera
-    burst, at least 30 s after the previous throw, and with motion reaching
-    the target house's overhead 8–30 s later (rejects players walking back up
-    the sheet).
-  - **Ends from the stones**: when the video is available, `teams.occupancy`
-    counts yellow stones in each house every 5 s (static paint masked out).
-    An end closes when its house is cleared, so each interval between clears
-    is one end, played toward the house cleared at its close. Where that
-    signal is missing (before the game, after it), the motion direction is
-    used.
-  - **Throws** also count with no far-camera burst when the target house
-    clearly reacts (doubles: fewer sweepers, the skip stands in the house).
-  - **Ends + repair**: a direction change starts a new end. Then each end is
-    repaired using the fixed stone count: weak extras (no house arrival and a
-    short-window direction that disagrees) are dropped; doubtful throws at a
-    boundary move to the neighbouring end when one end is short and the other
-    long; any remaining excess drops the least convincing throws. Groups of
-    fewer than half an end (practice, post-game, next draw warming up) are
-    flagged `suspect` and get no clips.
-- `teams.py`: counts yellow handles in the target house before and after each
-  throw (yellow is visible on every sheet; red isn't on Sheet 2's red houses).
-  One majority vote per end decides which colour threw the odd stones.
-  Doubles (`stones_per_end = 10`): the pre-placed stones decide instead (the
-  team whose stone is the guard throws first). If a yellow stone lands
-  before the end's first detected throw, that end is numbered from 2.
-- `evaluate.py`: per-end counts on the recorded test games.
+The club's stream shows four fixed camera views: an end camera looking at
+each house, plus two overhead house cameras. Everything is measured from those
+views.
 
-## Accuracy (4 recordings: 15 fours ends, 6 doubles ends)
+1. **Ends.** The tool counts yellow stones in each house over time. An end is
+   over when its house is cleared, and it was played toward that house. Where
+   that signal is missing (before or after the game), the direction of play
+   comes from motion instead: the two end cameras face each other, so a
+   throw sets off movement at the delivery end first and the far end a few
+   seconds later.
+2. **Throws.** A throw is detected as movement at the delivery end, followed
+   by the stone and sweepers reaching the target house 8–30 s later. Throws
+   are at least 30 s apart.
+3. **Stone colour.** Just after release, the stone slides toward the
+   delivery-end camera across open ice. The tool finds it (a grey granite
+   body with a coloured handle on bare ice, moving) and reads the handle
+   colour over several frames.
+4. **Numbering.** Colours alternate within an end, so two same-colour throws
+   in a row mean a throw went undetected between them, and the numbering skips
+   one there. In doubles, the pre-placed stones also tell which team throws
+   first (the team whose stone is the guard).
+5. **Clips** are cut from the downloaded game with ffmpeg, without
+   re-encoding.
 
-- Ends and directions: all correct (`evaluate.py`).
-- Fours: every completed end has 16 throws.
-- Doubles (one game, Sheet 4): 56 of 60 throws found (ends 10, 9, 10, 9, 10,
-  8); two of the misses are an end's first stone, which is detected and
-  numbered around. The last end ran short of time or lost two throws.
-- Team colour: correct in every end checkable against the scoreboard (the
-  team that scores throws first next end): 5/5 fours, 5/5 doubles. End 1 of
-  a game can't be checked this way.
-- The `check` column marks ends with a missed throw (stone numbers after the
-  miss may be one off, and so the team) or a weak colour vote. Look at
-  `review.jpg` for those ends.
+Code: [`src/dcc_segmenter/`](src/dcc_segmenter/) (Python) and
+[`frontend/`](frontend/) (React web app).
 
-## Known limits
+- `config.py`: reads the config file.
+- `replays.py`: finds and downloads replays.
+- `pipeline.py`: runs the analysis steps for one video.
+- `motion.py`: motion features.
+- `segment.py`: ends and throws, clips, review sheet.
+- `handle.py`: stone colour.
+- `teams.py`: house stone counts, numbering and teams.
+- `scheduler.py`: the hourly job.
+- `web/app.py`: the web app's API (FastAPI).
+- `live.py`: live recording.
+- `layout.py`: the camera panel positions.
 
-- Tuned on two sheets and one night; other sheets/lighting may need tweaks.
-- Assumes all throws in an end go one way and a known stones-per-end
-  (`--stones-per-end`, 10 for doubles; doubles tested on one game).
-- End detection from stones needs yellow stones in the house at the end of
-  an end; an end where only red stones remain falls back to motion.
-- Thrown stones that leave no trace (thrown through the house, hogged) give
-  weak colour evidence; the per-end vote absorbs a few of those.
-- Clip starts snap to the video's keyframes (every 5 s), so a clip can start
-  up to 5 s earlier than planned.
+## Accuracy
+
+Tested on 3 fours games (15 ends) and 1 doubles game (6 ends) from December
+2026, on Sheets 1, 2 and 4:
+
+- Ends and directions were correct in every game.
+- **Fours:** every completed end had all 16 throws detected.
+- **Doubles:** 56 of 60 throws were detected. Doubles has fewer sweepers, so
+  a throw leaves less motion. Missed throws are named in the `check` column,
+  and the numbering skips them.
+- **Team colours:** the colour read from the stone matches the final label
+  for 249 of 253 readable throws. The first thrower of each end matches the
+  scoreboard (the team that scored throws first in the next end) in every end
+  that could be checked.
+
+## Limitations
+
+- The tool relies on the club's camera layout and YouTube channel. Streams
+  must be titled "Sheet N". A "Sheet N" stream that actually shows all sheets
+  in one mosaic is detected and skipped.
+- It was tuned on Sheets 1, 2 and 4 under December 2026 lighting. Other
+  sheets, or a changed camera layout, may need adjustments (see
+  `layout.py` and the thresholds in `segment.py` / `handle.py`).
+- Finding ends from the houses needs yellow stones in the house at the end
+  of an end. An end finishing with only red stones falls back to the motion
+  direction.
+- A stone hidden by a broom or sweeper for the whole delivery can't be read
+  directly. Its colour then comes from alternation.
+- Replays have to still be on YouTube. The club has kept them so far.
+
+## Development
+
+```bash
+pip install -e ".[dev]"
+pytest                       # unit tests (no video needed)
+python scripts/evaluate.py   # per-end counts on the test games (needs local game data)
+```
+
+The frontend is React + TypeScript built with Vite. You only need Node.js to
+change it; the built files are committed in `src/dcc_segmenter/web/static/`,
+so `pip install` users don't need Node.
+
+```bash
+cd frontend
+npm install
+npm run dev      # http://localhost:5173, with live reload; API calls go to a running `dcc-segment web`
+npm run build    # writes the production bundle into src/dcc_segmenter/web/static/
+```
+
+The API is documented at <http://127.0.0.1:8765/api/docs> while the app is
+running.

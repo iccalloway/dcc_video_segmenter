@@ -1,7 +1,5 @@
 """Sample the video at 5 fps and record per-panel motion features.
 
-    python extract_motion.py VIDEO OUT.npy
-
 Columns:
   0        time (s)
   1..12    fraction of changed pixels, 4 panels x 3 bands (top/mid/bottom),
@@ -13,9 +11,11 @@ Columns:
            toward it (down: walking back to the hack).
 Frames are decoded by ffmpeg (multithreaded, scaled to 640x360 grey).
 """
-import subprocess, sys
+import subprocess
+
 import numpy as np
-from layout import crop, PANELS
+
+from .layout import PANELS, crop
 
 FPS = 5
 W, H = 640, 360
@@ -35,10 +35,11 @@ def frames(path):
     p.wait()
 
 
-def main(path, out):
+def extract(path) -> np.ndarray:
+    """Motion features for the whole video, one row per 1/FPS s."""
     import cv2
     prev, rows = {}, []
-    for t, g in frames(path):
+    for t, g in frames(str(path)):
         g = cv2.GaussianBlur(g, (5, 5), 0)
         r = [t]
         cents = []
@@ -55,9 +56,4 @@ def main(path, out):
                 cents.append(float((ys * np.arange(len(ys))).sum() / tot / len(ys)) if tot > 150 else np.nan)
             prev[name] = c
         rows.append(r + cents)
-    np.save(out, np.array(rows))
-    print(len(rows), "samples")
-
-
-if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2])
+    return np.array(rows)

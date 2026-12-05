@@ -1,6 +1,19 @@
-games/*
-data/*
-out/*
-frames/*
-schedule.toml
+# outputs and local data
+games/
+data/
+out/
+frames/
+
+# personal configs (keep only the examples in git)
+config/*.toml
+!config/example.toml
+!config/example-past-games.toml
+
+# python
 __pycache__/
+*.egg-info/
+.venv/
+.pytest_cache/
+build/
+dist/
+.DS_Store

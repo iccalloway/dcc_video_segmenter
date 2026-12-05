@@ -9,7 +9,7 @@ Votes are summed over the first seconds of the delivery.
 """
 import cv2
 import numpy as np
-from layout import crop
+from .layout import crop
 
 def candidates(panel):
     """[(colour, x, y, w, h)]: stone-shaped objects on the ice and the colour
@@ -39,7 +39,12 @@ def candidates(panel):
         # on bare ice: ice just above and below (not a sleeve on a body)
         m = max(2, h // 3)
         above, below = ice[max(0, y - m):y, x:x + w], ice[y + h:y + h + m, x:x + w]
-        if not above.size or not below.size or above.mean() < 0.6 or below.mean() < 0.6:
+        if not above.size or not below.size or above.mean() < 0.45 or below.mean() < 0.45:
+            continue
+        # nothing dark (legs) in the lane just ahead of it: rules out hands
+        # and grips held against a light sweater
+        ahead = val[y + h:y + 4 * h, x:x + w]
+        if ahead.size and (ahead < 90).mean() > 0.25:
             continue
         # granite: grey body in the lower half (broom heads have none)
         low = lab[y + h // 2:y + h, x:x + w] == i

@@ -1,0 +1,111 @@
+"""dcc-segment: split curling game videos into one clip per thrown stone.
+
+    dcc-segment run CONFIG [--dry-run] [--game TEXT] [--redo]
+    dcc-segment analyse VIDEO OUT_DIR [--stones-per-end 10] [--no-clips]
+    dcc-segment schedule install CONFIG | list | uninstall [CONFIG]
+    dcc-segment web [--config CONFIG] [--output-dir games] [--port 8765]
+    dcc-segment record --name NAME --sheet N [--start ...]   (live fallback)
+    dcc-segment doctor
+"""
+from __future__ import annotations
+
+import argparse
+import logging
+import shutil
+import sys
+
+from . import __version__
+
+
+def _check_tools() -> list[str]:
+    problems = []
+    if not shutil.which("ffmpeg"):
+        problems.append("ffmpeg not found on PATH (macOS: brew install ffmpeg)")
+    try:
+        import yt_dlp  # noqa: F401
+    except ImportError:
+        problems.append("yt-dlp missing from this Python (pip install -e .)")
+    return problems
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="dcc-segment", description=__doc__.split("\n\n")[0])
+    ap.add_argument("--version", action="version", version=__version__)
+    ap.add_argument("-q", "--quiet", action="store_true", help="only warnings and errors")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    p = sub.add_parser("run", help="fetch and analyse every finished game in a config")
+    p.add_argument("config", help="games config (TOML), e.g. config/my_games.toml")
+    p.add_argument("--dry-run", action="store_true", help="show what would be fetched")
+    p.add_argument("--game", metavar="TEXT", help="only games whose name contains TEXT")
+    p.add_argument("--redo", action="store_true",
+                   help="re-analyse games that already have results (keeps downloaded video)")
+
+    p = sub.add_parser("analyse", aliases=["analyze"], help="analyse a local game video")
+    p.add_argument("video")
+    p.add_argument("out_dir")
+    p.add_argument("--stones-per-end", type=int, default=16, choices=(16, 10),
+                   help="16 for fours (default), 10 for doubles")
+    p.add_argument("--no-clips", action="store_true", help="skip cutting per-throw clips")
+
+    p = sub.add_parser("schedule", help="run a config every hour in the background")
+    ss = p.add_subparsers(dest="action", required=True)
+    ss.add_parser("install", help="install the hourly job").add_argument("config")
+    ss.add_parser("list", help="show installed jobs")
+    ss.add_parser("uninstall", help="remove jobs (all, or the one for CONFIG)").add_argument(
+        "config", nargs="?")
+
+    p = sub.add_parser("web", help="open the web app (browse streams, run games, watch and export)")
+    p.add_argument("--config", help="take settings (output_dir, channel, ...) from this config")
+    p.add_argument("--output-dir", help="where results go (default: games, or the config's)")
+    p.add_argument("--port", type=int, default=8765)
+    p.add_argument("--no-browser", action="store_true", help="don't open a browser tab")
+
+    sub.add_parser("record", help="record a draw from the live stream (fallback)", add_help=False)
+    sub.add_parser("doctor", help="check that ffmpeg and yt-dlp are available")
+
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["record"]:
+        from . import live
+        return live.main(argv[1:])
+    a = ap.parse_args(argv)
+    logging.basicConfig(level=logging.WARNING if a.quiet else logging.INFO,
+                        format="[%(asctime)s] %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
+
+    if a.cmd == "doctor":
+        problems = _check_tools()
+        print("\n".join(problems) or "ok: ffmpeg and yt-dlp found")
+        return 1 if problems else 0
+    if a.cmd in ("run", "analyse", "analyze", "web") and (problems := _check_tools()):
+        sys.exit("\n".join(problems))
+
+    if a.cmd == "run":
+        from . import replays
+        replays.process(a.config, dry_run=a.dry_run, only=a.game, redo=a.redo)
+    elif a.cmd in ("analyse", "analyze"):
+        from . import pipeline
+        pipeline.analyse(a.video, a.out_dir, a.stones_per_end, clips=not a.no_clips)
+    elif a.cmd == "web":
+        try:
+            from .web.app import serve
+        except ImportError:
+            sys.exit('The web app needs extra packages: pip install -e ".[web]"')
+        from pathlib import Path
+        from . import config
+        settings = config.load(a.config)[0] if a.config else config.Settings()
+        if a.output_dir:
+            settings.output_dir = Path(a.output_dir)
+        serve(settings, port=a.port, open_browser=not a.no_browser)
+    elif a.cmd == "schedule":
+        from . import scheduler
+        if a.action == "install":
+            print(scheduler.install(a.config))
+        elif a.action == "list":
+            print(scheduler.describe())
+        else:
+            print(scheduler.uninstall(a.config))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

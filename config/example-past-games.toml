@@ -1,0 +1,21 @@
+# Games that were already played: run once with
+#
+#   dcc-segment run config/example-past-games.toml
+#
+# Each game's replay must still be on the club's YouTube channel.
+
+[settings]
+max_age_days = 365         # allow old games (the default gives up after 21 days)
+
+[[draw]]
+name = "Thursday Competitive 2026-12-03"
+start = "2026-12-03T19:00"
+sheet = 2
+preroll_min = 20           # this game started about 8 minutes early
+
+[[draw]]
+name = "Wednesday Doubles 2026-12-02"
+start = "2026-12-02T07:00"
+sheet = 4
+stones_per_end = 10
+duration_min = 120

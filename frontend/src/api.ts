@@ -1,0 +1,109 @@
+// Typed client for the dcc-segment web API (src/dcc_segmenter/web/app.py).
+
+export type Stream = {
+  id: string;
+  sheet: number;
+  start: number; // epoch seconds
+  duration: number | null; // seconds; null while live
+  status: "was_live" | "is_live" | "is_upcoming" | string;
+  layout?: "single" | "all" | "unknown";
+};
+
+export type StreamList = {
+  updated: number;
+  streams: Stream[];
+  refreshing: boolean;
+  error: string;
+};
+
+export type Job = {
+  id: number;
+  name: string;
+  start: string;
+  sheet: number;
+  stones_per_end: number;
+  duration_min: number;
+  preroll_min: number;
+  status: "queued" | "running" | "done" | "failed";
+  game_id: string;
+  message: string;
+  log: string[];
+};
+
+export type JobRequest = {
+  start: string; // "YYYY-MM-DDTHH:MM", local time
+  sheet: number;
+  stones_per_end: 16 | 10;
+  name?: string;
+  duration_min?: number;
+  preroll_min?: number;
+  redo?: boolean;
+};
+
+export type GameSummary = {
+  id: string; // "<folder>/sheet<N>"
+  folder: string;
+  sheet: number;
+  name: string;
+  draw: string;
+  throws: number;
+  ends: number;
+  checks: number;
+  clips: number;
+  stones_per_end: number | null;
+  video: string;
+  has_game_video: boolean;
+  has_review: boolean;
+};
+
+export type Throw = {
+  end: string;
+  stone: string;
+  team: "yellow" | "red" | "";
+  time_s: string;
+  timestamp: string;
+  direction: string;
+  clip: string;
+  check: string;
+  flag: string;
+};
+
+export type Game = GameSummary & { rows: Throw[] };
+
+async function call<T>(url: string, init?: RequestInit): Promise<T> {
+  const r = await fetch(url, init);
+  if (!r.ok) {
+    let msg = `${r.status} ${r.statusText}`;
+    try {
+      const body = await r.json();
+      msg = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail);
+    } catch {
+      /* not JSON */
+    }
+    throw new Error(msg);
+  }
+  return r.json();
+}
+
+export const api = {
+  streams: () => call<StreamList>("/api/streams"),
+  refreshStreams: () => call<{ refreshing: boolean }>("/api/streams/refresh", { method: "POST" }),
+  jobs: () => call<Job[]>("/api/jobs"),
+  submitJob: (req: JobRequest) =>
+    call<Job>("/api/jobs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(req),
+    }),
+  games: () => call<GameSummary[]>("/api/games"),
+  game: (id: string) => call<Game>(`/api/games/${id}`),
+};
+
+export const media = {
+  clip: (gameId: string, clip: string) => `/media/${gameId}/clips/${encodeURIComponent(clip)}`,
+  clipDownload: (gameId: string, clip: string) => `${media.clip(gameId, clip)}?download=true`,
+  gameVideo: (gameId: string) => `/media/${gameId}/game.mp4`,
+  review: (gameId: string) => `/media/${gameId}/review.jpg`,
+  exportZip: (gameId: string, clips?: string[]) =>
+    `/api/games/${gameId}/export.zip` + (clips ? `?clips=${encodeURIComponent(clips.join(","))}` : ""),
+};
