@@ -5,6 +5,7 @@ games
 data
 out
 frames
+rclone
 config
 frontend
 scripts

@@ -9,6 +9,8 @@ A config lists games to process and, optionally, settings:
     settle_min = 15                 # wait this long after a game before fetching it
     max_age_days = 21               # stop retrying a game after this
     clips = true                    # cut one video clip per throw
+    upload = "gdrive:DCC Clips"     # copy results here with rclone ("" = off)
+    upload_video = false            # also upload the full game video
 
     [[draw]]                        # one game
     name = "Thursday Competitive"
@@ -44,6 +46,8 @@ class Settings:
     max_age_days: float = 21
     lookback_days: int = 14
     clips: bool = True
+    upload: str = ""              # rclone destination, e.g. "gdrive:DCC Clips"; "" = off
+    upload_video: bool = False    # also upload game.mp4 (it's on YouTube already)
 
 
 @dataclass
