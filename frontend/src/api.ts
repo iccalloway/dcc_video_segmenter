@@ -87,24 +87,24 @@ async function call<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  streams: () => call<StreamList>("/api/streams"),
-  refreshStreams: () => call<{ refreshing: boolean }>("/api/streams/refresh", { method: "POST" }),
-  jobs: () => call<Job[]>("/api/jobs"),
+  streams: () => call<StreamList>("api/streams"),
+  refreshStreams: () => call<{ refreshing: boolean }>("api/streams/refresh", { method: "POST" }),
+  jobs: () => call<Job[]>("api/jobs"),
   submitJob: (req: JobRequest) =>
-    call<Job>("/api/jobs", {
+    call<Job>("api/jobs", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(req),
     }),
-  games: () => call<GameSummary[]>("/api/games"),
-  game: (id: string) => call<Game>(`/api/games/${id}`),
+  games: () => call<GameSummary[]>("api/games"),
+  game: (id: string) => call<Game>(`api/games/${id}`),
 };
 
 export const media = {
-  clip: (gameId: string, clip: string) => `/media/${gameId}/clips/${encodeURIComponent(clip)}`,
+  clip: (gameId: string, clip: string) => `media/${gameId}/clips/${encodeURIComponent(clip)}`,
   clipDownload: (gameId: string, clip: string) => `${media.clip(gameId, clip)}?download=true`,
-  gameVideo: (gameId: string) => `/media/${gameId}/game.mp4`,
-  review: (gameId: string) => `/media/${gameId}/review.jpg`,
+  gameVideo: (gameId: string) => `media/${gameId}/game.mp4`,
+  review: (gameId: string) => `media/${gameId}/review.jpg`,
   exportZip: (gameId: string, clips?: string[]) =>
-    `/api/games/${gameId}/export.zip` + (clips ? `?clips=${encodeURIComponent(clips.join(","))}` : ""),
+    `api/games/${gameId}/export.zip` + (clips ? `?clips=${encodeURIComponent(clips.join(","))}` : ""),
 };
