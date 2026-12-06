@@ -33,8 +33,12 @@ def rclone(tmp_path, monkeypatch):
         f"open({str(calls)!r}, 'a').write(json.dumps(sys.argv[1:]) + '\\n')\n"
         "if sys.argv[1] == 'listremotes':\n"
         "    print('gdrive:  drive\\nbox:     box'); sys.exit(0)\n"
+        # like Drive: --stat on a folder has no ID; its parent's listing does
+        "if sys.argv[1] == 'lsjson' and '--stat' in sys.argv:\n"
+        "    print(json.dumps({'Path': '', 'Name': '', 'IsDir': True})); sys.exit(0)\n"
         "if sys.argv[1] == 'lsjson':\n"
-        "    print(json.dumps({'Path': 'x', 'IsDir': True, 'ID': 'F1D'})); sys.exit(0)\n"
+        "    print(json.dumps([{'Name': n, 'IsDir': True, 'ID': 'F1D'}\n"
+        "                      for n in ('sheet2', 'x', 'DCC Clips')])); sys.exit(0)\n"
         f"if pathlib.Path({str(fail)!r}).exists():\n"
         "    print('Failed to sync: directory not found', file=sys.stderr); sys.exit(1)\n")
     script.chmod(0o755)
@@ -116,9 +120,12 @@ def test_upload_keeps_drive_folder_link(games, rclone):
     assert upload.status(d)["link"] == "https://drive.google.com/drive/folders/F1D"
 
 
-def test_no_link_for_other_remotes(rclone):
-    assert upload.web_link("box:DCC/x") == ""
+def test_drive_links_come_from_the_parent_listing(rclone):
     assert upload.web_link("gdrive:DCC/x").endswith("/F1D")
+    assert upload.web_link("gdrive:DCC Clips/").endswith("/F1D")   # top level
+    assert upload.web_link("gdrive:DCC/missing") == ""
+    assert upload.web_link("gdrive:") == ""
+    assert upload.web_link("box:DCC/x") == ""                      # not Drive
 
 
 def test_missing_links_are_added(games, rclone):

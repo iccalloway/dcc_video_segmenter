@@ -60,15 +60,27 @@ def _remote_types() -> dict[str, str]:
 def web_link(remote_path: str) -> str:
     """Browser link to a Google Drive folder ("gdrive:DCC Clips/x"), or "" if
     the remote isn't Google Drive, the folder doesn't exist or rclone fails."""
-    remote = remote_path.partition(":")[0]
+    remote, _, path = remote_path.partition(":")
     if not shutil.which(RCLONE) or _remote_types().get(remote) != "drive":
         return ""
-    try:
-        r = subprocess.run([RCLONE, "lsjson", "--stat", remote_path],
-                           capture_output=True, text=True, timeout=60)
-        folder_id = json.loads(r.stdout).get("ID", "") if r.returncode == 0 else ""
-    except (OSError, ValueError, AttributeError, subprocess.TimeoutExpired):
+    # Drive gives no ID for the folder rclone is pointed at, so list its
+    # parent and take the ID from the folder's entry there.
+    parent, _, name = path.strip("/").rpartition("/")
+    if not name:
         return ""
+    try:
+        r = subprocess.run([RCLONE, "lsjson", "--dirs-only", f"{remote}:{parent}"],
+                           capture_output=True, text=True, timeout=60)
+        if r.returncode:
+            err = (r.stderr.strip().splitlines() or ["unknown error"])[-1]
+            log.warning("no Drive link for %s: %s", remote_path, err)
+            return ""
+        folder_id = next((e.get("ID", "") for e in json.loads(r.stdout) if e.get("Name") == name), "")
+    except (OSError, ValueError, AttributeError, subprocess.TimeoutExpired) as e:
+        log.warning("no Drive link for %s: %s", remote_path, e)
+        return ""
+    if not folder_id:
+        log.warning("no Drive link for %s: folder not found", remote_path)
     return f"https://drive.google.com/drive/folders/{folder_id}" if folder_id else ""
 
 
