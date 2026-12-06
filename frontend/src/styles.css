@@ -154,3 +154,38 @@ form .btn.primary { width: 100%; justify-content: center; padding: 9px; margin-t
 .swatch.inline { display: inline-block; margin-left: 8px; vertical-align: -1px; }
 .warn-text { color: var(--warn); }
 a.btn[aria-disabled="true"] { opacity: .45; pointer-events: none; }
+
+/* games calendar */
+.cal-head { display: flex; align-items: center; gap: 8px; margin: 6px 0 10px; }
+.cal-head h2 { margin: 0 6px; min-width: 150px; text-align: center; }
+.cal-head .btn { padding: 4px 10px; }
+.cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); background: var(--line); gap: 1px;
+  border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.cal-wd { background: #f8f9fb; padding: 6px 8px; font-size: 12px; color: var(--muted); font-weight: 550; }
+.cal-day { background: var(--panel); min-height: 104px; padding: 6px; display: flex; flex-direction: column; gap: 3px; }
+.cal-day.out { background: #fafbfc; }
+.cal-day.out .cal-date { color: #b8bec8; }
+.cal-date { font-size: 12.5px; color: var(--muted); margin-bottom: 2px; }
+.cal-day.today .cal-date { color: var(--accent); font-weight: 650; }
+.cal-wd-inline { display: none; }
+.cal-game { display: block; padding: 3px 6px 4px; border-radius: 4px; font-size: 12px; line-height: 1.3;
+  background: #eef2fc; color: var(--ink); border-left: 3px solid var(--accent); min-width: 0; }
+.cal-game .meta { display: flex; align-items: center; gap: 6px; font-size: 11px; }
+.cal-game:hover { background: #dfe7fa; }
+.cal-game .t { color: var(--muted); flex: none; font-variant-numeric: tabular-nums; }
+.cal-game .n { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  font-weight: 550; overflow-wrap: anywhere; }
+.cal-game .s { color: var(--accent); font-weight: 600; flex: none; }
+.warn-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); flex: none; }
+.legend-note { margin: 8px 0 20px; }
+.legend-note .warn-dot { vertical-align: 0; margin-right: 2px; }
+
+/* phones: a list of the days that have games */
+@media (max-width: 760px) {
+  .cal { display: block; background: none; border: 0; }
+  .cal-wd, .cal-day.none, .cal-day.out { display: none; }
+  .cal-day { min-height: 0; border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 8px; padding: 8px 10px; }
+  .cal-wd-inline { display: inline; }
+  .cal-game { font-size: 13px; padding: 6px 8px; }
+  .cal-head h2 { min-width: 0; }
+}

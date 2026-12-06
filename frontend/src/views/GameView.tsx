@@ -81,7 +81,7 @@ export function GameView({ id }: { id: string }) {
   return (
     <>
       <div className="bar">
-        <a href="#games" className="back">← Games</a>
+        <a href={`#games/${game.draw.slice(0, 7)}`} className="back">← Games</a>
         <h1>{game.name}</h1>
         <span className="muted">
           Sheet {game.sheet} · {fmtDraw(game.draw)} · {game.ends} ends · {game.throws} throws
@@ -91,8 +91,14 @@ export function GameView({ id }: { id: string }) {
             YouTube replay ↗
           </a>
         )}
-        {game.uploaded && (
-          <span className="muted small" title="Uploaded with rclone">Saved to {game.uploaded}</span>
+        {game.drive_link ? (
+          <a className="muted small" href={game.drive_link} target="_blank" rel="noreferrer" title={game.uploaded}>
+            Google Drive folder ↗
+          </a>
+        ) : (
+          game.uploaded && (
+            <span className="muted small" title="Uploaded with rclone">Saved to {game.uploaded}</span>
+          )
         )}
       </div>
       <div className="layout-game">

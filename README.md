@@ -240,8 +240,9 @@ dcc-segment upload config/my_games.toml
 ```
 
 A re-analysed game replaces its files in Drive. Local copies are kept. The web
-app shows "Saved to …" on uploaded games, and uploads games it processes if
-you start it with `dcc-segment web --config config/my_games.toml`.
+app uploads games it processes if you start it with
+`dcc-segment web --config config/my_games.toml`, and links each uploaded game
+to its Drive folder (and the Games page to `DCC Clips`).
 
 Sharing the Drive folder with the league is up to you, in Google Drive.
 

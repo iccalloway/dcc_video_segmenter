@@ -203,7 +203,8 @@ def _game_summary(d: Path) -> dict:
         "video": src.get("video", ""),
         "has_game_video": (d / "game.mp4").exists(),
         "has_review": (d / "review.jpg").exists(),
-        "uploaded": (upload.status(d) or {}).get("remote", ""),
+        "uploaded": (up := upload.status(d) or {}).get("remote", ""),
+        "drive_link": up.get("link", ""),
     }
 
 
@@ -256,6 +257,20 @@ def create_app(settings: config.Settings) -> FastAPI:
         if out not in d.parents or not (d / "throws.csv").exists():
             raise HTTPException(404, "game not found")
         return d
+
+    # Drive links: fill in any missing from older uploads, and look up the
+    # top-level folder (retried at most every 10 min until it exists).
+    drive = {"link": "", "checked": 0.0}
+    if settings.upload:
+        threading.Thread(target=upload.add_missing_links, args=(out,),
+                         name="dcc-links", daemon=True).start()
+
+    @app.get("/api/settings")
+    def app_settings():
+        if settings.upload and not drive["link"] and time.time() - drive["checked"] > 600:
+            drive["checked"] = time.time()
+            drive["link"] = upload.web_link(settings.upload.rstrip("/"))
+        return {"upload": settings.upload, "drive_link": drive["link"]}
 
     @app.get("/api/streams")
     def streams():

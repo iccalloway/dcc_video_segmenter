@@ -7,6 +7,7 @@ import { GameView } from "./views/GameView";
 export default function App() {
   const [view, ...rest] = useHashRoute();
   const games = usePoll(api.games, 10000);
+  const settings = usePoll(api.settings, 600000);
   const tab = view === "game" ? "games" : view;
 
   return (
@@ -19,7 +20,7 @@ export default function App() {
         </nav>
       </header>
       <main>
-        {view === "games" && <GamesView games={games.data} error={games.error} />}
+        {view === "games" && <GamesView games={games.data} error={games.error} month={rest[0]} settings={settings.data} />}
         {view === "game" && <GameView key={rest.join("/")} id={rest.join("/")} />}
         {view !== "games" && view !== "game" && <StreamsView games={games.data ?? []} />}
       </main>

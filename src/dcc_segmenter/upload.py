@@ -10,6 +10,9 @@ The upload mirrors those files (`rclone sync` with filters), so a re-analysed
 game replaces its old clips on the remote. A successful upload writes
 upload.json in the sheet folder; sheets without one, or analysed again since,
 are retried on the next run.
+
+For Google Drive remotes the marker also keeps a browser link to the sheet's
+Drive folder, which the web app shows on each game.
 """
 from __future__ import annotations
 
@@ -38,6 +41,35 @@ def files_filter(with_video: bool) -> list[str]:
 def destination(sheet_dir: Path, settings: config.Settings) -> str:
     rel = Path(sheet_dir).resolve().relative_to(Path(settings.output_dir).resolve())
     return f"{settings.upload.rstrip('/')}/{rel.as_posix()}"
+
+
+def _remote_types() -> dict[str, str]:
+    """{"gdrive": "drive", ...} from `rclone listremotes --long`."""
+    try:
+        r = subprocess.run([RCLONE, "listremotes", "--long"], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return {}
+    types = {}
+    for line in r.stdout.splitlines():
+        name, _, kind = line.partition(":")
+        if kind.strip():
+            types[name.strip()] = kind.split()[0]
+    return types
+
+
+def web_link(remote_path: str) -> str:
+    """Browser link to a Google Drive folder ("gdrive:DCC Clips/x"), or "" if
+    the remote isn't Google Drive, the folder doesn't exist or rclone fails."""
+    remote = remote_path.partition(":")[0]
+    if not shutil.which(RCLONE) or _remote_types().get(remote) != "drive":
+        return ""
+    try:
+        r = subprocess.run([RCLONE, "lsjson", "--stat", remote_path],
+                           capture_output=True, text=True, timeout=60)
+        folder_id = json.loads(r.stdout).get("ID", "") if r.returncode == 0 else ""
+    except (OSError, ValueError, AttributeError, subprocess.TimeoutExpired):
+        return ""
+    return f"https://drive.google.com/drive/folders/{folder_id}" if folder_id else ""
 
 
 def status(sheet_dir: Path) -> dict | None:
@@ -77,11 +109,27 @@ def upload_sheet(sheet_dir: Path, settings: config.Settings) -> bool:
         return False
     n = len(list((sheet_dir / "clips").glob("*.mp4"))) if (sheet_dir / "clips").exists() else 0
     (sheet_dir / MARKER).write_text(json.dumps({
-        "remote": dest, "clips": n,
+        "remote": dest, "clips": n, "link": web_link(dest),
         "time": dt.datetime.now().timestamp(),
         "at": dt.datetime.now().isoformat(timespec="seconds")}, indent=1))
     log.info("  uploaded %d clips to %s", n, dest)
     return True
+
+
+def add_missing_links(output_dir: Path) -> int:
+    """Add Drive links to markers written before links were kept (or when the
+    lookup failed). Returns how many were added."""
+    added = 0
+    for d in processed_sheets(output_dir):
+        marker = d / MARKER
+        info = status(d)
+        if not info or info.get("link"):
+            continue
+        link = web_link(info["remote"])
+        if link:
+            marker.write_text(json.dumps({**info, "link": link}, indent=1))
+            added += 1
+    return added
 
 
 def processed_sheets(output_dir: Path) -> list[Path]:

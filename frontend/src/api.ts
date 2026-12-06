@@ -55,6 +55,12 @@ export type GameSummary = {
   has_game_video: boolean;
   has_review: boolean;
   uploaded: string; // rclone destination, "" if not uploaded
+  drive_link: string; // Google Drive folder in a browser, "" if none
+};
+
+export type AppSettings = {
+  upload: string; // rclone destination for uploads, "" if off
+  drive_link: string; // that folder in Google Drive, "" if not Drive or not made yet
 };
 
 export type Throw = {
@@ -97,6 +103,7 @@ export const api = {
       body: JSON.stringify(req),
     }),
   games: () => call<GameSummary[]>("api/games"),
+  settings: () => call<AppSettings>("api/settings"),
   game: (id: string) => call<Game>(`api/games/${id}`),
 };
 

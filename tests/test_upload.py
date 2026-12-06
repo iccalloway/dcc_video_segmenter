@@ -31,6 +31,10 @@ def rclone(tmp_path, monkeypatch):
         "#!/usr/bin/env python3\n"
         "import json, sys, pathlib\n"
         f"open({str(calls)!r}, 'a').write(json.dumps(sys.argv[1:]) + '\\n')\n"
+        "if sys.argv[1] == 'listremotes':\n"
+        "    print('gdrive:  drive\\nbox:     box'); sys.exit(0)\n"
+        "if sys.argv[1] == 'lsjson':\n"
+        "    print(json.dumps({'Path': 'x', 'IsDir': True, 'ID': 'F1D'})); sys.exit(0)\n"
         f"if pathlib.Path({str(fail)!r}).exists():\n"
         "    print('Failed to sync: directory not found', file=sys.stderr); sys.exit(1)\n")
     script.chmod(0o755)
@@ -38,7 +42,8 @@ def rclone(tmp_path, monkeypatch):
 
     class R:
         def calls(self):
-            return [json.loads(x) for x in calls.read_text().splitlines()] if calls.exists() else []
+            every = [json.loads(x) for x in calls.read_text().splitlines()] if calls.exists() else []
+            return [c for c in every if c[0] == "sync"]
 
         def fail(self, on=True):
             fail.touch() if on else fail.unlink(missing_ok=True)
@@ -103,3 +108,25 @@ def test_config_reads_upload_settings(tmp_path):
     cfg.write_text('[settings]\nupload = "gdrive:DCC"\nupload_video = true\n')
     s, _ = config.load(cfg)
     assert (s.upload, s.upload_video) == ("gdrive:DCC", True)
+
+
+def test_upload_keeps_drive_folder_link(games, rclone):
+    d = games / "2026-12-03_1900_Thursday" / "sheet2"
+    upload.upload_sheet(d, settings(games))
+    assert upload.status(d)["link"] == "https://drive.google.com/drive/folders/F1D"
+
+
+def test_no_link_for_other_remotes(rclone):
+    assert upload.web_link("box:DCC/x") == ""
+    assert upload.web_link("gdrive:DCC/x").endswith("/F1D")
+
+
+def test_missing_links_are_added(games, rclone):
+    d = games / "2026-12-03_1900_Thursday" / "sheet2"
+    upload.upload_sheet(d, settings(games))
+    info = upload.status(d)
+    (d / upload.MARKER).write_text(json.dumps({k: v for k, v in info.items() if k != "link"}))
+    assert upload.add_missing_links(games) == 1
+    assert upload.status(d)["link"].endswith("/F1D")
+    assert upload.status(d)["time"] == info["time"]       # still counts as uploaded
+    assert upload.add_missing_links(games) == 0
