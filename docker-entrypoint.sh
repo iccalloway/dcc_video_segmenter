@@ -7,10 +7,19 @@
 # - games/ owned by root (Docker creates a missing bind-mount folder as root):
 #   hand it to PUID:PGID (default 1000:1000), then run as that.
 # - Container started with `user:` set (not root): run as is.
+#
+# `rclone ...` arguments run rclone instead (e.g. `rclone config` to connect
+# Google Drive), as the same user, so the token file in /data/rclone is yours.
 set -e
 
+cmd=dcc-segment
+if [ "$1" = rclone ]; then
+    cmd=rclone
+    shift
+fi
+
 if [ "$(id -u)" != 0 ]; then
-    exec dcc-segment "$@"
+    exec "$cmd" "$@"
 fi
 
 mkdir -p /data/games
@@ -22,9 +31,14 @@ if [ "$uid" = 0 ]; then
     chown -R "$uid:$gid" /data/games
 fi
 
+# rclone.conf holds the Drive sign-in; rclone rewrites it when the token is
+# renewed, so it must be writable by the user we run as.
+mkdir -p /data/rclone
+chown -R "$uid:$gid" /data/rclone
+
 # yt-dlp and deno keep caches under $HOME; the host user may have no home here.
 export HOME=/tmp/dcc-home
 mkdir -p "$HOME"
 chown "$uid:$gid" "$HOME"
 
-exec setpriv --reuid="$uid" --regid="$gid" --clear-groups dcc-segment "$@"
+exec setpriv --reuid="$uid" --regid="$gid" --clear-groups "$cmd" "$@"

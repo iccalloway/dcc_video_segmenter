@@ -27,7 +27,7 @@ from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from .. import config, replays
+from .. import config, replays, upload
 
 log = logging.getLogger(__name__)
 STATIC = Path(__file__).parent / "static"
@@ -203,6 +203,7 @@ def _game_summary(d: Path) -> dict:
         "video": src.get("video", ""),
         "has_game_video": (d / "game.mp4").exists(),
         "has_review": (d / "review.jpg").exists(),
+        "uploaded": (upload.status(d) or {}).get("remote", ""),
     }
 
 

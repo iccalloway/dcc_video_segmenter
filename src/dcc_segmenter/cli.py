@@ -3,6 +3,7 @@
     dcc-segment run CONFIG [--dry-run] [--game TEXT] [--redo]
     dcc-segment analyse VIDEO OUT_DIR [--stones-per-end 10] [--no-clips]
     dcc-segment schedule install CONFIG | list | uninstall [CONFIG] | run CONFIG
+    dcc-segment upload CONFIG [--game TEXT] [--to REMOTE] [--force] [--dry-run]
     dcc-segment web [--config CONFIG] [--output-dir games] [--host H] [--port 8765]
     dcc-segment record --name NAME --sheet N [--start ...]   (live fallback)
     dcc-segment doctor
@@ -48,6 +49,13 @@ def main(argv=None):
                    help="16 for fours (default), 10 for doubles")
     p.add_argument("--no-clips", action="store_true", help="skip cutting per-throw clips")
 
+    p = sub.add_parser("upload", help="copy processed games to Google Drive etc. with rclone")
+    p.add_argument("config", help="config whose [settings] give output_dir and upload")
+    p.add_argument("--to", metavar="REMOTE", help='rclone destination, overriding the config, e.g. "gdrive:DCC Clips"')
+    p.add_argument("--game", metavar="TEXT", help="only game folders containing TEXT")
+    p.add_argument("--force", action="store_true", help="upload again even if already uploaded")
+    p.add_argument("--dry-run", action="store_true", help="show what would be uploaded")
+
     p = sub.add_parser("schedule", help="run a config every hour in the background")
     ss = p.add_subparsers(dest="action", required=True)
     ss.add_parser("install", help="install the hourly job").add_argument("config")
@@ -80,6 +88,8 @@ def main(argv=None):
     if a.cmd == "doctor":
         problems = _check_tools()
         print("\n".join(problems) or "ok: ffmpeg and yt-dlp found")
+        print("rclone: " + ("found" if shutil.which("rclone") else
+                            "not found (only needed for the upload setting)"))
         return 1 if problems else 0
     if (a.cmd in ("run", "analyse", "analyze", "web")
             or (a.cmd == "schedule" and a.action == "run")) and (problems := _check_tools()):
@@ -91,6 +101,18 @@ def main(argv=None):
     elif a.cmd in ("analyse", "analyze"):
         from . import pipeline
         pipeline.analyse(a.video, a.out_dir, a.stones_per_end, clips=not a.no_clips)
+    elif a.cmd == "upload":
+        from . import config, upload
+        settings, _ = config.load(a.config)
+        if a.to:
+            settings.upload = a.to
+        if not settings.upload:
+            sys.exit(f'No upload destination: add upload = "REMOTE:FOLDER" to [settings] in '
+                     f'{a.config}, or pass --to')
+        if not shutil.which("rclone"):
+            sys.exit("rclone not found (macOS: brew install rclone), then run `rclone config`")
+        return 1 if upload.upload_pending(settings, only=a.game, force=a.force,
+                                          dry_run=a.dry_run) else 0
     elif a.cmd == "web":
         try:
             from .web.app import serve
@@ -98,6 +120,10 @@ def main(argv=None):
             sys.exit('The web app needs extra packages: pip install -e ".[web]"')
         from pathlib import Path
         from . import config
+        if a.config and not Path(a.config).exists():
+            # e.g. Docker passes config/schedule.toml before anyone has made one
+            logging.warning("no config at %s: using default settings", a.config)
+            a.config = None
         settings = config.load(a.config)[0] if a.config else config.Settings()
         if a.output_dir:
             settings.output_dir = Path(a.output_dir)
