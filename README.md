@@ -83,8 +83,8 @@ docker compose --profile schedule up -d
 - **Logs:** `docker compose logs -f`. **Stop:** `docker compose down`.
 - **Settings**, as environment variables or in a `.env` file next to
   `docker-compose.yml`:
-  - `DCC_CONFIG`: the config file in `config/` that the scheduler runs
-    (default `schedule.toml`).
+  - `DCC_CONFIG`: the config file in `config/` that the scheduler runs and
+    the web app reads its settings from (default `schedule.toml`).
   - `DCC_PORT`: the web app's port (default 8765).
   - `DCC_TZ`: the club's time zone, used to read draw times (default
     `America/Detroit`).
@@ -109,6 +109,39 @@ docker compose --profile schedule up -d
   ```bash
   docker compose run --rm web run /data/config/schedule.toml --dry-run
   ```
+
+### Google Drive in Docker
+
+The image includes rclone. Its sign-in lives in `rclone/rclone.conf` in this
+folder (git-ignored; anyone with that file can reach the Drive account, so
+don't share it). Set it up once, either way:
+
+- **On the Docker machine:** run rclone's setup in the container. Name the
+  remote `gdrive`, choose Google Drive, and answer **n** to "Use web browser
+  to automatically authenticate?". rclone then prints a `rclone authorize`
+  command to run on any computer with a browser and rclone installed; paste
+  the token it gives back into the prompt.
+
+  ```bash
+  docker compose run --rm web rclone config
+  ```
+
+- **Or copy an existing setup:** if you've already run `rclone config` on
+  another computer, copy its config file (`rclone config file` shows where it
+  is) to `rclone/rclone.conf` here.
+
+Then add `upload = "gdrive:DCC Clips"` to `[settings]` in your
+`config/schedule.toml` and restart (`docker compose --profile schedule up -d`).
+Both the scheduler and the web app read that file, so games from either are
+uploaded. To check the connection, or to upload games already processed:
+
+```bash
+docker compose run --rm web rclone lsd gdrive:
+```
+
+```bash
+docker compose run --rm web upload /data/config/schedule.toml
+```
 
 ## Command line
 
@@ -144,6 +177,53 @@ docker compose --profile schedule up -d
    like with no reinstall. Results land in `games/` under the folder you ran
    the install from, and the log is `games/logs/replays.log`.
 
+## Google Drive
+
+Processed games can be copied to Google Drive (or Dropbox, OneDrive, S3 and
+[many others](https://rclone.org/overview/)) with [rclone](https://rclone.org),
+so the league can watch clips without running the tool.
+
+1. Install rclone and connect it to Google Drive once. Name the remote
+   `gdrive` when it asks; it opens a browser to sign in to the Google account
+   the clips should go to (a club account is best if the clips are for the
+   whole league).
+
+   ```bash
+   brew install rclone
+   rclone config
+   ```
+
+   The sign-in is stored in rclone's own config on your computer, not in this
+   project. When rclone asks for a scope, `drive.file` limits it to the files
+   it creates rather than your whole Drive (let rclone create the `DCC Clips`
+   folder; with this scope it can't see one you make by hand). (Using Docker? See
+   [Google Drive in Docker](#google-drive-in-docker).)
+
+2. Add the destination to your config's `[settings]`:
+
+   ```toml
+   [settings]
+   upload = "gdrive:DCC Clips"
+   ```
+
+From then on, every game is uploaded as soon as it's processed, to
+`DCC Clips/<game>/sheet<N>/` in that Drive: the clips, `throws.csv` and
+`review.jpg`. The full game video isn't uploaded, since it's already on
+YouTube (set `upload_video = true` to include it). Games already processed
+are uploaded on the next run, and failed uploads are retried every run. To
+upload right away:
+
+```bash
+dcc-segment upload config/my_games.toml --dry-run   # show what would be uploaded
+dcc-segment upload config/my_games.toml
+```
+
+A re-analysed game replaces its files in Drive. Local copies are kept. The web
+app shows "Saved to …" on uploaded games, and uploads games it processes if
+you start it with `dcc-segment web --config config/my_games.toml`.
+
+Sharing the Drive folder with the league is up to you, in Google Drive.
+
 ## Config reference
 
 ```toml
@@ -153,6 +233,8 @@ preroll_min = 15           # start the cut this early (games often start before 
 settle_min = 15            # wait this long after the draw window before fetching
 max_age_days = 21          # stop retrying a game after this (raise it for old games)
 clips = true               # cut one clip per throw
+upload = ""                # rclone destination, e.g. "gdrive:DCC Clips" ("" = off)
+upload_video = false       # also upload the full game video
 
 [[draw]]                   # one game
 name = "Wednesday Doubles 2026-12-02"
@@ -185,6 +267,7 @@ git.
 | `dcc-segment schedule list` / `uninstall [CONFIG]` | Show or remove scheduled jobs. |
 | `dcc-segment schedule run CONFIG` | Run that config now and then hourly in the foreground (`--every MIN` to change), for Docker or a server. |
 | `dcc-segment record --name N --sheet S --start T` | Record a live stream instead of using the replay (only needed if replays stop being available). |
+| `dcc-segment upload CONFIG` | Upload processed games not yet uploaded to the config's `upload` destination. `--to REMOTE` to override it, `--game TEXT`, `--force` to upload again, `--dry-run`. |
 | `dcc-segment doctor` | Check that ffmpeg and yt-dlp are available. |
 
 ## Output
@@ -207,6 +290,7 @@ For each game and sheet: `games/<date>_<time>_<name>/sheet<N>/`
   target house afterwards. It's the quickest way to eyeball the labels.
 - `game.mp4`: the downloaded game, plus `motion.npy`, `occupancy.npy` and
   `source.json` (cached analysis and which replay was used).
+- `upload.json`: where and when the sheet was uploaded (only with `upload`).
 
 Disk use is roughly 0.7 GB per game video plus 0.6 GB of clips.
 
@@ -247,6 +331,7 @@ Code: [`src/dcc_segmenter/`](src/dcc_segmenter/) (Python) and
 - `handle.py`: stone colour.
 - `teams.py`: house stone counts, numbering and teams.
 - `scheduler.py`: the hourly job (launchd, cron, or a foreground loop).
+- `upload.py`: uploads with rclone.
 - `web/app.py`: the web app's API (FastAPI).
 - `live.py`: live recording.
 - `layout.py`: the camera panel positions.

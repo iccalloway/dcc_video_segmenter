@@ -54,6 +54,7 @@ export type GameSummary = {
   video: string;
   has_game_video: boolean;
   has_review: boolean;
+  uploaded: string; // rclone destination, "" if not uploaded
 };
 
 export type Throw = {

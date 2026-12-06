@@ -14,6 +14,7 @@ preroll_min = 15           # start the cut this long before the draw time
 settle_min = 15            # wait this long after the draw window before fetching
 max_age_days = 21          # stop retrying a game this long after it was played
 clips = true               # cut one clip per throw
+# upload = "gdrive:DCC Clips"  # copy results to Google Drive etc. (see README: Google Drive)
 
 # One [[draw]] per game: the draw start (local time) and your sheet.
 [[draw]]

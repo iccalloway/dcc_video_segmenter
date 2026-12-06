@@ -19,7 +19,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import config, pipeline
+from . import config, pipeline, upload
 
 log = logging.getLogger(__name__)
 
@@ -183,6 +183,8 @@ def process_game(g: config.Game, settings: config.Settings, streams, cache: dict
                  "cut_start": max(t0, info["start"]), **info}, indent=1))
             pipeline.analyse(out / "game.mp4", out, g.stones_per_end, clips=settings.clips)
             log.info("  sheet %s: done -> %s", sheet, out / "throws.csv")
+            if settings.upload:
+                upload.upload_sheet(out, settings)
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as e:
             log.error("  sheet %s: failed (%s)", sheet, e)
             all_ok = False
@@ -199,6 +201,8 @@ def process(config_path, dry_run=False, only: str | None = None, redo=False, now
     Returns the number of games that failed or are not ready yet."""
     now = now or dt.datetime.now()
     settings, games = config.load(config_path, now)
+    if settings.upload and not dry_run:
+        upload.upload_pending(settings)       # retry earlier failed uploads
     cache_path = settings.output_dir / "logs" / "stream_cache.json"
     due = []
     for g in games:
