@@ -143,6 +143,27 @@ docker compose run --rm web rclone lsd gdrive:
 docker compose run --rm web upload /data/config/schedule.toml
 ```
 
+### Behind a reverse proxy
+
+The app uses relative URLs, so it works at a site's root or under a path.
+For example, with Caddy at `example.com/dcc_streams/`:
+
+```caddyfile
+example.com {
+    redir /dcc_streams /dcc_streams/
+    handle_path /dcc_streams/* {
+        basic_auth {
+            # caddy hash-password
+            club $2a$14$...
+        }
+        reverse_proxy localhost:8765
+    }
+}
+```
+
+Keep the login: the app has none of its own, and anyone who can open it can
+start downloads and fill the disk.
+
 ## Command line
 
 1. Copy an example config and list your games:
