@@ -309,8 +309,10 @@ For each game and sheet: `games/<date>_<time>_<name>/sheet<N>/`
     other colour, or `suspect` for practice or post-game throws (no clip).
 - `review.jpg`: a contact sheet with, for each throw, the delivery and the
   target house afterwards. It's the quickest way to eyeball the labels.
-- `game.mp4`: the downloaded game, plus `motion.npy`, `occupancy.npy` and
-  `source.json` (cached analysis and which replay was used).
+- `game.mp4`: the downloaded game, plus `source.json` (which replay was used)
+  and `features/` (cached analysis; delete it to recompute). Sheets analysed
+  before this layout have `motion.npy` and `occupancy.npy` instead; they are
+  picked up automatically.
 - `upload.json`: where and when the sheet was uploaded (only with `upload`).
 
 Disk use is roughly 0.7 GB per game video plus 0.6 GB of clips.
@@ -347,7 +349,8 @@ Code: [`src/dcc_segmenter/`](src/dcc_segmenter/) (Python) and
 - `config.py`: reads the config file.
 - `replays.py`: finds and downloads replays.
 - `pipeline.py`: runs the analysis steps for one video.
-- `motion.py`: motion features.
+- `features/`: measurements over time (motion, house stone counts, delivered stone colour), cached per sheet.
+- `detect/`: turns features into evidence (motion bursts, house clears, stone colour).
 - `segment.py`: ends and throws, clips, review sheet.
 - `handle.py`: stone colour.
 - `teams.py`: house stone counts, numbering and teams.
@@ -357,6 +360,7 @@ Code: [`src/dcc_segmenter/`](src/dcc_segmenter/) (Python) and
 - `live.py`: live recording.
 - `io/layout.py`: the camera panel positions, and which panel shows what for each direction of play.
 - `io/video.py`: reading frames from a game video.
+- `io/calibration.py`: per-sheet calibration data (`calibration.json`).
 - `model.py`: the game, its ends and throws, as data; `throws.csv` is written from it.
 
 The code is being reorganised in phases; see [docs/architecture.md](docs/architecture.md).

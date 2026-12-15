@@ -1,6 +1,6 @@
 # Segmentation architecture plan
 
-Status: proposal. Phase 1 (model and io) is implemented; later phases are not.
+Status: phases 1 (model and io) and 2 (features and detectors for today's signals) are implemented; later phases are not.
 
 ## Why
 
