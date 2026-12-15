@@ -1,7 +1,7 @@
 """Developer check: per-end throw counts on recorded test games.
 
-Needs the motion.npy / occupancy.npy files of those games locally (not in
-git). Expected 16 (fours) or 10 (doubles) throws per completed end.
+Needs the cached features of those games locally (not in git): the
+features/ folder the pipeline writes, or older motion.npy / occupancy.npy. Expected 16 (fours) or 10 (doubles) throws per completed end.
 
     python scripts/evaluate.py
 """
@@ -9,6 +9,17 @@ import sys
 from pathlib import Path
 import numpy as np
 from dcc_segmenter import segment as S
+from dcc_segmenter.features import load_cached
+from dcc_segmenter.features.motion import Motion
+from dcc_segmenter.features.occupancy import Occupancy
+
+
+def load(path, feat):
+    """A cached feature as an array: the given .npy, else the sheet's features/ cache."""
+    if path.exists():
+        return np.load(path)
+    tr = load_cached(path.parent, feat)
+    return tr.as_array() if tr is not None else None
 
 ROOT = Path(__file__).resolve().parents[1]
 # (name, motion file, occupancy file, stones per end, number of completed
@@ -25,8 +36,11 @@ GAMES = [
 
 total_err = 0
 for name, path, occ, n, n_ends in GAMES:
-    occ = np.load(occ) if occ.exists() else None
-    th = [t for t in S.detect(np.load(path), n, occ) if not t["flag"].startswith("suspect")]
+    mot, occ = load(path, Motion()), load(occ, Occupancy())
+    if mot is None:
+        print(f"{name:<22} no cached motion; run the pipeline on it first")
+        continue
+    th = [t for t in S.detect(mot, n, occ) if not t["flag"].startswith("suspect")]
     ends = sorted({t["end"] for t in th})
     for t in th:
         t["end"] = ends.index(t["end"]) + 1

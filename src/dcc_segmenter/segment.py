@@ -17,6 +17,11 @@ import subprocess
 
 import numpy as np
 
+from .detect.bursts import BURST_GAP, BURST_MIN, BURST_TH, MotionBursts, bursts, smooth  # noqa: F401
+from .detect.house_clear import find as find_clears
+from .features.base import FeatureTrack
+from .features.motion import COLUMNS as MOTION_COLUMNS
+
 FPS = 5
 COL_NEAR_BLUE = 3    # end_blue panel, bottom band (camera at red end)
 COL_NEAR_RED = 12    # end_red panel, bottom band (camera at blue end)
@@ -27,25 +32,6 @@ MIN_RUN = 3                    # a trailing end with fewer throws is flagged
 MIN_SEG = 180.0                # s; shorter direction flips are treated as noise
 MIN_ARRIVAL = 0.2              # min target-house motion after a throw (see detect)
 STRONG_ARRIVAL = 0.4           # enough on its own when the far camera saw nothing
-BURST_TH, BURST_MIN, BURST_GAP = 0.03, 1.0, 1.5
-
-
-def smooth(x, n=FPS):
-    return np.convolve(x, np.ones(n) / n, "same")
-
-
-def bursts(x):
-    """Return [(start_s, end_s)] of contiguous runs above threshold."""
-    on = x > BURST_TH
-    edges = np.flatnonzero(np.diff(np.r_[0, on.astype(int), 0]))
-    runs = [[s / FPS, e / FPS] for s, e in zip(edges[::2], edges[1::2])]
-    merged = []
-    for r in runs:
-        if merged and r[0] - merged[-1][1] < BURST_GAP:
-            merged[-1][1] = r[1]
-        else:
-            merged.append(r)
-    return [r for r in merged if r[1] - r[0] >= BURST_MIN]
 
 
 def direction_track(b, r, win=90, step=10, maxlag=15):
@@ -170,16 +156,8 @@ def occ_segments(occ, step=5):
         return []
     t = occ[:, 0]
     clears = []
-    for col, lab in ((1, 1), (2, -1)):
-        x = occ[:, col]
-        m = np.array([np.median(x[max(0, i - 2):i + 3]) for i in range(len(x))])
-        base = np.percentile(m, 10)
-        last = -1e9
-        for i in range(12, len(m) - 6):
-            if (m[i - 1] > base + 1.5 and np.all(m[i:i + 6] <= base + 1)
-                    and np.median(m[i - 12:i]) >= base + 2 and t[i] - last > 240):
-                clears.append((t[i], lab, col, base))
-                last = t[i]
+    for col, lab, house, toward in ((1, 1, "over_blue", "to_scoreboard_end"), (2, -1, "over_red", "to_window_end")):
+        clears += [(c.t_start, lab, col, c.base) for c in find_clears(t, occ[:, col], house, toward)]
     clears.sort()
     segs, prev = [], None
     for tc, lab, col, base in clears:
@@ -195,7 +173,9 @@ def occ_segments(occ, step=5):
 
 def detect(motion, stones_per_end=16, occ=None):
     b, r = smooth(motion[:, COL_NEAR_BLUE]), smooth(motion[:, COL_NEAR_RED])
-    bb, rb = bursts(b), bursts(r)
+    ev = MotionBursts().detect({"motion": FeatureTrack.from_array(motion, MOTION_COLUMNS)}, None)
+    bb = [(e.t_start, e.t_end) for e in ev if e.toward == "to_scoreboard_end"]
+    rb = [(e.t_start, e.t_end) for e in ev if e.toward == "to_window_end"]
     segs = direction_segments(*direction_track(b, r))
     osegs = occ_segments(occ)
 

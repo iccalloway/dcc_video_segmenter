@@ -4,7 +4,9 @@ Writes into out_dir:
   throws.csv    one row per throw (end, stone, team, time, direction, clip, check, flag)
   clips/        E<end>_S<stone>_<team>.mp4, one per throw
   review.jpg    per throw: the delivery and the target house afterwards
-  motion.npy, occupancy.npy   cached features (delete to recompute)
+  features/     cached feature tracks (delete to recompute); older
+                motion.npy / occupancy.npy files are adopted if present
+  calibration.json   per-sheet calibration, when there is one
 """
 from __future__ import annotations
 
@@ -12,9 +14,11 @@ import csv
 import logging
 from pathlib import Path
 
-import numpy as np
-
-from . import motion, segment, teams
+from . import features, segment, teams
+from .features.motion import Motion
+from .features.occupancy import Occupancy
+from .io.calibration import Calibration
+from .io.video import GameVideo
 from .model import Game
 
 log = logging.getLogger(__name__)
@@ -22,22 +26,13 @@ log = logging.getLogger(__name__)
 CSV_FIELDS = ["end", "stone", "team", "time_s", "timestamp", "direction", "clip", "check", "flag"]
 
 
-def _cached(path: Path, compute):
-    if path.exists():
-        return np.load(path)
-    arr = compute()
-    np.save(path, arr)
-    return arr
-
-
 def analyse(video: str | Path, out_dir: str | Path, stones_per_end: int = 16,
             clips: bool = True) -> list[dict]:
     video, out_dir = Path(video), Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    log.info("extracting motion from %s", video.name)
-    mot = _cached(out_dir / "motion.npy", lambda: motion.extract(video))
-    log.info("counting stones in the houses")
-    occ = _cached(out_dir / "occupancy.npy", lambda: teams.occupancy(str(video)))
+    log.info("motion and house stone counts for %s", video.name)
+    tracks = features.compute(GameVideo(video), Calibration.load(out_dir), [Motion(), Occupancy()], out_dir)
+    mot, occ = tracks["motion"].as_array(), tracks["occupancy"].as_array()
     throws = segment.detect(mot, stones_per_end, occ)
     log.info("reading stone colours (%d throws)", len(throws))
     teams.assign_teams(str(video), throws, stones_per_end)

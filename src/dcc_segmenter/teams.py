@@ -134,16 +134,23 @@ def assign_teams(video, throws, stones_per_end=16):
     """Sets th['team'], th['stone'] (renumbered around undetected throws),
     th['lit'] (the colour seen on the delivered stone itself) and
     th['team_vote'] (confidence: cost margin x10) in place."""
-    from .handle import throw_colour
+    from . import features
+    from .detect.colour import DeliveryColours
+    from .features.delivery_colour import DeliveryColour
+    from .io.calibration import Calibration
     from .io.video import GameVideo
-    frame_at = GameVideo(video).frame_at
+    vid = GameVideo(video)
+    frame_at = vid.frame_at
 
+    real = [th for th in throws if not th["flag"].startswith("suspect")]
+    tracks = features.compute(vid, Calibration(), [DeliveryColour()],
+                              inputs={"deliveries": [(th["t"], th["dir"]) for th in real]})
+    colours = DeliveryColours().detect(tracks, None)
     for th in throws:
-        if th["flag"].startswith("suspect"):
-            th["lit"], th["lit_w"] = None, 0.0
-            continue
-        th["lit"], y, r = throw_colour(frame_at, th["t"], th["dir"])
-        th["lit_w"] = _weight(y, r)
+        th["lit"], th["lit_w"] = None, 0.0
+    for th, ev in zip(real, colours):
+        th["lit"] = ev.colour
+        th["lit_w"] = _weight(ev.votes_yellow, ev.votes_red)
 
     for e in sorted({t["end"] for t in throws}):
         grp = [t for t in throws if t["end"] == e]
@@ -166,39 +173,13 @@ def assign_teams(video, throws, stones_per_end=16):
 
 
 def occupancy(video, step=5, width=960):
-    """Yellow stones in each house overhead every `step` s, as an array of
-    rows (t, n_scoreboard_house, n_window_house). Pixels yellow in most
-    samples (e.g. Sheet 4's lime four-foot ring) are static paint, not
-    stones, and are masked out."""
-    import subprocess
-    cap = cv2.VideoCapture(video)
-    W0, H0 = cap.get(cv2.CAP_PROP_FRAME_WIDTH), cap.get(cv2.CAP_PROP_FRAME_HEIGHT)
-    cap.release()
-    W, H = width, int(round(width * H0 / W0 / 2) * 2)
-    p = subprocess.Popen(["ffmpeg", "-nostdin", "-loglevel", "error", "-i", video, "-vf",
-                          f"fps=1/{step},scale={W}:{H}", "-f", "rawvideo", "-pix_fmt", "bgr24", "-"],
-                         stdout=subprocess.PIPE)
-    masks = {"over_blue": [], "over_red": []}
-    while True:
-        buf = p.stdout.read(W * H * 3)
-        if len(buf) < W * H * 3:
-            break
-        f = np.frombuffer(buf, np.uint8).reshape(H, W, 3)
-        for house in masks:
-            hsv = cv2.cvtColor(crop(f, house), cv2.COLOR_BGR2HSV)
-            masks[house].append(cv2.inRange(hsv, YELLOW_LO, YELLOW_HI) > 0)
-    p.wait()
-    cols = []
-    for house, ms in masks.items():
-        if not ms:
-            return np.zeros((0, 3))
-        static = np.mean(ms, axis=0) > 0.5
-        k = (ms[0].shape[0] / 355) ** 2
-        n = []
-        for m in ms:
-            m = cv2.morphologyEx((m & ~static).astype(np.uint8), cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))
-            cnt, _, stats, _ = cv2.connectedComponentsWithStats(m)
-            n.append(sum(1 for i in range(1, cnt) if 12 * k <= stats[i, cv2.CC_STAT_AREA] <= 220 * k))
-        cols.append(n)
-    t = np.arange(len(cols[0])) * step
-    return np.column_stack([t, cols[0], cols[1]])
+    """Yellow stones in each house overhead every 5 s, as rows (t,
+    n_scoreboard_house, n_window_house). Now features.occupancy.Occupancy;
+    kept for scripts that call it directly."""
+    from . import features
+    from .features.occupancy import STEP, WIDTH, Occupancy
+    from .io.calibration import Calibration
+    from .io.video import GameVideo
+    if (step, width) != (STEP, WIDTH):
+        raise ValueError(f"occupancy is computed at step={STEP}, width={WIDTH}")
+    return features.compute(GameVideo(video), Calibration(), [Occupancy()])["occupancy"].as_array()

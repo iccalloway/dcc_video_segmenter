@@ -91,3 +91,40 @@ class Game:
                              check=d.get("check", ""), clip=d.get("clip", ""),
                              extra={k: v for k, v in d.items() if k not in cls._KNOWN}))
         return cls(Path(video), stones_per_end, out)
+
+
+# -- evidence: what a detector saw (layer 3 output) --------------------------
+
+@dataclass
+class Evidence:
+    t_start: float                   # observed interval, seconds
+    t_end: float
+    toward: str | None               # direction of play it relates to, if any
+    source: str                      # detector name
+    confidence: float = 1.0
+    t_release: float | None = None   # estimated release time (phase 6; None until fitted)
+    release_sd: float | None = None
+
+
+@dataclass
+class MotionBurst(Evidence):
+    """Sustained motion in the near band of an end camera. A delivery toward
+    `toward` starts with one under the camera behind the thrower; the camera
+    at the other end sees the stone and sweepers arrive later."""
+    camera: str = ""
+
+
+@dataclass
+class HouseClear(Evidence):
+    """A house overhead emptied of yellow handles after holding several: an
+    end played toward that house is over."""
+    house: str = ""
+    base: float = 0.0                # the house's empty-sheet count level
+
+
+@dataclass
+class HandleColour(Evidence):
+    """Colour read from the stone during the delivery."""
+    colour: str | None = None        # "yellow" | "red" | None (tie / unseen)
+    votes_yellow: int = 0
+    votes_red: int = 0
