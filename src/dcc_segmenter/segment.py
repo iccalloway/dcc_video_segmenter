@@ -274,34 +274,32 @@ def detect(motion, stones_per_end=16, occ=None):
     return throws
 
 
-def review_sheet(video, throws, out_png):
+def review_sheet(game, out_png):
     """One row per throw: delivery frame + target house just before next throw."""
     import cv2
-    from .layout import crop
-    cap = cv2.VideoCapture(video)
-
-    def grab(sec):
-        cap.set(cv2.CAP_PROP_POS_MSEC, sec * 1000)
-        ok, f = cap.read()
-        return f if ok else None
+    from .io.layout import TARGET_HOUSE, crop
+    from .io.video import GameVideo
+    grab = GameVideo(game.video).frame_at
+    throws = game.throws
 
     rows = []
     for i, th in enumerate(throws):
-        nxt = throws[i + 1]["t"] if i + 1 < len(throws) else th["t"] + 40
-        settle = min(nxt - 3, th["t"] + 45)
-        f0, f1 = grab(th["t"] + 1), grab(settle)
-        while f1 is None and settle > th["t"] + 5:  # past end of video
+        nxt = throws[i + 1].t if i + 1 < len(throws) else th.t + 40
+        settle = min(nxt - 3, th.t + 45)
+        f0, f1 = grab(th.t + 1), grab(settle)
+        while f1 is None and settle > th.t + 5:  # past end of video
             settle -= 5
             f1 = grab(settle)
         if f0 is None or f1 is None:
             continue
-        near = "end_blue" if th["dir"] == "to_scoreboard_end" else "end_red"
-        house = "over_blue" if th["dir"] == "to_scoreboard_end" else "over_red"
+        # the end camera behind the thrower, looking down the sheet at the target
+        near = "end_blue" if th.toward == "to_scoreboard_end" else "end_red"
+        house = TARGET_HOUSE[th.toward]
         a = cv2.resize(crop(f0, near), (320, 414))
         h = crop(f1, house)
         h = cv2.resize(h, (int(h.shape[1] * 414 / h.shape[0]), 414))
         row = np.hstack([a, h])
-        label = f"E{th['end']} S{th['stone']} {th.get('team') or ''}  {int(th['t'] // 60)}:{th['t'] % 60:04.1f}"
+        label = f"E{th.end} S{th.stone} {th.colour or ''}  {th.timestamp}"
         cv2.rectangle(row, (0, 0), (row.shape[1], 30), (0, 0, 0), -1)
         cv2.putText(row, label, (6, 21), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 1)
         rows.append(row)

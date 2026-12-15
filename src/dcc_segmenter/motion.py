@@ -11,28 +11,17 @@ Columns:
            toward it (down: walking back to the hack).
 Frames are decoded by ffmpeg (multithreaded, scaled to 640x360 grey).
 """
-import subprocess
-
 import numpy as np
 
-from .layout import PANELS, crop
+from .io.layout import PANELS, crop
+from .io.video import GameVideo
 
 FPS = 5
 W, H = 640, 360
 
 
 def frames(path):
-    cmd = ["ffmpeg", "-nostdin", "-loglevel", "error", "-i", path,
-           "-vf", f"fps={FPS},scale={W}:{H}", "-f", "rawvideo", "-pix_fmt", "gray", "-"]
-    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, bufsize=W * H * 8)
-    n = 0
-    while True:
-        buf = p.stdout.read(W * H)
-        if len(buf) < W * H:
-            break
-        yield n / FPS, np.frombuffer(buf, np.uint8).reshape(H, W)
-        n += 1
-    p.wait()
+    yield from GameVideo(path).frames(FPS, (W, H), gray=True)
 
 
 def extract(path) -> np.ndarray:

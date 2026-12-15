@@ -11,7 +11,7 @@ colour threw the odd-numbered stones.
 """
 import cv2
 import numpy as np
-from .layout import crop
+from .io.layout import crop
 
 # stone handles: hue 27-31, sat 150+. Sheet 4's lime four-foot paint is hue
 # ~36, sat ~125, so the range stops short of it.
@@ -135,12 +135,8 @@ def assign_teams(video, throws, stones_per_end=16):
     th['lit'] (the colour seen on the delivered stone itself) and
     th['team_vote'] (confidence: cost margin x10) in place."""
     from .handle import throw_colour
-    cap = cv2.VideoCapture(video)
-
-    def frame_at(sec):
-        cap.set(cv2.CAP_PROP_POS_MSEC, max(0, sec) * 1000)
-        ok, f = cap.read()
-        return f if ok else None
+    from .io.video import GameVideo
+    frame_at = GameVideo(video).frame_at
 
     for th in throws:
         if th["flag"].startswith("suspect"):

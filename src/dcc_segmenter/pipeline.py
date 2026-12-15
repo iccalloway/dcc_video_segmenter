@@ -15,6 +15,7 @@ from pathlib import Path
 import numpy as np
 
 from . import motion, segment, teams
+from .model import Game
 
 log = logging.getLogger(__name__)
 
@@ -47,31 +48,27 @@ def analyse(video: str | Path, out_dir: str | Path, stones_per_end: int = 16,
             old.unlink()
         log.info("cutting clips")
         segment.export_clips(str(video), throws, str(clip_dir), stones_per_end)
-    write_csv(throws, out_dir / "throws.csv")
-    segment.review_sheet(str(video), throws, str(out_dir / "review.jpg"))
-    for line in summary(throws):
+    game = Game.from_dicts(throws, video, stones_per_end)
+    write_csv(game, out_dir / "throws.csv")
+    segment.review_sheet(game, str(out_dir / "review.jpg"))
+    for line in summary(game):
         log.info(line)
     return throws
 
 
-def write_csv(throws, path: Path):
+def write_csv(game: Game, path: Path):
     with open(path, "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(CSV_FIELDS)
-        for th in throws:
-            ts = f"{int(th['t'] // 60)}:{th['t'] % 60:04.1f}"
-            w.writerow([th["end"], th["stone"], th.get("team") or "", f"{th['t']:.1f}", ts,
-                        th["dir"], th.get("clip", ""), th.get("check", ""), th["flag"]])
+        for th in game.throws:
+            w.writerow([th.end, th.stone, th.colour or "", f"{th.t:.1f}", th.timestamp,
+                        th.toward, th.clip, th.check, th.flag])
 
 
-def summary(throws) -> list[str]:
-    other = {"red": "yellow", "yellow": "red"}
+def summary(game: Game) -> list[str]:
     out = []
-    for e in sorted({th["end"] for th in throws}):
-        ts = [th for th in throws if th["end"] == e]
-        if ts[0]["flag"].startswith("suspect"):
-            continue
-        first = ts[0].get("team") if ts[0]["stone"] % 2 else other.get(ts[0].get("team"))
-        out.append(f"end {e}: {len(ts)} throws toward the {ts[0]['dir'][3:].replace('_', ' ')}, "
-                   f"first stone {first}, {ts[0]['t'] / 60:.1f}-{ts[-1]['t'] / 60:.1f} min")
+    for end in game.ends:
+        ts = end.throws
+        out.append(f"end {end.number}: {len(ts)} throws toward the {end.toward[3:].replace('_', ' ')}, "
+                   f"first stone {end.first_colour}, {ts[0].t / 60:.1f}-{ts[-1].t / 60:.1f} min")
     return out
