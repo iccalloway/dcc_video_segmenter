@@ -1,6 +1,6 @@
 # Segmentation architecture plan
 
-Status: proposal. Nothing in this document is implemented yet.
+Status: proposal. Phase 1 (model and io) is implemented; later phases are not.
 
 ## Why
 

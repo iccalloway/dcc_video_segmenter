@@ -355,7 +355,11 @@ Code: [`src/dcc_segmenter/`](src/dcc_segmenter/) (Python) and
 - `upload.py`: uploads with rclone.
 - `web/app.py`: the web app's API (FastAPI).
 - `live.py`: live recording.
-- `layout.py`: the camera panel positions.
+- `io/layout.py`: the camera panel positions, and which panel shows what for each direction of play.
+- `io/video.py`: reading frames from a game video.
+- `model.py`: the game, its ends and throws, as data; `throws.csv` is written from it.
+
+The code is being reorganised in phases; see [docs/architecture.md](docs/architecture.md).
 
 ## Accuracy
 
@@ -379,7 +383,7 @@ Tested on 3 fours games (15 ends) and 1 doubles game (6 ends) from December
   in one mosaic is detected and skipped.
 - It was tuned on Sheets 1, 2 and 4 under December 2026 lighting. Other
   sheets, or a changed camera layout, may need adjustments (see
-  `layout.py` and the thresholds in `segment.py` / `handle.py`).
+  `io/layout.py` and the thresholds in `segment.py` / `handle.py`).
 - Finding ends from the houses needs yellow stones in the house at the end
   of an end. An end finishing with only red stones falls back to the motion
   direction.
