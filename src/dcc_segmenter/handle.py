@@ -9,7 +9,7 @@ Votes are summed over the first seconds of the delivery.
 """
 import cv2
 import numpy as np
-from .layout import crop
+from .io.layout import crop
 
 def candidates(panel):
     """[(colour, x, y, w, h)]: stone-shaped objects on the ice and the colour
