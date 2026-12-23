@@ -14,9 +14,10 @@ import csv
 import logging
 from pathlib import Path
 
-from . import features, segment, teams
+from . import features, output
 from .features.motion import Motion
 from .features.occupancy import Occupancy
+from .infer import infer
 from .io.calibration import Calibration
 from .io.video import GameVideo
 from .model import Game, Throw
@@ -27,28 +28,26 @@ CSV_FIELDS = ["end", "stone", "team", "time_s", "timestamp", "direction", "clip"
 
 
 def analyse(video: str | Path, out_dir: str | Path, stones_per_end: int = 16,
-            clips: bool = True) -> list[dict]:
+            clips: bool = True, review: bool = True) -> Game:
     video, out_dir = Path(video), Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     log.info("motion and house stone counts for %s", video.name)
-    tracks = features.compute(GameVideo(video), Calibration.load(out_dir), [Motion(), Occupancy()], out_dir)
-    mot, occ = tracks["motion"].as_array(), tracks["occupancy"].as_array()
-    throws = segment.detect(mot, stones_per_end, occ)
-    log.info("reading stone colours (%d throws)", len(throws))
-    teams.assign_teams(str(video), throws, stones_per_end)
-    segment.label_checks(throws, stones_per_end)
+    vid, calib = GameVideo(video), Calibration.load(out_dir)
+    tracks = features.compute(vid, calib, [Motion(), Occupancy()], out_dir)
+    game = Game(video, stones_per_end, infer(vid, tracks, calib, stones_per_end))
+    vid.close()
     if clips:
         clip_dir = out_dir / "clips"
         for old in clip_dir.glob("*.mp4"):      # names change when labels change
             old.unlink()
         log.info("cutting clips")
-        segment.export_clips(str(video), throws, str(clip_dir), stones_per_end)
-    game = Game.from_dicts(throws, video, stones_per_end)
+        output.export_clips(game, str(clip_dir))
     write_csv(game, out_dir / "throws.csv")
-    segment.review_sheet(game, str(out_dir / "review.jpg"))
+    if review:
+        output.review_sheet(game, str(out_dir / "review.jpg"))
     for line in summary(game):
         log.info(line)
-    return throws
+    return game
 
 
 def write_csv(game: Game, path: Path):

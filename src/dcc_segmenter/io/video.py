@@ -71,6 +71,25 @@ class GameVideo:
             self._cache.popitem(last=False)
         return f
 
+    def frames_at(self, times) -> list[np.ndarray | None]:
+        """The frames `frame_at` gives for closely spaced, increasing times, read
+        with one seek and then forwards: much cheaper than a seek per frame."""
+        import cv2
+        times, fps = list(times), self.fps
+        if not times or not fps:
+            return [self.frame_at(t) for t in times]
+        self._cap = self._cap or cv2.VideoCapture(str(self.path))
+        index = [int(max(0.0, t) * fps + 0.5) for t in times]     # OpenCV's own rounding
+        self._cap.set(cv2.CAP_PROP_POS_MSEC, max(0.0, times[0]) * 1000)
+        ok, at, out = self._cap.grab(), index[0], []
+        for i in index:
+            while at < i and ok:
+                ok = self._cap.grab()
+                at += 1
+            ok, f = self._cap.retrieve() if ok else (False, None)
+            out.append(f if ok else None)
+        return out
+
     def close(self):
         if self._cap is not None:
             self._cap.release()

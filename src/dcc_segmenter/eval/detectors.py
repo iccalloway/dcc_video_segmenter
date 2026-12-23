@@ -7,7 +7,6 @@ from pathlib import Path
 from ..features import compute, load_cached
 from ..features.delivery_colour import DeliveryColour
 from ..features.motion import Motion
-from ..features.occupancy import Occupancy
 from ..io.calibration import Calibration
 from ..io.video import GameVideo
 from . import labels as L
@@ -69,22 +68,16 @@ def evaluate(labels_dir: Path, games_dir: Path, which: list[str], only: str | No
 
 
 def end_counts(games_dir: Path, only: str | None = None) -> list[str]:
-    """Throws per end on every analysed sheet under games_dir, from the cached
-    features (no labels needed): a quick check that every complete end has
-    16 (fours) or 10 (doubles) throws."""
-    from .. import segment
+    """Throws per end in every sheet's throws.csv (no labels needed): a quick
+    check that every complete end has 16 (fours) or 10 (doubles) throws."""
+    from ..pipeline import read_csv
     out = []
-    for sheet in sorted(p.parent for p in Path(games_dir).glob("*/*/game.mp4")):
-        name = f"{sheet.parent.name}/{sheet.name}"
+    for f in sorted(Path(games_dir).glob("*/*/throws.csv")):
+        name = f"{f.parent.parent.name}/{f.parent.name}"
         if only and only not in name:
             continue
-        mot, occ = load_cached(sheet, Motion()), load_cached(sheet, Occupancy())
-        if mot is None:
-            continue
-        n = 10 if "oubles" in sheet.parent.name else 16
-        th = [t for t in segment.detect(mot.as_array(), n, occ.as_array() if occ is not None else None)
-              if not t["flag"].startswith("suspect")]
-        ends = sorted({t["end"] for t in th})
-        counts = [sum(1 for t in th if t["end"] == e) for e in ends]
+        n = 10 if "oubles" in name else 16
+        th = [t for t in read_csv(f) if not t.suspect]
+        counts = [sum(1 for t in th if t.end == e) for e in sorted({t.end for t in th})]
         out.append(f"{name:<62} {n} per end: {counts}  ({sum(c != n for c in counts)} ends off)")
     return out
