@@ -341,17 +341,20 @@ views.
    comes from motion instead: the two end cameras face each other, so a
    throw sets off movement at the delivery end first and the far end a few
    seconds later.
-2. **Throws.** A throw is detected as movement at the delivery end, followed
-   by the stone and sweepers reaching the target house 8–30 s later. Throws
-   are at least 30 s apart.
+2. **Possible throws.** Movement at the delivery end, followed by movement in
+   the target house 8–30 s later. This also catches people walking down the
+   sheet or cleaning the ice.
 3. **Stone colour.** Just after release, the stone slides toward the
    delivery-end camera across open ice. The tool finds it (a grey granite
    body with a coloured handle on bare ice, moving) and reads the handle
    colour over several frames.
-4. **Numbering.** Colours alternate within an end, so two same-colour throws
-   in a row mean a throw went undetected between them, and the numbering skips
-   one there. In doubles, the pre-placed stones also tell which team throws
-   first (the team whose stone is the guard).
+4. **Labelling.** For each end, the tool picks which possible throws are real
+   and numbers them, choosing the labelling that fits all the evidence best.
+   A stone seen being delivered is the strongest sign of a real throw.
+   Colours alternate and an end has 16 throws (10 in doubles), so two
+   same-colour throws in a row mean one went undetected between them, and the
+   numbering skips it. In doubles, the pre-placed stones also tell which team
+   throws first (the team whose stone is the guard).
 5. **Clips** are cut from the downloaded game with ffmpeg, without
    re-encoding.
 
@@ -363,9 +366,9 @@ Code: [`src/dcc_segmenter/`](src/dcc_segmenter/) (Python) and
 - `pipeline.py`: runs the analysis steps for one video.
 - `features/`: measurements over time (motion, house stone counts, delivered stone colour), cached per sheet.
 - `detect/`: turns features into evidence (motion bursts, house clears, stone colour).
-- `segment.py`: ends and throws, clips, review sheet.
-- `handle.py`: stone colour.
-- `teams.py`: house stone counts, numbering and teams.
+- `infer/`: turns evidence into throws, ends, stone numbers and colours. What counts for or against a labelling is in `infer/terms.py`.
+- `handle.py`: finds the delivered stone and reads its colour.
+- `output.py`: clips and the review sheet.
 - `scheduler.py`: the hourly job (launchd, cron, or a foreground loop).
 - `upload.py`: uploads with rclone.
 - `web/app.py`: the web app's API (FastAPI).
@@ -379,18 +382,20 @@ The code is being reorganised in phases; see [docs/architecture.md](docs/archite
 
 ## Accuracy
 
-Tested on 3 fours games (15 ends) and 1 doubles game (6 ends) from December
-2026, on Sheets 1, 2 and 4:
+Measured with `dcc-segment eval pipeline` on two games from December 2026
+checked by hand, throw by throw:
 
-- Ends and directions were correct in every game.
-- **Fours:** every completed end had all 16 throws detected.
-- **Doubles:** 56 of 60 throws were detected. Doubles has fewer sweepers, so
-  a throw leaves less motion. Missed throws are named in the `check` column,
-  and the numbering skips them.
-- **Team colours:** the colour read from the stone matches the final label
-  for 249 of 253 readable throws. The first thrower of each end matches the
-  scoreboard (the team that scored throws first in the next end) in every end
-  that could be checked.
+| | Fours, Sheet 2 (6 ends) | Doubles, Sheet 4 (6 ends) |
+|---|---|---|
+| Throws found | 96 of 96 | 53 of 60 |
+| False throws | 0 | 0 |
+| Stone number and colour right, of throws found | 96 of 96 | 53 of 53 |
+
+- The settings were chosen with these two games in view, so expect somewhat
+  less on others. In five more fours games without labels, 31 of 35 ends
+  have all 16 throws, three have 15 and one has 12.
+- **Doubles** has fewer sweepers, so some throws leave too little motion to
+  detect. The `check` column names them, and the numbering skips them.
 
 ## Limitations
 
@@ -399,7 +404,7 @@ Tested on 3 fours games (15 ends) and 1 doubles game (6 ends) from December
   in one mosaic is detected and skipped.
 - It was tuned on Sheets 1, 2 and 4 under December 2026 lighting. Other
   sheets, or a changed camera layout, may need adjustments (see
-  `io/layout.py` and the thresholds in `segment.py` / `handle.py`).
+  `io/layout.py` and the thresholds in `infer/` and `handle.py`).
 - Finding ends from the houses needs yellow stones in the house at the end
   of an end. An end finishing with only red stones falls back to the motion
   direction.
@@ -412,7 +417,7 @@ Tested on 3 fours games (15 ends) and 1 doubles game (6 ends) from December
 ```bash
 pip install -e ".[dev]"
 pytest                              # unit tests (no video needed)
-dcc-segment eval counts             # throws per end on every analysed sheet in games/
+dcc-segment eval counts             # throws per end in every throws.csv in games/
 dcc-segment eval pipeline -v        # the pipeline vs hand-checked labels (labels/)
 dcc-segment eval detectors          # each detector vs the labels
 ```

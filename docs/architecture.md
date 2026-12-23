@@ -1,6 +1,6 @@
 # Segmentation architecture plan
 
-Status: phases 1 (model and io), 2 (features and detectors for today's signals) and 3 (eval command and labels) are implemented; later phases are not.
+Status: phases 1 (model and io), 2 (features and detectors for today's signals), 3 (eval command and labels) and 4 (solver) are implemented; later phases are not.
 
 ## Why
 
@@ -300,6 +300,26 @@ candidates. Instead:
 Non-Markov terms get a separate interface (`PathTerm.cost(labelling, ev)`). This isn't
 needed until thrower identification exists. Phase 4 only has to keep the DP's output
 as a list of labellings, so the rerank step can slot in later.
+
+**As built in phase 4** (`infer/`), with these differences from the design above:
+
+- **State.** The DP keeps the last accepted candidate, not only the count. That lets it
+  enforce the 30 s minimum between throws, which used to be a greedy first-come rule that
+  could drop a real throw after a walk-past.
+- **Support comes from the stone.** `throw_support` rests mainly on how many frames show
+  the delivered stone: 147 of 149 detected throws on the labelled games had some, and none
+  of the 5 other free-standing candidates did. The colour reading is therefore taken for
+  every candidate, not only for accepted throws.
+- **`stone_count` is soft** (0.6 per stone, 0.5 after the last throw seen), not 10×. At
+  10× the solver would accept a walk-past to fill a gap left by an undetected throw.
+- **Built in, not terms:** alternation, the remaining bound and the minimum gap. The
+  search only visits labellings that obey them. The doubles placed stones are a cost on
+  the first colour.
+- **Not built yet:** `in_play_bound`, `practice` and `thrower_order` wait for their
+  signals (phase 6). The solver returns its top K, ready for the rerank.
+- **Known weakness:** a stone arriving from the far end can be taken for a delivery, as the
+  colour reader doesn't check which way it moves. Seen once in the seven local games; a
+  clearer real throw now outweighs it.
 
 ### 6. output
 

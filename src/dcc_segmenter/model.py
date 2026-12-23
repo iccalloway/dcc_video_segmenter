@@ -1,15 +1,13 @@
 """Layer 4: what happened in a game, as plain data. See docs/architecture.md.
 
-The detection code still passes throws around as dicts; `Game.from_dicts`
-turns its result into this model, and everything written out (throws.csv,
-the log summary) is read from the model.
+`infer` produces it, and everything written out (throws.csv, clips, the
+review sheet, the log summary) is read from it.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
 
-DIR_LABELS = {"to_scoreboard_end", "to_window_end"}
 SUSPECT = "suspect"
 
 
@@ -23,8 +21,8 @@ class Throw:
     flag: str = ""                   # why this throw is doubtful
     check: str = ""                  # why its end needs a human look
     clip: str = ""                   # clip file name, when cut
-    evidence: list = field(default_factory=list)   # filled from phase 2 on
-    extra: dict = field(default_factory=dict)      # detector internals (lag, arrival, votes)
+    evidence: list = field(default_factory=list)   # what was seen of it
+    extra: dict = field(default_factory=dict)      # {term: cost} of its label
 
     @property
     def suspect(self) -> bool:
@@ -77,20 +75,6 @@ class Game:
     def other(self) -> list[Throw]:
         """Throw-like events outside the game: practice, partial ends, next draw."""
         return [th for th in self.throws if th.suspect]
-
-    _KNOWN = {"t", "dir", "end", "stone", "team", "flag", "check", "clip"}
-
-    @classmethod
-    def from_dicts(cls, throws: list[dict], video, stones_per_end: int) -> "Game":
-        out = []
-        for d in throws:
-            if d["dir"] not in DIR_LABELS:
-                raise ValueError(f"unknown direction {d['dir']!r}")
-            out.append(Throw(t=d["t"], toward=d["dir"], end=d.get("end"), stone=d.get("stone"),
-                             colour=d.get("team") or None, flag=d.get("flag", ""),
-                             check=d.get("check", ""), clip=d.get("clip", ""),
-                             extra={k: v for k, v in d.items() if k not in cls._KNOWN}))
-        return cls(Path(video), stones_per_end, out)
 
 
 # -- evidence: what a detector saw (layer 3 output) --------------------------

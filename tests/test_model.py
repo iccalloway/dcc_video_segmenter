@@ -7,38 +7,30 @@ import pytest
 
 from dcc_segmenter.io.layout import DELIVERY_CAMERA, PANELS, TARGET_HOUSE, crop, panel_box
 from dcc_segmenter.io.video import GameVideo
-from dcc_segmenter.model import Game
+from dcc_segmenter.model import Game, Throw
 from dcc_segmenter.pipeline import summary, write_csv
 
 
 def throws():
-    out = [{"t": 30.0, "dir": "to_window_end", "end": 1, "stone": 1, "team": None,
-            "flag": "suspect: short group at start/end (practice, partial end, next draw)"}]
+    out = [Throw(t=30.0, toward="to_window_end", end=1, stone=1,
+                 flag="suspect: short group at start/end (practice, partial end, next draw)")]
     for k in range(1, 5):
-        out.append({"t": 100.0 + 40 * k, "dir": "to_scoreboard_end", "end": 2, "stone": k + 1,
-                    "team": "red" if k % 2 else "yellow", "flag": "", "check": "stone 1 not detected (no clip)",
-                    "lag": 5.0, "arrival": 1.2, "lit": "red"})
+        out.append(Throw(t=100.0 + 40 * k, toward="to_scoreboard_end", end=2, stone=k + 1,
+                         colour="red" if k % 2 else "yellow", check="stone 1 not detected (no clip)"))
     return out
 
 
-def test_from_dicts_splits_game_and_other():
-    g = Game.from_dicts(throws(), "game.mp4", 16)
+def test_game_and_other():
+    g = Game("game.mp4", 16, throws())
     assert g.kind == "fours"
     assert [e.number for e in g.ends] == [2]
     assert len(g.other) == 1 and g.other[0].suspect
-    th = g.ends[0].throws[0]
-    assert th.colour == "red" and th.extra == {"lag": 5.0, "arrival": 1.2, "lit": "red"}
     # first seen throw is stone 2, red -> stone 1 was yellow
     assert g.ends[0].first_colour == "yellow"
 
 
-def test_unknown_direction_rejected():
-    with pytest.raises(ValueError):
-        Game.from_dicts([{"t": 1.0, "dir": "to_blue"}], "game.mp4", 16)
-
-
 def test_csv_and_summary(tmp_path):
-    g = Game.from_dicts(throws(), "game.mp4", 16)
+    g = Game("game.mp4", 16, throws())
     write_csv(g, tmp_path / "throws.csv")
     rows = list(csv.DictReader(open(tmp_path / "throws.csv")))
     assert len(rows) == 5
@@ -69,6 +61,10 @@ def test_game_video(tmp_path):
     f = v.frame_at(1.0)
     assert f.shape == (180, 320, 3) and v.frame_at(1.0) is f       # cached
     assert not f.flags.writeable
+    times = [0.5, 0.8, 1.0, 1.7, 2.0, 60]
+    for a, b in zip(v.frames_at(times), [v.frame_at(t) for t in times]):
+        assert (a is None and b is None) or np.array_equal(a, b)
+    assert v.frames_at([]) == []
     assert v.frame_at(-5) is not None and v.frame_at(60) is None
     ts = [t for t, _ in v.frames(5, (64, 36), gray=True)]
     assert len(ts) in (14, 15, 16) and ts[:3] == [0.0, 0.2, 0.4]

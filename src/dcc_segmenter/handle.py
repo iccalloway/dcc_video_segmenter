@@ -62,14 +62,13 @@ def candidates(panel):
     return out
 
 
-def throw_colour(frame_at, t, direction, secs=(0.5, 9.0), step=0.5):
+def throw_colour(video, t, direction, secs=(0.5, 9.0), step=0.5):
     """('yellow'|'red'|None, yellow_votes, red_votes) for the stone thrown at t.
     Objects that stay put across the frames (parked stones, the button) are
     ignored: the delivered stone is moving."""
     panel = "end_red" if direction == "to_scoreboard_end" else "end_blue"
     frames = []
-    for dt in np.arange(*secs, step):
-        f = frame_at(t + dt)
+    for f in video.frames_at([t + dt for dt in np.arange(*secs, step)]):
         if f is not None:
             c = crop(f, panel)
             frames.append((c.shape, candidates(c)))

@@ -24,7 +24,7 @@ class DeliveryColour(SeekFeature):
         from ..handle import throw_colour
         rows = []
         for t, toward in inputs.get("deliveries", []):
-            _, y, r = throw_colour(video.frame_at, t, toward)
+            _, y, r = throw_colour(video, t, toward)
             rows.append((t, y, r))
         arr = np.array(rows, dtype=float) if rows else np.zeros((0, 3))
         return FeatureTrack.from_array(arr, COLUMNS)

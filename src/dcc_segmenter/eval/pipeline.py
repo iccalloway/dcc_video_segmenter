@@ -125,7 +125,7 @@ def stones_per_end(labels: list[L.Label]) -> int:
 
 
 def run_pipeline(sheet: Path, n: int) -> list[Throw]:
-    """Run the current pipeline on a sheet (no clips) without touching its
+    """Run the current pipeline on a sheet (no clips or review sheet) without touching its
     folder: results go to a temporary folder that borrows the feature cache."""
     from .. import pipeline
     with tempfile.TemporaryDirectory() as tmp:
@@ -136,7 +136,7 @@ def run_pipeline(sheet: Path, n: int) -> list[Throw]:
         for name in ("motion.npy", "occupancy.npy"):
             if (sheet / name).exists() and not (sheet / "features").exists():
                 shutil.copy(sheet / name, tmp / name)
-        pipeline.analyse(sheet / "game.mp4", tmp, n, clips=False)
+        pipeline.analyse(sheet / "game.mp4", tmp, n, clips=False, review=False)
         return pipeline.read_csv(tmp / "throws.csv")
 
 
