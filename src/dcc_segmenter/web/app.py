@@ -28,6 +28,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .. import config, replays, upload
+from .label_api import add_label_routes
 
 log = logging.getLogger(__name__)
 STATIC = Path(__file__).parent / "static"
@@ -316,6 +317,8 @@ def create_app(settings: config.Settings) -> FastAPI:
         fname = f"{base}{'_selection' if clips else ''}.zip"
         return StreamingResponse(_zip_stream(files), media_type="application/zip",
                                  headers={"Content-Disposition": f'attachment; filename="{fname}"'})
+
+    add_label_routes(app, settings.labels_dir, out, sheet_dir)
 
     @app.get("/media/{path:path}")
     def media(path: str, download: bool = False):

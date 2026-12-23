@@ -54,6 +54,18 @@ computer.
   - step through throws with ← / →;
   - filter by colour;
   - download one clip, a selection, or all clips plus `throws.csv` as a zip.
+- **Label** is for checking and correcting throws by hand. Pick a game, and
+  selecting a row plays the full game video from 5 seconds before that throw.
+  - Correct the end, stone, colour, direction or time, mark a row as not a
+    throw, delete it, or add a missed throw at the video's current time.
+  - Setting an end, stone or colour on a "Not a throw" row makes it a throw.
+    **Number the rest of the end from here** renumbers the throws after it.
+  - **Doubtful** lists only the unchecked rows with a note saying what's in
+    question. Each end has a renumber button and a **Check all** button.
+  - Keyboard shortcuts are listed under the video; `Enter` confirms a row and
+    goes to the next.
+  - Changes save automatically to `labels/` (change it with `--labels` or the
+    `labels_dir` setting). `throws.csv` and the clips aren't changed.
 
 The web app and the commands below share the same `games/` folder, so games
 processed either way show up in both. To read settings such as `output_dir`
@@ -399,9 +411,16 @@ Tested on 3 fours games (15 ends) and 1 doubles game (6 ends) from December
 
 ```bash
 pip install -e ".[dev]"
-pytest                       # unit tests (no video needed)
-python scripts/evaluate.py   # per-end counts on the test games (needs local game data)
+pytest                              # unit tests (no video needed)
+dcc-segment eval counts             # throws per end on every analysed sheet in games/
+dcc-segment eval pipeline -v        # the pipeline vs hand-checked labels (labels/)
+dcc-segment eval detectors          # each detector vs the labels
 ```
+
+`eval pipeline` runs the current code on each labelled sheet (without
+touching its folder) and exits with an error if any score is worse than
+`labels/baseline.json`. See [labels/README.md](labels/README.md) for the
+labels format and how to check them.
 
 The frontend is React + TypeScript built with Vite. You only need Node.js to
 change it; the built files are committed in `src/dcc_segmenter/web/static/`,

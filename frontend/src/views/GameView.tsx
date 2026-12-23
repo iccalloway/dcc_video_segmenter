@@ -91,6 +91,7 @@ export function GameView({ id }: { id: string }) {
             YouTube replay ↗
           </a>
         )}
+        <a className="small" href={`#label/${game.id}`}>Correct these throws</a>
         {game.uploaded && (
           <span className="muted small" title="Uploaded with rclone">Saved to {game.uploaded}</span>
         )}

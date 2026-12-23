@@ -3,6 +3,8 @@ import { useHashRoute, usePoll } from "./util";
 import { StreamsView } from "./views/StreamsView";
 import { GamesView } from "./views/GamesView";
 import { GameView } from "./views/GameView";
+import { LabelsView } from "./views/LabelsView";
+import { LabelView } from "./views/LabelView";
 
 export default function App() {
   const [view, ...rest] = useHashRoute();
@@ -16,12 +18,16 @@ export default function App() {
         <nav>
           <a href="#streams" className={tab === "streams" ? "active" : ""}>Streams</a>
           <a href="#games" className={tab === "games" ? "active" : ""}>Games</a>
+          <a href="#label" className={tab === "label" ? "active" : ""}>Label</a>
         </nav>
       </header>
       <main>
         {view === "games" && <GamesView games={games.data} error={games.error} />}
         {view === "game" && <GameView key={rest.join("/")} id={rest.join("/")} />}
-        {view !== "games" && view !== "game" && <StreamsView games={games.data ?? []} />}
+        {view === "label" && (rest.length
+          ? <LabelView key={rest.join("/")} id={rest.join("/")} />
+          : <LabelsView games={games.data} error={games.error} />)}
+        {!["games", "game", "label"].includes(view) && <StreamsView games={games.data ?? []} />}
       </main>
     </>
   );

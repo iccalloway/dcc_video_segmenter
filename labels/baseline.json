@@ -1,0 +1,18 @@
+{
+  "2026-12-02_0700_Wednesday-Doubles-2026-12-02__sheet4": {
+    "colour_ok": 52,
+    "detected": 53,
+    "ends_ok": 1,
+    "extra": 3,
+    "missed": 7,
+    "stone_ok": 52
+  },
+  "2026-12-03_1900_Thursday-Competitive-2026-12-03__sheet2": {
+    "colour_ok": 94,
+    "detected": 95,
+    "ends_ok": 5,
+    "extra": 1,
+    "missed": 1,
+    "stone_ok": 81
+  }
+}
