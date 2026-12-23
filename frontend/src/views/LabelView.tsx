@@ -238,7 +238,7 @@ export function LabelView({ id }: { id: string }) {
   return (
     <>
       <div className="bar">
-        <a href="#label" className="back">← Label</a>
+        <a href="#corrections" className="back">← Manual corrections</a>
         <h1>{game.name}</h1>
         <span className="muted">Sheet {game.sheet} · {fmtDraw(game.draw)}</span>
         <span className="grow" />

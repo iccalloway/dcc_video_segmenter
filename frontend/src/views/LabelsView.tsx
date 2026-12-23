@@ -1,7 +1,7 @@
 import { api, GameSummary } from "../api";
 import { fmtDraw, usePoll } from "../util";
 
-/** Which game to label, with progress. */
+/** Which game to correct, with progress. */
 export function LabelsView({ games, error }: { games: GameSummary[] | null; error: string }) {
   const progress = usePoll(api.labelProgress, 0);
   const done = progress.data ?? {};
@@ -10,7 +10,7 @@ export function LabelsView({ games, error }: { games: GameSummary[] | null; erro
   return (
     <>
       <div className="bar">
-        <h1>Label throws</h1>
+        <h1>Manual corrections</h1>
         <span className="muted">Watch and correct the detected throws. Checked games measure how accurate the detection is.</span>
       </div>
       {(error || progress.error) && <div className="notice error">{error || progress.error}</div>}
@@ -21,7 +21,7 @@ export function LabelsView({ games, error }: { games: GameSummary[] | null; erro
         {progress.data && sorted.map((g) => {
           const p = done[g.id];
           return (
-            <a key={g.id} className="gcard" href={`#label/${g.id}`}>
+            <a key={g.id} className="gcard" href={`#corrections/${g.id}`}>
               <div className="when">{fmtDraw(g.draw)} · Sheet {g.sheet}</div>
               <div className="title">{g.name}</div>
               {p ? (

@@ -53,8 +53,14 @@ computer.
   - watch each throw's clip, or jump to that moment in the full game;
   - step through throws with ← / →;
   - filter by colour;
-  - download one clip, a selection, or all clips plus `throws.csv` as a zip.
-- **Label** is for checking and correcting throws by hand. Pick a game, and
+  - download one clip, a selection, or all clips plus `throws.csv` as a zip;
+  - **re-run** the detection on the video already downloaded. This replaces
+    the clips and `throws.csv` (and the uploaded copy, if `upload` is set).
+    Your manual corrections are kept.
+
+  When the detection has improved since a game was processed, the game is
+  marked **Older detection**, and one button re-runs all of those.
+- **Manual corrections** is for checking and correcting throws by hand. Pick a game, and
   selecting a row plays the full game video from 5 seconds before that throw.
   - Correct the end, stone, colour, direction or time, mark a row as not a
     throw, delete it, or add a missed throw at the video's current time.
@@ -325,6 +331,7 @@ For each game and sheet: `games/<date>_<time>_<name>/sheet<N>/`
   and `features/` (cached analysis; delete it to recompute). Sheets analysed
   before this layout have `motion.npy` and `occupancy.npy` instead; they are
   picked up automatically.
+- `analysis.json`: which version of the detection made the results, and when.
 - `upload.json`: where and when the sheet was uploaded (only with `upload`).
 
 Disk use is roughly 0.7 GB per game video plus 0.6 GB of clips.
@@ -341,6 +348,8 @@ views.
    comes from motion instead: the two end cameras face each other, so a
    throw sets off movement at the delivery end first and the far end a few
    seconds later.
+   If throws keep going to a house after it seemed cleared, the end is taken
+   to finish when the house next empties.
 2. **Possible throws.** Movement at the delivery end, followed by movement in
    the target house 8–30 s later; or the thrower sliding out from the hack,
    seen from above. This also catches people walking down the sheet or
@@ -393,9 +402,8 @@ checked by hand, throw by throw:
 | Stone number and colour right, of throws found | 96 of 96 | 60 of 60 |
 
 - The settings were chosen with these two games in view, so expect somewhat
-  less on others. In five more fours games without labels, 33 of 35 ends
-  have all 16 throws, one has 15 and one has 12 (the switch to the next end
-  was placed too early).
+  less on others. In five more fours games without labels, all 35 ends
+  have all 16 throws.
 - If a throw isn't found, the `check` column names it, and the numbering
   skips it.
 

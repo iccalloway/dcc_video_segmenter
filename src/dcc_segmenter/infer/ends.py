@@ -5,6 +5,8 @@ house the camera behind the thrower fires first and the far one 5-10 s later.
 A sliding cross-correlation of the two gives the direction. When the overhead
 stone counts are available, the houses being cleared settle it: each interval
 between two clears is one end, played toward the house cleared at its close.
+Slides seen from above then correct a clear found too early: a stone moved or
+hidden can look like one while the end is still being played.
 """
 from __future__ import annotations
 
@@ -14,6 +16,8 @@ from ..detect.house_clear import find as find_clears
 
 FPS = 5
 MIN_SEG = 180.0                # s; shorter direction flips are treated as noise
+AFTERMATH = (5.0, 40.0)        # s after a slide at one end when movement at the other is its result
+EARLY_CLEAR = 1                # slides for the old direction, over those against, that overrule a clear
 
 
 def direction_track(b, r, win=90, step=10, maxlag=15):
@@ -111,13 +115,49 @@ def occ_segments(occ, step=5):
     return segs
 
 
+def deliveries(slides) -> list:
+    """Slides without the ones that only look like it: the sweepers and stone
+    reaching the other house AFTERMATH seconds after a delivery."""
+    out = []
+    for s in slides:
+        if not any(p.toward != s.toward and AFTERMATH[0] <= s.t_start - p.t_start <= AFTERMATH[1] for p in out[-4:]):
+            out.append(s)
+    return out
+
+
+def emptied(t, counts) -> list[float]:
+    """Times a house's stone count falls to its lowest level and stays for 30 s."""
+    m = np.array([np.median(counts[max(0, i - 2):i + 3]) for i in range(len(counts))])
+    base = np.percentile(m, 10)
+    return [float(t[i]) for i in range(1, len(m) - 6) if m[i - 1] > base and np.all(m[i:i + 6] <= base)]
+
+
+def move_early_clears(segs, occ, slides):
+    """Where throws keep going to a house after its clear, end that end later,
+    when the house really emptied."""
+    segs, sl = [list(s) for s in segs], deliveries(slides)
+    for a, b in zip(segs, segs[1:]):
+        if a[0] == b[0]:
+            continue
+        way, best, most = _name(a[0]), None, EARLY_CLEAR - 1
+        for t in emptied(occ[:, 0], occ[:, 1 if a[0] > 0 else 2]):
+            if b[1] < t < b[2]:
+                between = [s.toward == way for s in sl if b[1] <= s.t_start < t]
+                gain = 2 * sum(between) - len(between)
+                if gain > most:
+                    best, most = t, gain
+        if best is not None:
+            a[2] = b[1] = best
+    return segs
+
+
 class Play:
     """Which way play is going at any time, and whether that's inside an end
     bounded by house clears."""
 
-    def __init__(self, blue, red, occ=None):
+    def __init__(self, blue, red, occ=None, slides=()):
         """blue, red: smoothed near-band motion of the two end cameras."""
-        self.clears = occ_segments(occ)
+        self.clears = move_early_clears(occ_segments(occ), occ, slides)
         self.motion = [s for s in direction_segments(*direction_track(blue, red)) if s[0] != 0]
 
     def toward(self, t: float) -> str | None:

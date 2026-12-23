@@ -327,6 +327,11 @@ as a list of labellings, so the rerank step can slot in later.
   colour reader doesn't check which way it moves. Seen once in the seven local games; a
   clearer real throw now outweighs it.
 
+**End boundaries.** A `HouseClear` can come too early, when a stone is moved or hidden while
+the end is still being played. `infer/ends.py` compares the slides on both sides: if they
+keep going the old way until the house next empties, the boundary moves there. On the seven
+local games this moved two of the switches between directions, both checked on video.
+
 ### 6. output
 
 `export_clips`, `review_sheet`, `write_csv` and `upload` move here unchanged. They read
@@ -443,6 +448,10 @@ unless the phase says otherwise.
 Phases 1–2 change no behaviour. Phase 4 may change output, but only in ways the labels
 from phase 3 can judge. Phase 6 is where accuracy improves.
 
+When a change improves the results, raise `METHOD` in `pipeline.py`. Each sheet's
+`analysis.json` records the method that made it, and the web app offers to re-run the ones
+made with an older method.
+
 ## Decisions
 
 - **Live recordings: end-level batching.** There is no true incremental detection.
@@ -453,7 +462,7 @@ from phase 3 can judge. Phase 6 is where accuracy improves.
   `stone_circles` and `HandleColour` on one or two games at both 720p and 1080p.
   Switch only if the accuracy gain justifies the extra storage and download time.
   Resolution-independent cropping (phase 1) makes the comparison a config change.
-- **Labelling: in the web app.** Built in phase 3 as the **Label** tab
+- **Labelling: in the web app.** Built in phase 3 as the **Label** tab (now **Manual corrections**)
   (`web/label_api.py`, `frontend/src/views/LabelView.tsx`): the full game video next
   to an editable list of throws. Saving writes `labels/<game>__<sheet>.csv` and
   leaves the pipeline's `throws.csv` alone.
