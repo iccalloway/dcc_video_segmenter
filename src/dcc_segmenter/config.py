@@ -40,7 +40,7 @@ DAYS = {"mon": 0, "tue": 1, "wed": 2, "thu": 3, "fri": 4, "sat": 5, "sun": 6}
 @dataclass
 class Settings:
     output_dir: Path = Path("games")
-    labels_dir: Path = Path("labels")   # hand-checked throws (the web app's Label tab)
+    labels_dir: Path = Path("labels")   # hand-checked throws (the web app's Manual corrections tab)
     channel: str = "https://www.youtube.com/@detroitcurlingclub/streams"
     preroll_min: float = 15
     settle_min: float = 15

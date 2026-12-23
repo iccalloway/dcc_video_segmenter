@@ -27,7 +27,7 @@ from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from .. import config, replays, upload
+from .. import config, pipeline, replays, upload
 from .label_api import add_label_routes
 
 log = logging.getLogger(__name__)
@@ -46,6 +46,7 @@ class Job:
     duration_min: float
     preroll_min: float
     redo: bool = False
+    rerun: bool = False             # analyse the video already on disk again
     status: str = "queued"          # queued | running | done | failed
     created: float = field(default_factory=time.time)
     game_id: str = ""               # "<folder>/sheet<N>", the results' location
@@ -143,6 +144,19 @@ class State:
         self.queue.put(job)
         return job
 
+    def rerun(self, d: Path) -> Job:
+        """Queue a new analysis of a processed game's video (no download)."""
+        g = _game_summary(d)
+        with self.lock:
+            if any(j.game_id == g["id"] and j.status in ("queued", "running") for j in self.jobs.values()):
+                raise HTTPException(409, "This game is already waiting or being processed.")
+            job = Job(id=next(self.ids), name=g["name"], start=g["draw"], sheet=g["sheet"],
+                      stones_per_end=g["stones_per_end"], duration_min=0, preroll_min=0,
+                      rerun=True, game_id=g["id"])
+            self.jobs[job.id] = job
+        self.queue.put(job)
+        return job
+
     def _worker(self):
         while True:
             job = self.queue.get()
@@ -156,6 +170,13 @@ class State:
                 self.current = None
 
     def _run(self, job: Job):
+        if job.rerun:
+            d = self.out / job.game_id
+            pipeline.analyse(d / "game.mp4", d, job.stones_per_end, clips=self.settings.clips)
+            job.status, job.message = "done", "finished"
+            if self.settings.upload:
+                upload.upload_sheet(d, self.settings)
+            return
         with self.lock:
             cache = replays.load_cache(self.cache_path)
         listed = self.streams()
@@ -200,7 +221,10 @@ def _game_summary(d: Path) -> dict:
         "throws": len(rows), "ends": len({r["end"] for r in rows}),
         "checks": len({r["end"] for r in rows if r["check"]}),
         "clips": sum(1 for r in rows if r["clip"]),
-        "stones_per_end": src.get("stones_per_end"),
+        # not recorded for the first games: no stone above 10 means doubles
+        "stones_per_end": src.get("stones_per_end")
+        or (16 if max((int(r["stone"] or 0) for r in rows), default=16) > 10 else 10),
+        "outdated": pipeline.method_used(d) < pipeline.METHOD,
         "video": src.get("video", ""),
         "has_game_video": (d / "game.mp4").exists(),
         "has_review": (d / "review.jpg").exists(),
@@ -296,6 +320,13 @@ def create_app(settings: config.Settings) -> FastAPI:
     def game(folder: str, sheet: str):
         d = sheet_dir(folder, sheet)
         return {**_game_summary(d), "rows": _read_throws(d / "throws.csv")}
+
+    @app.post("/api/games/{folder}/{sheet}/rerun", status_code=202)
+    def rerun(folder: str, sheet: str):
+        d = sheet_dir(folder, sheet)
+        if not (d / "game.mp4").exists():
+            raise HTTPException(400, "The full game video is missing. Process the game again from Streams.")
+        return asdict(state.rerun(d))
 
     @app.get("/api/games/{folder}/{sheet}/export.zip")
     def export(folder: str, sheet: str, clips: str | None = Query(None, description="comma-separated clip names")):
