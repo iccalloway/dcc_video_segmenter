@@ -19,7 +19,7 @@ from .features.motion import Motion
 from .features.occupancy import Occupancy
 from .io.calibration import Calibration
 from .io.video import GameVideo
-from .model import Game
+from .model import Game, Throw
 
 log = logging.getLogger(__name__)
 
@@ -58,6 +58,18 @@ def write_csv(game: Game, path: Path):
         for th in game.throws:
             w.writerow([th.end, th.stone, th.colour or "", f"{th.t:.1f}", th.timestamp,
                         th.toward, th.clip, th.check, th.flag])
+
+
+def read_csv(path: str | Path) -> list[Throw]:
+    """Throws from a throws.csv written by write_csv."""
+    out = []
+    with open(path, newline="") as f:
+        for r in csv.DictReader(f):
+            out.append(Throw(t=float(r["time_s"]), toward=r["direction"],
+                             end=int(r["end"]) if r["end"] else None,
+                             stone=int(r["stone"]) if r["stone"] else None,
+                             colour=r["team"] or None, flag=r["flag"], check=r["check"], clip=r["clip"]))
+    return out
 
 
 def summary(game: Game) -> list[str]:

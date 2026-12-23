@@ -53,3 +53,43 @@ def test_rejects_unfinished_game(client):
     assert r.status_code == 400
     r = client.post("/api/jobs", json={"start": "2026-12-03T19:00", "sheet": 1, "stones_per_end": 8})
     assert r.status_code == 422
+
+
+GAME = "/api/labels/2026-12-03_1900_Test-Game/sheet2"
+
+
+@pytest.fixture
+def label_client(client, tmp_path):
+    return TestClient(create_app(config.Settings(output_dir=tmp_path, labels_dir=tmp_path / "labels")))
+
+
+def test_labels_draft_save_and_conflict(label_client, tmp_path):
+    c = label_client
+    d = c.get(GAME).json()
+    assert d["version"] == "" and not d["saved"] and c.get("/api/labels").json() == {}
+    assert [(r["kind"], r["end"], r["stone"], r["colour"]) for r in d["rows"]] == [
+        ("throw", 1, 1, "yellow"), ("throw", 1, 2, "red"), ("practice", None, None, None)]
+    assert not (tmp_path / "labels").exists()                     # reading a draft writes nothing
+
+    rows = d["rows"]
+    rows[0].update(checked=True, note="walk-past, really")
+    rows[0]["kind"] = "practice"                                  # loses end, stone, colour
+    rows.append({"time_s": 35.0, "direction": "to_scoreboard_end", "end": 1, "stone": 1, "colour": "yellow"})
+    v1 = c.put(GAME, json={"version": "", "rows": rows}).json()["version"]
+    back = c.get(GAME).json()
+    assert back["version"] == v1 and back["saved"]
+    assert [r["time_s"] for r in back["rows"]] == [10.0, 35.0, 60.0, 900.0]
+    assert back["rows"][0]["end"] is None and back["rows"][0]["checked"]
+    assert c.get("/api/labels").json() == {"2026-12-03_1900_Test-Game/sheet2": {"rows": 4, "checked": 1}}
+
+    # a second tab still on the old version can't overwrite
+    assert c.put(GAME, json={"version": "", "rows": []}).status_code == 409
+    assert len(c.get(GAME).json()["rows"]) == 4
+    assert (tmp_path / "2026-12-03_1900_Test-Game/sheet2/throws.csv").read_text() == ROWS
+
+
+def test_labels_reject_bad_input(label_client):
+    ok = {"time_s": 1.0, "direction": "to_window_end"}
+    for bad in ({"stone": 17}, {"colour": "blue"}, {"direction": "up"}, {"time_s": -1}):
+        assert label_client.put(GAME, json={"version": "", "rows": [{**ok, **bad}]}).status_code == 422
+    assert label_client.put("/api/labels/nope/sheet1", json={"version": "", "rows": []}).status_code == 404

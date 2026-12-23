@@ -71,6 +71,21 @@ export type Throw = {
 
 export type Game = GameSummary & { rows: Throw[] };
 
+// Hand-checked throws (src/dcc_segmenter/web/label_api.py).
+export type LabelRow = {
+  time_s: number;
+  direction: "to_scoreboard_end" | "to_window_end";
+  kind: "throw" | "practice"; // practice: anything that isn't a throw of the game
+  end: number | null;
+  stone: number | null;
+  colour: "red" | "yellow" | null;
+  checked: boolean;
+  note: string;
+};
+
+export type Labels = { version: string; saved: boolean; rows: LabelRow[] };
+export type LabelProgress = Record<string, { rows: number; checked: number }>;
+
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
   const r = await fetch(url, init);
   if (!r.ok) {
@@ -98,6 +113,14 @@ export const api = {
     }),
   games: () => call<GameSummary[]>("api/games"),
   game: (id: string) => call<Game>(`api/games/${id}`),
+  labelProgress: () => call<LabelProgress>("api/labels"),
+  labels: (id: string) => call<Labels>(`api/labels/${id}`),
+  saveLabels: (id: string, version: string, rows: LabelRow[]) =>
+    call<{ version: string }>(`api/labels/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ version, rows }),
+    }),
 };
 
 export const media = {

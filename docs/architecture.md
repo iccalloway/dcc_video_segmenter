@@ -1,6 +1,6 @@
 # Segmentation architecture plan
 
-Status: phases 1 (model and io) and 2 (features and detectors for today's signals) are implemented; later phases are not.
+Status: phases 1 (model and io) and 2 (features and detectors for today's signals) are implemented; phase 3 (eval command and labels) is in progress; later phases are not.
 
 ## Why
 
@@ -322,7 +322,7 @@ dcc-segmenter eval pipeline   [--labels labels/]
   are: before or after the game, or in mid-game.
 - **Pipeline report.** Per-end counts and number/colour agreement with labels, plus a
   list of disagreements with timestamps for review.
-- **Regression gate.** A fixed set of games and scores, kept in `eval/baseline.json`,
+- **Regression gate.** A fixed set of games and scores, kept in `labels/baseline.json`,
   and a test that fails if the pipeline gets worse.
 
 ## Registry and game kinds
@@ -423,11 +423,10 @@ from phase 3 can judge. Phase 6 is where accuracy improves.
   `stone_circles` and `HandleColour` on one or two games at both 720p and 1080p.
   Switch only if the accuracy gain justifies the extra storage and download time.
   Resolution-independent cropping (phase 1) makes the comparison a config change.
-- **Labelling: in the web app.** The review page gets edit controls for each throw's
-  end, stone number, colour and real/not-real. Saving writes `labels/<game>.csv` and
-  leaves the pipeline's `throws.csv` alone. Labels then grow as a side effect of
-  reviewing games, which already happens. This needs its own small PR, ideally
-  alongside phase 3.
+- **Labelling: in the web app.** Built in phase 3 as the **Label** tab
+  (`web/label_api.py`, `frontend/src/views/LabelView.tsx`): the full game video next
+  to an editable list of throws. Saving writes `labels/<game>__<sheet>.csv` and
+  leaves the pipeline's `throws.csv` alone.
 
 ## Known edge cases to track
 

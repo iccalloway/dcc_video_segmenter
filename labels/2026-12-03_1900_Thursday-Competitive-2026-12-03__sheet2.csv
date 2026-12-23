@@ -1,0 +1,119 @@
+end,stone,colour,time_s,timestamp,direction,kind,checked,note
+1,1,yellow,757.8,12:37.8,to_scoreboard_end,throw,no,"possibly someone walking past before the game, not a throw (see also 27:28.9 and 28:48.2)"
+1,2,red,810.6,13:30.6,to_scoreboard_end,throw,no,all sources agree
+1,3,yellow,855.8,14:15.8,to_scoreboard_end,throw,no,all sources agree
+1,4,red,904.6,15:04.6,to_scoreboard_end,throw,no,all sources agree
+1,5,yellow,951.2,15:51.2,to_scoreboard_end,throw,no,all sources agree
+1,6,red,1005.0,16:45.0,to_scoreboard_end,throw,no,all sources agree
+,,,1055.3,17:35.3,to_scoreboard_end,practice,no,"slide inside end 1, which already has all its throws: assumed not a throw"
+1,7,yellow,1088.2,18:08.2,to_scoreboard_end,throw,no,all sources agree
+1,8,red,1132.6,18:52.6,to_scoreboard_end,throw,no,all sources agree
+1,9,yellow,1177.6,19:37.6,to_scoreboard_end,throw,no,all sources agree
+1,10,red,1227.0,20:27.0,to_scoreboard_end,throw,no,all sources agree
+1,11,yellow,1277.8,21:17.8,to_scoreboard_end,throw,no,all sources agree
+1,12,red,1321.0,22:01.0,to_scoreboard_end,throw,no,all sources agree
+1,13,yellow,1367.8,22:47.8,to_scoreboard_end,throw,no,all sources agree
+1,14,red,1476.4,24:36.4,to_scoreboard_end,throw,no,all sources agree
+1,15,yellow,1565.8,26:05.8,to_scoreboard_end,throw,no,all sources agree
+,,,1648.9,27:28.9,to_scoreboard_end,practice,no,"slide inside end 1, which already has all its throws: assumed not a throw"
+1,16,red,1728.2,28:48.2,to_scoreboard_end,throw,no,hack shows yellow (r0 y6) but numbering says red
+,,,1773.7,29:33.7,to_window_end,practice,no,"slide inside end 2, which already has all its throws: assumed not a throw"
+2,1,red,1800.8,30:00.8,to_window_end,throw,no,all sources agree
+2,2,yellow,1840.0,30:40.0,to_window_end,throw,no,all sources agree
+2,3,red,1884.4,31:24.4,to_window_end,throw,no,all sources agree
+2,4,yellow,1935.6,32:15.6,to_window_end,throw,no,all sources agree
+2,5,red,1984.0,33:04.0,to_window_end,throw,no,all sources agree
+2,6,yellow,2046.4,34:06.4,to_window_end,throw,no,all sources agree
+2,7,red,2100.4,35:00.4,to_window_end,throw,no,all sources agree
+2,8,yellow,2146.0,35:46.0,to_window_end,throw,no,all sources agree
+2,9,red,2191.4,36:31.4,to_window_end,throw,no,all sources agree
+2,10,yellow,2236.4,37:16.4,to_window_end,throw,no,all sources agree
+2,11,red,2277.4,37:57.4,to_window_end,throw,no,all sources agree
+2,12,yellow,2315.6,38:35.6,to_window_end,throw,no,all sources agree
+,,,2324.5,38:44.5,to_window_end,practice,no,"slide inside end 2, which already has all its throws: assumed not a throw"
+2,13,red,2415.4,40:15.4,to_window_end,throw,no,all sources agree
+2,14,yellow,2504.4,41:44.4,to_window_end,throw,no,all sources agree
+2,15,red,2581.2,43:01.2,to_window_end,throw,no,all sources agree
+,,,2627.7,43:47.7,to_scoreboard_end,practice,no,slide outside the detected ends: practice?
+2,16,yellow,2674.0,44:34.0,to_window_end,throw,no,all sources agree
+,,,2756.1,45:56.1,to_scoreboard_end,practice,no,"slide inside end 3, which already has all its throws: assumed not a throw"
+3,1,yellow,2794.8,46:34.8,to_scoreboard_end,throw,no,all sources agree
+,,,2798.3,46:38.3,to_window_end,practice,no,slide outside the detected ends: practice?
+3,2,red,2832.6,47:12.6,to_scoreboard_end,throw,no,all sources agree
+3,3,yellow,2877.2,47:57.2,to_scoreboard_end,throw,no,all sources agree
+3,4,red,2932.6,48:52.6,to_scoreboard_end,throw,no,all sources agree
+3,5,yellow,2992.4,49:52.4,to_scoreboard_end,throw,no,all sources agree
+3,6,red,3035.0,50:35.0,to_scoreboard_end,throw,no,all sources agree
+3,7,yellow,3082.8,51:22.8,to_scoreboard_end,throw,no,all sources agree
+3,8,red,3133.2,52:13.2,to_scoreboard_end,throw,no,all sources agree
+3,9,yellow,3177.6,52:57.6,to_scoreboard_end,throw,no,all sources agree
+3,10,red,3239.6,53:59.6,to_scoreboard_end,throw,no,all sources agree
+3,11,yellow,3294.6,54:54.6,to_scoreboard_end,throw,no,all sources agree
+3,12,red,3344.8,55:44.8,to_scoreboard_end,throw,no,all sources agree
+,,,3398.1,56:38.1,to_scoreboard_end,practice,no,"slide inside end 3, which already has all its throws: assumed not a throw"
+3,13,yellow,3434.2,57:14.2,to_scoreboard_end,throw,no,all sources agree
+3,14,red,3537.0,58:57.0,to_scoreboard_end,throw,no,all sources agree
+,,,3595.5,59:55.5,to_window_end,practice,no,slide outside the detected ends: practice?
+3,15,yellow,3677.8,61:17.8,to_scoreboard_end,throw,no,all sources agree
+3,16,red,3730.2,62:10.2,to_scoreboard_end,throw,no,all sources agree
+,,,3792.1,63:12.1,to_window_end,practice,no,"slide inside end 4, which already has all its throws: assumed not a throw"
+4,1,red,3815.6,63:35.6,to_window_end,throw,no,all sources agree
+4,2,yellow,3857.6,64:17.6,to_window_end,throw,no,all sources agree
+4,3,red,3903.2,65:03.2,to_window_end,throw,no,all sources agree
+4,4,yellow,3949.0,65:49.0,to_window_end,throw,no,all sources agree
+4,5,red,4008.4,66:48.4,to_window_end,throw,no,all sources agree
+4,6,yellow,4062.4,67:42.4,to_window_end,throw,no,all sources agree
+4,7,red,4104.6,68:24.6,to_window_end,throw,no,all sources agree
+4,8,yellow,4181.0,69:41.0,to_window_end,throw,no,all sources agree
+4,9,red,4234.8,70:34.8,to_window_end,throw,no,all sources agree
+4,10,yellow,4282.8,71:22.8,to_window_end,throw,no,all sources agree
+4,11,red,4331.4,72:11.4,to_window_end,throw,no,all sources agree
+4,12,yellow,4364.0,72:44.0,to_window_end,throw,no,all sources agree
+,,,4375.3,72:55.3,to_window_end,practice,no,"slide inside end 4, which already has all its throws: assumed not a throw"
+4,13,red,4540.2,75:40.2,to_window_end,throw,no,all sources agree
+4,14,yellow,4640.6,77:20.6,to_window_end,throw,no,all sources agree
+4,15,red,4736.0,78:56.0,to_window_end,throw,no,all sources agree
+4,16,yellow,4823.2,80:23.2,to_window_end,throw,no,all sources agree
+5,1,yellow,4898.4,81:38.4,to_scoreboard_end,throw,no,all sources agree
+5,2,red,4937.2,82:17.2,to_scoreboard_end,throw,no,all sources agree
+5,3,yellow,4984.0,83:04.0,to_scoreboard_end,throw,no,all sources agree
+5,4,red,5027.0,83:47.0,to_scoreboard_end,throw,no,all sources agree
+5,5,yellow,5084.2,84:44.2,to_scoreboard_end,throw,no,all sources agree
+5,6,red,5142.6,85:42.6,to_scoreboard_end,throw,no,all sources agree
+5,7,yellow,5188.4,86:28.4,to_scoreboard_end,throw,no,all sources agree
+5,8,red,5230.2,87:10.2,to_scoreboard_end,throw,no,all sources agree
+5,9,yellow,5272.0,87:52.0,to_scoreboard_end,throw,no,all sources agree
+5,10,red,5344.2,89:04.2,to_scoreboard_end,throw,no,all sources agree
+,,,5409.7,90:09.7,to_window_end,practice,no,slide outside the detected ends: practice?
+5,11,yellow,5441.6,90:41.6,to_scoreboard_end,throw,no,all sources agree
+5,12,red,5534.6,92:14.6,to_scoreboard_end,throw,no,all sources agree
+,,,5585.1,93:05.1,to_scoreboard_end,practice,no,"slide inside end 5, which already has all its throws: assumed not a throw"
+5,13,yellow,5626.0,93:46.0,to_scoreboard_end,throw,no,all sources agree
+5,14,red,5775.4,96:15.4,to_scoreboard_end,throw,no,all sources agree
+5,15,yellow,5867.4,97:47.4,to_scoreboard_end,throw,no,all sources agree
+,,,5924.1,98:44.1,to_window_end,practice,no,slide outside the detected ends: practice?
+5,16,red,5979.8,99:39.8,to_scoreboard_end,throw,no,all sources agree
+6,1,yellow,6058.8,100:58.8,to_window_end,throw,no,all sources agree
+6,2,red,6101.8,101:41.8,to_window_end,throw,no,all sources agree
+6,3,yellow,6154.4,102:34.4,to_window_end,throw,no,all sources agree
+6,4,red,6198.0,103:18.0,to_window_end,throw,no,all sources agree
+6,5,yellow,6250.4,104:10.4,to_window_end,throw,no,all sources agree
+6,6,red,6294.2,104:54.2,to_window_end,throw,no,all sources agree
+6,7,yellow,6333.4,105:33.4,to_window_end,throw,no,all sources agree
+6,8,red,6371.8,106:11.8,to_window_end,throw,no,all sources agree
+6,9,yellow,6417.8,106:57.8,to_window_end,throw,no,all sources agree
+6,10,red,6461.4,107:41.4,to_window_end,throw,no,all sources agree
+6,11,yellow,6499.6,108:19.6,to_window_end,throw,no,all sources agree
+6,12,red,6548.2,109:08.2,to_window_end,throw,no,all sources agree
+,,,6595.5,109:55.5,to_scoreboard_end,practice,no,slide outside the detected ends: practice?
+6,13,yellow,6638.0,110:38.0,to_window_end,throw,no,all sources agree
+6,14,red,6825.8,113:45.8,to_window_end,throw,no,all sources agree
+6,15,yellow,6917.8,115:17.8,to_window_end,throw,no,all sources agree
+6,16,red,6999.6,116:39.6,to_window_end,throw,no,all sources agree
+,,,7052.3,117:32.3,to_scoreboard_end,practice,no,slide outside the detected ends: practice?
+,,,7113.0,118:33.0,to_window_end,practice,no,pipeline marked it practice / outside the game
+,,,7150.4,119:10.4,to_window_end,practice,no,pipeline marked it practice / outside the game
+,,,8246.2,137:26.2,to_scoreboard_end,practice,no,pipeline marked it practice / outside the game
+,,,8517.4,141:57.4,to_window_end,practice,no,pipeline marked it practice / outside the game
+,,,9217.2,153:37.2,to_scoreboard_end,practice,no,pipeline marked it practice / outside the game
+,,,9254.2,154:14.2,to_scoreboard_end,practice,no,pipeline marked it practice / outside the game

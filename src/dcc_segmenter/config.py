@@ -40,6 +40,7 @@ DAYS = {"mon": 0, "tue": 1, "wed": 2, "thu": 3, "fri": 4, "sat": 5, "sun": 6}
 @dataclass
 class Settings:
     output_dir: Path = Path("games")
+    labels_dir: Path = Path("labels")   # hand-checked throws (the web app's Label tab)
     channel: str = "https://www.youtube.com/@detroitcurlingclub/streams"
     preroll_min: float = 15
     settle_min: float = 15
@@ -82,7 +83,7 @@ def load(path: str | Path, now: dt.datetime | None = None) -> tuple[Settings, li
     unknown = set(st) - set(Settings.__dataclass_fields__)
     if unknown:
         raise ValueError(f"{path}: unknown setting(s) {sorted(unknown)}")
-    settings = Settings(**{k: (Path(v) if k == "output_dir" else v) for k, v in st.items()})
+    settings = Settings(**{k: (Path(v) if k in ("output_dir", "labels_dir") else v) for k, v in st.items()})
 
     def game(e, start):
         return Game(name=e["name"], start=start, sheets=_sheets(e.get("sheet")),
