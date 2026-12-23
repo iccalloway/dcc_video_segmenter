@@ -54,6 +54,7 @@ export type GameSummary = {
   video: string;
   has_game_video: boolean;
   has_review: boolean;
+  outdated: boolean; // made with an older detection method than the app's
   uploaded: string; // rclone destination, "" if not uploaded
 };
 
@@ -112,6 +113,7 @@ export const api = {
       body: JSON.stringify(req),
     }),
   games: () => call<GameSummary[]>("api/games"),
+  rerun: (id: string) => call<Job>(`api/games/${id}/rerun`, { method: "POST" }),
   game: (id: string) => call<Game>(`api/games/${id}`),
   labelProgress: () => call<LabelProgress>("api/labels"),
   labels: (id: string) => call<Labels>(`api/labels/${id}`),

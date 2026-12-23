@@ -19,7 +19,7 @@ x-common: &common
   volumes:
     - ./games:/data/games
     - ./config:/data/config:ro
-    # hand-checked throws saved by the web app's Label tab
+    # hand-checked throws saved by the web app's Manual corrections tab
     - ./labels:/data/labels
     # rclone.conf (the Google Drive sign-in for the `upload` setting); writable
     # because rclone saves renewed tokens. Never commit this folder.

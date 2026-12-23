@@ -93,3 +93,44 @@ def test_labels_reject_bad_input(label_client):
     for bad in ({"stone": 17}, {"colour": "blue"}, {"direction": "up"}, {"time_s": -1}):
         assert label_client.put(GAME, json={"version": "", "rows": [{**ok, **bad}]}).status_code == 422
     assert label_client.put("/api/labels/nope/sheet1", json={"version": "", "rows": []}).status_code == 404
+
+
+@pytest.fixture
+def rerun_client(client, tmp_path, monkeypatch):
+    """A game with its video on disk, and an analysis that waits for `go`."""
+    import threading
+    from dcc_segmenter import pipeline
+    d = tmp_path / "2026-12-03_1900_Test-Game" / "sheet2"
+    (d / "game.mp4").write_bytes(b"\0")
+    go, calls = threading.Event(), []
+
+    def analyse(video, out, n, clips):
+        go.wait(5)
+        calls.append((video.name, out, n))
+        (out / pipeline.ANALYSIS).write_text('{"method": %d}' % pipeline.METHOD)
+
+    monkeypatch.setattr(pipeline, "analyse", analyse)
+    client.go, client.calls = go, calls
+    yield client
+    go.set()
+
+
+def test_rerun_uses_the_video_on_disk(rerun_client, tmp_path):
+    import time
+    c, url = rerun_client, "/api/games/2026-12-03_1900_Test-Game/sheet2/rerun"
+    assert c.get("/api/games").json()[0]["outdated"]
+    assert c.post(url).status_code == 202
+    assert c.post(url).status_code == 409                # one at a time per game
+    c.go.set()
+    for _ in range(100):
+        if c.get("/api/jobs").json()[0]["status"] == "done":
+            break
+        time.sleep(0.02)
+    assert c.calls == [("game.mp4", tmp_path / "2026-12-03_1900_Test-Game" / "sheet2", 10)]
+    assert not c.get("/api/games").json()[0]["outdated"]
+
+
+def test_rerun_needs_the_video(client):
+    r = client.post("/api/games/2026-12-03_1900_Test-Game/sheet2/rerun")
+    assert r.status_code == 400 and "video is missing" in r.json()["detail"]
+    assert client.post("/api/games/nope/sheet2/rerun").status_code == 404

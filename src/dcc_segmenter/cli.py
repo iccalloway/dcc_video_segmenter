@@ -70,7 +70,7 @@ def main(argv=None):
     p = sub.add_parser("web", help="open the web app (browse streams, run games, watch and export)")
     p.add_argument("--config", help="take settings (output_dir, channel, ...) from this config")
     p.add_argument("--output-dir", help="where results go (default: games, or the config's)")
-    p.add_argument("--labels", help="where the Label tab saves (default: labels, or the config's)")
+    p.add_argument("--labels", help="where the Manual corrections tab saves (default: labels, or the config's)")
     p.add_argument("--host", default="127.0.0.1",
                    help="address to listen on (0.0.0.0 to allow other machines, e.g. in Docker)")
     p.add_argument("--port", type=int, default=8765)

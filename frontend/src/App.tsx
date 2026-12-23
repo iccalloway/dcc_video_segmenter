@@ -7,7 +7,8 @@ import { LabelsView } from "./views/LabelsView";
 import { LabelView } from "./views/LabelView";
 
 export default function App() {
-  const [view, ...rest] = useHashRoute();
+  const [route, ...rest] = useHashRoute();
+  const view = route === "label" ? "corrections" : route; // the tab's old address
   const games = usePoll(api.games, 10000);
   const tab = view === "game" ? "games" : view;
 
@@ -18,16 +19,16 @@ export default function App() {
         <nav>
           <a href="#streams" className={tab === "streams" ? "active" : ""}>Streams</a>
           <a href="#games" className={tab === "games" ? "active" : ""}>Games</a>
-          <a href="#label" className={tab === "label" ? "active" : ""}>Label</a>
+          <a href="#corrections" className={tab === "corrections" ? "active" : ""}>Manual corrections</a>
         </nav>
       </header>
       <main>
-        {view === "games" && <GamesView games={games.data} error={games.error} />}
+        {view === "games" && <GamesView games={games.data} error={games.error} reload={games.reload} />}
         {view === "game" && <GameView key={rest.join("/")} id={rest.join("/")} />}
-        {view === "label" && (rest.length
+        {view === "corrections" && (rest.length
           ? <LabelView key={rest.join("/")} id={rest.join("/")} />
           : <LabelsView games={games.data} error={games.error} />)}
-        {!["games", "game", "label"].includes(view) && <StreamsView games={games.data ?? []} />}
+        {!["games", "game", "corrections"].includes(view) && <StreamsView games={games.data ?? []} />}
       </main>
     </>
   );

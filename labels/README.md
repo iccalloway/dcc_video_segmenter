@@ -23,7 +23,7 @@ independent signals (overhead slides, the colour seen at the hack, stones in
 play). Rows where those agree say `all sources agree`; the rest say what
 disagreed. To check one:
 
-1. Run `dcc-segment web`, open the **Label** tab and pick the game.
+1. Run `dcc-segment web`, open the **Manual corrections** tab and pick the game.
 2. Go through the **Doubtful** rows. Fix what's wrong and press `Enter` when a
    row is right. A row that isn't a delivery becomes "Not a throw" (`practice`).
 3. Switch to **Unchecked** and confirm the rest, row by row or with

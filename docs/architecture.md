@@ -443,6 +443,10 @@ unless the phase says otherwise.
 Phases 1–2 change no behaviour. Phase 4 may change output, but only in ways the labels
 from phase 3 can judge. Phase 6 is where accuracy improves.
 
+When a change improves the results, raise `METHOD` in `pipeline.py`. Each sheet's
+`analysis.json` records the method that made it, and the web app offers to re-run the ones
+made with an older method.
+
 ## Decisions
 
 - **Live recordings: end-level batching.** There is no true incremental detection.
@@ -453,7 +457,7 @@ from phase 3 can judge. Phase 6 is where accuracy improves.
   `stone_circles` and `HandleColour` on one or two games at both 720p and 1080p.
   Switch only if the accuracy gain justifies the extra storage and download time.
   Resolution-independent cropping (phase 1) makes the comparison a config change.
-- **Labelling: in the web app.** Built in phase 3 as the **Label** tab
+- **Labelling: in the web app.** Built in phase 3 as the **Label** tab (now **Manual corrections**)
   (`web/label_api.py`, `frontend/src/views/LabelView.tsx`): the full game video next
   to an editable list of throws. Saving writes `labels/<game>__<sheet>.csv` and
   leaves the pipeline's `throws.csv` alone.

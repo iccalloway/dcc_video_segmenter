@@ -1,11 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, media, Throw } from "../api";
+import { isActive, RerunButton, RerunStatus, useGameJobs } from "../components/Rerun";
 import { fmtDraw, usePoll } from "../util";
 
 type Source = "clip" | "game";
 
 export function GameView({ id }: { id: string }) {
-  const { data: game, error } = usePoll(() => api.game(id), 0);
+  const { data: game, error, reload } = usePoll(() => api.game(id), 0);
+  const jobs = useGameJobs(() => {
+    setCurrent(null); // clip names may have changed
+    setSelected(new Set());
+    reload();
+  });
+  const job = jobs.byGame.get(id);
   const [current, setCurrent] = useState<Throw | null>(null);
   const [source, setSource] = useState<Source>("clip");
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -91,7 +98,11 @@ export function GameView({ id }: { id: string }) {
             YouTube replay ↗
           </a>
         )}
-        <a className="small" href={`#label/${game.id}`}>Correct these throws</a>
+        <a className="small" href={`#corrections/${game.id}`}>Correct these throws</a>
+        <RerunStatus job={job} />
+        {game.has_game_video && !isActive(job) && (
+          <RerunButton games={[game]} text={game.outdated ? "Re-run with improved detection" : "Re-run"} onQueued={jobs.reload} />
+        )}
         {game.uploaded && (
           <span className="muted small" title="Uploaded with rclone">Saved to {game.uploaded}</span>
         )}
