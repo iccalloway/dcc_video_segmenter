@@ -1,6 +1,6 @@
 # Segmentation architecture plan
 
-Status: phases 1 (model and io) and 2 (features and detectors for today's signals) are implemented; phase 3 (eval command and labels) is in progress; later phases are not.
+Status: phases 1 (model and io), 2 (features and detectors for today's signals) and 3 (eval command and labels) are implemented; later phases are not.
 
 ## Why
 

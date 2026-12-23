@@ -57,6 +57,32 @@ export function endProblems(throws: Row[], size: number): string[] {
   return out;
 }
 
+/** Number the rest of an end from `from` on: its own stone and colour stay, the
+ *  throws after it count up with alternating colours. */
+export function renumberFrom(rows: Row[], from: Row): Row[] {
+  if (from.end == null || from.stone == null || !from.colour) return rows;
+  const order = byTime(rows.filter((r) => r.kind === "throw" && r.end === from.end)).map((r) => r.key);
+  const start = order.indexOf(from.key);
+  return rows.map((r) => {
+    const i = order.indexOf(r.key) - start;
+    if (i <= 0 || !order.includes(r.key)) return r;
+    const stone = from.stone! + i;
+    const colour = i % 2 ? other[from.colour!] : from.colour!;
+    return r.stone === stone && r.colour === colour ? r : { ...r, stone, colour, checked: false };
+  });
+}
+
+/** Likely end, stone and colour for a throw at time t: one on from the throw before it. */
+export function suggest(rows: Row[], t: number, size: number): Pick<Row, "end" | "stone" | "colour" | "direction"> {
+  const { end, direction } = guessAt(rows, t);
+  const inEnd = byTime(rows.filter((r) => r.kind === "throw" && r.end === end));
+  const before = inEnd.filter((r) => r.time_s < t).pop();
+  const next = inEnd.find((r) => r.time_s >= t);
+  const stone = before ? (before.stone == null ? null : before.stone + 1) : 1;
+  const beside = before?.colour ?? next?.colour;
+  return { end, direction, stone: stone != null && stone > size ? null : stone, colour: beside ? other[beside] : null };
+}
+
 /** End and direction a new row at time t most likely belongs to: those of the nearest throw. */
 export function guessAt(rows: Row[], t: number): Pick<Row, "end" | "direction"> {
   const near = rows

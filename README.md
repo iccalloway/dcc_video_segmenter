@@ -58,6 +58,8 @@ computer.
   selecting a row plays the full game video from 5 seconds before that throw.
   - Correct the end, stone, colour, direction or time, mark a row as not a
     throw, delete it, or add a missed throw at the video's current time.
+  - Setting an end, stone or colour on a "Not a throw" row makes it a throw.
+    **Number the rest of the end from here** renumbers the throws after it.
   - **Doubtful** lists only the unchecked rows with a note saying what's in
     question. Each end has a renumber button and a **Check all** button.
   - Keyboard shortcuts are listed under the video; `Enter` confirms a row and

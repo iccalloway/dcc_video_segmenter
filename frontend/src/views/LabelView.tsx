@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, Game, LabelRow, media } from "../api";
-import { byTime, endProblems, fmtT, guessAt, needsLook, parseT, renumber, Row, sectionEnds } from "../labels";
+import { byTime, endProblems, fmtT, needsLook, parseT, renumber, renumberFrom, Row, sectionEnds, suggest } from "../labels";
 import { fmtDraw } from "../util";
 
 type Filter = "look" | "unchecked" | "all";
@@ -98,7 +98,7 @@ export function LabelView({ id }: { id: string }) {
   const [gameError, setGameError] = useState("");
   const { rows, status, error, update, undo, undoCount, flush, newKey } = useLabels(id);
   const [selected, setSelected] = useState<number | null>(null);
-  const [chosenFilter, setFilter] = useState<Filter | null>(null);
+  const [filter, setFilter] = useState<Filter>("all");
   const [speed, setSpeed] = useState(1);
   const video = useRef<HTMLVideoElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -113,10 +113,6 @@ export function LabelView({ id }: { id: string }) {
     unchecked: sorted.filter((r) => !r.checked).length,
     all: sorted.length,
   };
-  // start on the doubtful rows when there are any
-  const initial = useRef<Filter | null>(null);
-  if (rows && !initial.current) initial.current = counts.look ? "look" : "all";
-  const filter = chosenFilter ?? initial.current ?? "all";
   const shown = (r: Row) => filter === "all" || (filter === "look" ? needsLook(r) : !r.checked);
   const visible = sorted.filter((r) => shown(r) || r.key === selected);
   const row = sorted.find((r) => r.key === selected) ?? null;
@@ -137,22 +133,36 @@ export function LabelView({ id }: { id: string }) {
     if (r) seek(r.time_s - LEAD_IN);
   };
   useEffect(() => {
-    list.current?.querySelector(".lrow.playing")?.scrollIntoView({ block: "nearest" });
+    // scroll the list only, so the page (and the video) stays put
+    const box = list.current;
+    const el = box?.querySelector(".lrow.playing");
+    if (!box || !el) return;
+    const b = box.getBoundingClientRect();
+    const e = el.getBoundingClientRect();
+    const head = 60; // the sticky end header
+    if (e.top < b.top + head) box.scrollTop -= b.top + head - e.top;
+    else if (e.bottom > b.bottom) box.scrollTop += e.bottom - b.bottom;
   }, [selected]);
   useEffect(() => {
     if (video.current) video.current.playbackRate = speed;
   }, [speed, game]);
 
+  const throwFields = (): Partial<Row> => {
+    const { end, stone, colour } = suggest(sorted, row!.time_s, size);
+    return { kind: "throw", end, stone, colour };
+  };
   const edit = (change: Partial<Row>) => {
     if (!row) return;
     // changing what a row says means it needs confirming again
     const recheck = "note" in change || "checked" in change ? {} : { checked: false };
-    update((rs) => rs.map((r) => (r.key === row.key ? { ...r, ...recheck, ...change } : r)));
+    // giving a "not a throw" row an end, stone or colour makes it a throw
+    const asThrow = row.kind === "practice" && (change.end || change.stone || change.colour) ? throwFields() : {};
+    update((rs) => rs.map((r) => (r.key === row.key ? { ...r, ...recheck, ...asThrow, ...change } : r)));
   };
   const setKind = (kind: Row["kind"]) => {
     if (!row || row.kind === kind) return;
     edit(kind === "throw"
-      ? { kind, end: guessAt(sorted, row.time_s).end }
+      ? throwFields()
       : { kind, end: null, stone: null, colour: null });
   };
   const step = (d: number) => {
@@ -170,9 +180,8 @@ export function LabelView({ id }: { id: string }) {
   const add = () => {
     const t = Math.round((video.current?.currentTime ?? 0) * 10) / 10;
     const key = newKey();
-    const { end, direction } = guessAt(sorted, t);
-    update((rs) => [...rs, { key, time_s: t, direction, kind: "throw", end, stone: null, colour: null,
-      checked: false, note: "added by hand" }]);
+    update((rs) => [...rs, { key, time_s: t, kind: "throw", ...suggest(sorted, t, size), checked: false,
+      note: "added by hand" }]);
     setSelected(key);
   };
   const remove = () => {
@@ -195,9 +204,10 @@ export function LabelView({ id }: { id: string }) {
         Enter: confirm,
         " ": () => { if (v) v.paused ? v.play().catch(() => {}) : v.pause(); },
         a: () => row && seek(row.time_s - LEAD_IN),
-        y: () => row?.kind === "throw" && edit({ colour: "yellow" }),
-        r: () => row?.kind === "throw" && edit({ colour: "red" }),
+        y: () => row && edit({ colour: "yellow" }),
+        r: () => row && edit({ colour: "red" }),
         x: () => row && setKind(row.kind === "throw" ? "practice" : "throw"),
+        e: () => row && update((rs) => renumberFrom(rs, row)),
         n: add,
         z: undo,
       };
@@ -246,7 +256,7 @@ export function LabelView({ id }: { id: string }) {
           <button className="btn" onClick={() => window.location.reload()}>Reload</button>
         </div>
       )}
-      <div className="layout-game">
+      <div className="layout-game label-view">
         <div>
           {game.has_game_video ? (
             <div className="player"><video ref={video} src={media.gameVideo(id)} controls playsInline preload="metadata" /></div>
@@ -265,18 +275,21 @@ export function LabelView({ id }: { id: string }) {
           </div>
           {row ? (
             <RowEditor key={row.key} row={row} size={size} edit={edit} setKind={setKind} confirm={confirm} remove={remove}
+              numberRest={() => update((rs) => renumberFrom(rs, row))}
+              restDone={renumberFrom(sorted, row).every((r, i) => r === sorted[i])}
               now={() => video.current?.currentTime ?? row.time_s} />
           ) : (
             <div className="card muted">Select a row to watch and correct it.</div>
           )}
-          <p className="muted small">
+          <p className="muted small keys">
             <kbd>Enter</kbd> correct, next · <kbd>←</kbd> <kbd>→</kbd> previous / next row · <kbd>Space</kbd> play or pause ·{" "}
             <kbd>A</kbd> watch again · <kbd>Y</kbd> <kbd>R</kbd> yellow / red · <kbd>X</kbd> throw / not a throw ·{" "}
+            <kbd>E</kbd> number the rest of the end ·{" "}
             <kbd>N</kbd> add missed throw · <kbd>Z</kbd> undo
           </p>
         </div>
 
-        <aside>
+        <aside className="label-list">
           <div className="seg" role="radiogroup" aria-label="Show">
             {([["look", "Doubtful"], ["unchecked", "Unchecked"], ["all", "All"]] as const).map(([f, name]) => (
               <label key={f}>
@@ -320,7 +333,8 @@ export function LabelView({ id }: { id: string }) {
                       <span className={`swatch ${r.colour ?? "none"}`} title={r.colour ?? (r.kind === "throw" ? "colour not set" : "not a throw")} />
                       <span className="t">{fmtT(r.time_s)}</span>
                       <span className={needsLook(r) ? "why warn" : "why"} title={r.note}>
-                        {needsLook(r) ? r.note : r.kind === "practice" ? "Not a throw" : ""}
+                        {r.kind === "practice" ? "Not a throw" : ""}
+                        {needsLook(r) && `${r.kind === "practice" ? ": " : ""}${r.note}`}
                       </span>
                     </div>
                   ))}
@@ -334,7 +348,7 @@ export function LabelView({ id }: { id: string }) {
   );
 }
 
-function RowEditor({ row, size, edit, setKind, confirm, remove, now }: {
+function RowEditor({ row, size, edit, setKind, confirm, remove, now, numberRest, restDone }: {
   row: Row;
   size: number;
   edit: (change: Partial<Row>) => void;
@@ -342,6 +356,8 @@ function RowEditor({ row, size, edit, setKind, confirm, remove, now }: {
   confirm: () => void;
   remove: () => void;
   now: () => number;
+  numberRest: () => void;
+  restDone: boolean; // the throws after this one already follow on from it
 }) {
   const [time, setTime] = useState(fmtT(row.time_s));
   const [note, setNote] = useState(row.note);
@@ -362,8 +378,6 @@ function RowEditor({ row, size, edit, setKind, confirm, remove, now }: {
           <label><input type="radio" checked={row.kind === "throw"} onChange={() => setKind("throw")} /> Throw</label>
           <label><input type="radio" checked={row.kind === "practice"} onChange={() => setKind("practice")} /> Not a throw</label>
         </div>
-        {row.kind === "throw" && (
-          <>
             <label>End
               <select value={row.end ?? ""} onChange={(e) => edit({ end: num(e.target.value) })}>
                 <option value="">–</option>
@@ -384,8 +398,6 @@ function RowEditor({ row, size, edit, setKind, confirm, remove, now }: {
                 </label>
               ))}
             </div>
-          </>
-        )}
         <label>Toward
           <select value={row.direction} onChange={(e) => edit({ direction: e.target.value as Row["direction"] })}>
             <option value="to_scoreboard_end">Scoreboard end</option>
@@ -410,6 +422,10 @@ function RowEditor({ row, size, edit, setKind, confirm, remove, now }: {
         {row.checked && <span className="ok">✓ Checked</span>}
         {incomplete(row) && <span className="warn-text small">Set the end, stone and colour first</span>}
         <span className="grow" />
+        <button className="btn" onClick={numberRest} disabled={row.kind !== "throw" || incomplete(row) || restDone}
+          title="Number the throws after this one in the end: next stone, other colour, and so on (E)">
+          Number the rest of the end from here
+        </button>
         <button className="btn" onClick={remove}>Delete row</button>
       </div>
     </div>

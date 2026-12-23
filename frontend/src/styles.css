@@ -180,3 +180,19 @@ button.link:disabled { opacity: .45; cursor: default; }
 .editor .actions { margin: 0; }
 .swatch.inline.first { margin: 0 6px 0 0; }
 kbd { font: inherit; font-size: 11.5px; padding: 0 5px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); }
+/* narrow window: keep the video, the editor and the list on screen together */
+@media (max-width: 1100px) {
+  .label-view { grid-template-columns: minmax(0, 1fr) 270px; gap: 12px; }
+  .label-view .keys { display: none; }
+  .label-view .player-bar { gap: 6px; margin: 8px 0; }
+  .label-view .btn { padding: 5px 9px; }
+  .label-view .editor { padding: 10px 12px; margin-bottom: 0; }
+  .label-view .editor .noteline { margin: 8px 0; }
+  .label-list .seg label { padding: 4px 7px; font-size: 12.5px; }
+  .label-list .throw, .label-list .end-head { padding-left: 8px; padding-right: 8px; }
+  .throw.lrow { grid-template-columns: 12px 28px 14px 50px minmax(0, 1fr); gap: 6px; }
+}
+@media (max-width: 680px) {
+  .label-view { grid-template-columns: 1fr; }
+  .label-list .throws { max-height: 38vh; }
+}

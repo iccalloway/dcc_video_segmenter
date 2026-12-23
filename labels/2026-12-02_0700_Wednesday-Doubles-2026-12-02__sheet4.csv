@@ -1,73 +1,61 @@
 end,stone,colour,time_s,timestamp,direction,kind,checked,note
-1,1,yellow,635.0,10:35.0,to_scoreboard_end,throw,no,all sources agree
-,,,689.9,11:29.9,to_scoreboard_end,practice,no,"slide inside end 1, which already has all its throws: assumed not a throw"
-1,2,red,739.8,12:19.8,to_scoreboard_end,throw,no,all sources agree
-1,3,yellow,790.8,13:10.8,to_scoreboard_end,throw,no,all sources agree
-1,4,red,867.2,14:27.2,to_scoreboard_end,throw,no,all sources agree
-1,5,yellow,922.2,15:22.2,to_scoreboard_end,throw,no,all sources agree
-1,6,red,1021.6,17:01.6,to_scoreboard_end,throw,no,all sources agree
-1,7,yellow,1070.0,17:50.0,to_scoreboard_end,throw,no,all sources agree
-1,8,red,1156.0,19:16.0,to_scoreboard_end,throw,no,all sources agree
-1,9,yellow,1223.0,20:23.0,to_scoreboard_end,throw,no,all sources agree
-1,10,red,1305.0,21:45.0,to_scoreboard_end,throw,no,all sources agree
-,,,1349.5,22:29.5,to_window_end,practice,no,slide outside the detected ends: practice?
-,,,1393.7,23:13.7,to_window_end,practice,no,slide outside the detected ends: practice?
-2,1,red,1479.4,24:39.4,to_window_end,throw,no,stone number 2 -> 1
-2,2,yellow,1530.4,25:30.4,to_window_end,throw,no,stone number 3 -> 2
-2,3,red,1614.8,26:54.8,to_window_end,throw,no,stone number 4 -> 3
-2,4,yellow,1658.2,27:38.2,to_window_end,throw,no,stone number 5 -> 4
-2,5,red,1706.0,28:26.0,to_window_end,throw,no,stone number 6 -> 5
-2,6,yellow,1753.8,29:13.8,to_window_end,throw,no,stone number 7 -> 6
-2,7,red,1820.2,30:20.2,to_window_end,throw,no,stone number 8 -> 7
-2,8,yellow,1894.1,31:34.1,to_window_end,throw,no,slide with no detected throw: added
-2,9,red,1978.2,32:58.2,to_window_end,throw,no,colour yellow -> red
-,,,2023.0,33:43.0,to_window_end,practice,no,"detected as a throw, but no overhead slide or hack colour, and end 2 was over-full: assumed not a throw"
-2,10,yellow,2049.1,34:09.1,to_window_end,throw,no,slide with no detected throw: added; hack shows red (r6 y0) but numbering says yellow
-3,1,yellow,2089.6,34:49.6,to_scoreboard_end,throw,no,all sources agree
-3,2,red,2129.4,35:29.4,to_scoreboard_end,throw,no,all sources agree
-3,3,yellow,2191.0,36:31.0,to_scoreboard_end,throw,no,all sources agree
-3,4,red,2272.6,37:52.6,to_scoreboard_end,throw,no,all sources agree
-3,5,yellow,2322.8,38:42.8,to_scoreboard_end,throw,no,all sources agree
-3,6,red,2387.2,39:47.2,to_scoreboard_end,throw,no,all sources agree
-3,7,yellow,2447.8,40:47.8,to_scoreboard_end,throw,no,all sources agree
-3,8,red,2536.4,42:16.4,to_scoreboard_end,throw,no,all sources agree
-3,9,yellow,2607.8,43:27.8,to_scoreboard_end,throw,no,all sources agree
-3,10,red,2683.0,44:43.0,to_scoreboard_end,throw,no,all sources agree
-,,,2724.5,45:24.5,to_window_end,practice,no,slide outside the detected ends: practice?
-,,,2785.1,46:25.1,to_window_end,practice,no,slide outside the detected ends: practice?
-4,2,red,2851.6,47:31.6,to_window_end,throw,no,end colours uncertain (margin 0.9); end has 9 of 10 throws
-4,3,yellow,2905.8,48:25.8,to_window_end,throw,no,end colours uncertain (margin 0.9)
-4,4,red,2991.2,49:51.2,to_window_end,throw,no,end colours uncertain (margin 0.9)
-4,5,yellow,3050.0,50:50.0,to_window_end,throw,no,end colours uncertain (margin 0.9)
-4,6,red,3147.4,52:27.4,to_window_end,throw,no,end colours uncertain (margin 0.9)
-4,7,yellow,3196.4,53:16.4,to_window_end,throw,no,end colours uncertain (margin 0.9)
-4,8,red,3243.2,54:03.2,to_window_end,throw,no,end colours uncertain (margin 0.9)
-4,9,yellow,3337.4,55:37.4,to_window_end,throw,no,end colours uncertain (margin 0.9); hack shows red (r3 y0) but numbering says yellow
-4,10,red,3396.6,56:36.6,to_window_end,throw,no,end colours uncertain (margin 0.9)
-5,1,yellow,3489.0,58:09.0,to_scoreboard_end,throw,no,all sources agree
-5,2,red,3560.6,59:20.6,to_scoreboard_end,throw,no,all sources agree
-,,,3582.5,59:42.5,to_scoreboard_end,practice,no,"slide inside end 5, which already has all its throws: assumed not a throw"
-5,3,yellow,3614.2,60:14.2,to_scoreboard_end,throw,no,all sources agree
-5,4,red,3713.4,61:53.4,to_scoreboard_end,throw,no,all sources agree
-,,,3752.3,62:32.3,to_scoreboard_end,practice,no,"slide inside end 5, which already has all its throws: assumed not a throw"
-5,5,yellow,3769.6,62:49.6,to_scoreboard_end,throw,no,all sources agree
-5,6,red,3898.8,64:58.8,to_scoreboard_end,throw,no,all sources agree
-,,,3956.1,65:56.1,to_window_end,practice,no,slide outside the detected ends: practice?
-5,7,yellow,3970.0,66:10.0,to_scoreboard_end,throw,no,all sources agree
-5,8,red,4060.4,67:40.4,to_scoreboard_end,throw,no,all sources agree
-,,,4110.9,68:30.9,to_window_end,practice,no,slide outside the detected ends: practice?
-5,9,yellow,4154.0,69:14.0,to_scoreboard_end,throw,no,all sources agree
-5,10,red,4245.6,70:45.6,to_scoreboard_end,throw,no,all sources agree
-,,,4291.9,71:31.9,to_window_end,practice,no,slide outside the detected ends: practice?
-6,1,red,4372.4,72:52.4,to_window_end,throw,no,all sources agree
-6,2,yellow,4409.1,73:29.1,to_window_end,throw,no,slide with no detected throw: added
-6,3,red,4489.4,74:49.4,to_window_end,throw,no,all sources agree
-6,4,yellow,4533.4,75:33.4,to_window_end,throw,no,all sources agree
-6,5,red,4601.8,76:41.8,to_window_end,throw,no,all sources agree
-6,6,yellow,4668.2,77:48.2,to_window_end,throw,no,all sources agree
-6,7,red,4727.4,78:47.4,to_window_end,throw,no,all sources agree
-6,8,yellow,4803.2,80:03.2,to_window_end,throw,no,all sources agree
-6,9,red,4887.0,81:27.0,to_window_end,throw,no,all sources agree
-6,10,yellow,4939.5,82:19.5,to_window_end,throw,no,slide with no detected throw: added
-,,,4988.6,83:08.6,to_window_end,practice,no,pipeline marked it practice / outside the game
-,,,5101.6,85:01.6,to_window_end,practice,no,pipeline marked it practice / outside the game
+1,1,yellow,689.9,11:29.9,to_scoreboard_end,throw,yes,"slide inside end 1, which already has all its throws: assumed not a throw"
+1,2,red,739.8,12:19.8,to_scoreboard_end,throw,yes,all sources agree
+1,3,yellow,790.8,13:10.8,to_scoreboard_end,throw,yes,all sources agree
+1,4,red,867.2,14:27.2,to_scoreboard_end,throw,yes,all sources agree
+1,5,yellow,922.2,15:22.2,to_scoreboard_end,throw,yes,all sources agree
+1,6,red,1021.6,17:01.6,to_scoreboard_end,throw,yes,all sources agree
+1,7,yellow,1070.0,17:50.0,to_scoreboard_end,throw,yes,all sources agree
+1,8,red,1156.0,19:16.0,to_scoreboard_end,throw,yes,all sources agree
+1,9,yellow,1223.0,20:23.0,to_scoreboard_end,throw,yes,all sources agree
+1,10,red,1305.0,21:45.0,to_scoreboard_end,throw,yes,all sources agree
+2,1,yellow,1393.7,23:13.7,to_window_end,throw,yes,slide outside the detected ends: practice?
+2,2,red,1479.4,24:39.4,to_window_end,throw,yes,stone number 2 -> 1
+2,3,yellow,1530.4,25:30.4,to_window_end,throw,yes,stone number 3 -> 2
+2,4,red,1614.8,26:54.8,to_window_end,throw,yes,stone number 4 -> 3
+2,5,yellow,1658.2,27:38.2,to_window_end,throw,yes,stone number 5 -> 4
+2,6,red,1706.0,28:26.0,to_window_end,throw,yes,stone number 6 -> 5
+2,7,yellow,1753.8,29:13.8,to_window_end,throw,yes,stone number 7 -> 6
+2,8,red,1820.2,30:20.2,to_window_end,throw,yes,stone number 8 -> 7
+2,9,yellow,1894.1,31:34.1,to_window_end,throw,yes,slide with no detected throw: added
+2,10,red,1978.2,32:58.2,to_window_end,throw,yes,colour yellow -> red
+3,1,yellow,2089.6,34:49.6,to_scoreboard_end,throw,yes,all sources agree
+3,2,red,2129.4,35:29.4,to_scoreboard_end,throw,yes,all sources agree
+3,3,yellow,2191.0,36:31.0,to_scoreboard_end,throw,yes,all sources agree
+3,4,red,2272.6,37:52.6,to_scoreboard_end,throw,yes,all sources agree
+3,5,yellow,2322.8,38:42.8,to_scoreboard_end,throw,yes,all sources agree
+3,6,red,2387.2,39:47.2,to_scoreboard_end,throw,yes,all sources agree
+3,7,yellow,2447.8,40:47.8,to_scoreboard_end,throw,yes,all sources agree
+3,8,red,2536.4,42:16.4,to_scoreboard_end,throw,yes,all sources agree
+3,9,yellow,2607.8,43:27.8,to_scoreboard_end,throw,yes,all sources agree
+3,10,red,2683.0,44:43.0,to_scoreboard_end,throw,yes,all sources agree
+4,1,yellow,2785.1,46:25.1,to_window_end,throw,yes,slide outside the detected ends: practice?
+4,2,red,2851.6,47:31.6,to_window_end,throw,yes,end colours uncertain (margin 0.9); end has 9 of 10 throws
+4,3,yellow,2905.8,48:25.8,to_window_end,throw,yes,end colours uncertain (margin 0.9)
+4,4,red,2991.2,49:51.2,to_window_end,throw,yes,end colours uncertain (margin 0.9)
+4,5,yellow,3050.0,50:50.0,to_window_end,throw,yes,end colours uncertain (margin 0.9)
+4,6,red,3147.4,52:27.4,to_window_end,throw,yes,end colours uncertain (margin 0.9)
+4,7,yellow,3196.4,53:16.4,to_window_end,throw,yes,end colours uncertain (margin 0.9)
+4,8,red,3243.2,54:03.2,to_window_end,throw,yes,end colours uncertain (margin 0.9)
+4,9,yellow,3337.4,55:37.4,to_window_end,throw,yes,end colours uncertain (margin 0.9); hack shows red (r3 y0) but numbering says yellow
+4,10,red,3396.6,56:36.6,to_window_end,throw,yes,end colours uncertain (margin 0.9)
+5,1,yellow,3489.0,58:09.0,to_scoreboard_end,throw,yes,all sources agree
+5,2,red,3560.6,59:20.6,to_scoreboard_end,throw,yes,all sources agree
+5,3,yellow,3614.2,60:14.2,to_scoreboard_end,throw,yes,all sources agree
+5,4,red,3713.4,61:53.4,to_scoreboard_end,throw,yes,all sources agree
+5,5,yellow,3769.6,62:49.6,to_scoreboard_end,throw,yes,all sources agree
+5,6,red,3882.4,64:42.4,to_scoreboard_end,throw,yes,all sources agree
+5,7,yellow,3970.0,66:10.0,to_scoreboard_end,throw,yes,all sources agree
+5,8,red,4060.4,67:40.4,to_scoreboard_end,throw,yes,all sources agree
+5,9,yellow,4154.0,69:14.0,to_scoreboard_end,throw,yes,all sources agree
+5,10,red,4245.6,70:45.6,to_scoreboard_end,throw,yes,all sources agree
+6,1,red,4372.4,72:52.4,to_window_end,throw,yes,all sources agree
+6,2,yellow,4409.1,73:29.1,to_window_end,throw,yes,slide with no detected throw: added
+6,3,red,4489.4,74:49.4,to_window_end,throw,yes,all sources agree
+6,4,yellow,4533.4,75:33.4,to_window_end,throw,yes,all sources agree
+6,5,red,4601.8,76:41.8,to_window_end,throw,yes,all sources agree
+6,6,yellow,4668.2,77:48.2,to_window_end,throw,yes,all sources agree
+6,7,red,4727.4,78:47.4,to_window_end,throw,yes,all sources agree
+6,8,yellow,4803.2,80:03.2,to_window_end,throw,yes,all sources agree
+6,9,red,4887.0,81:27.0,to_window_end,throw,yes,all sources agree
+6,10,yellow,4939.5,82:19.5,to_window_end,throw,yes,slide with no detected throw: added
