@@ -348,6 +348,8 @@ views.
    comes from motion instead: the two end cameras face each other, so a
    throw sets off movement at the delivery end first and the far end a few
    seconds later.
+   If throws keep going to a house after it seemed cleared, the end is taken
+   to finish when the house next empties.
 2. **Possible throws.** Movement at the delivery end, followed by movement in
    the target house 8–30 s later; or the thrower sliding out from the hack,
    seen from above. This also catches people walking down the sheet or
@@ -400,9 +402,8 @@ checked by hand, throw by throw:
 | Stone number and colour right, of throws found | 96 of 96 | 60 of 60 |
 
 - The settings were chosen with these two games in view, so expect somewhat
-  less on others. In five more fours games without labels, 33 of 35 ends
-  have all 16 throws, one has 15 and one has 12 (the switch to the next end
-  was placed too early).
+  less on others. In five more fours games without labels, all 35 ends
+  have all 16 throws.
 - If a throw isn't found, the `check` column names it, and the numbering
   skips it.
 

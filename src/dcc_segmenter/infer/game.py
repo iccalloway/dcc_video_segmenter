@@ -26,9 +26,9 @@ def find_groups(tracks) -> list[list[candidates.Candidate]]:
     motion, occ = tracks["motion"], tracks.get("occupancy")
     blue = smooth(motion.col(NEAR_BAND["to_scoreboard_end"]))
     red = smooth(motion.col(NEAR_BAND["to_window_end"]))
-    play = ends.Play(blue, red, occ.as_array() if occ is not None else None)
     bursts = MotionBursts().detect(tracks, None)
     slides = Slides().detect(tracks, None)
+    play = ends.Play(blue, red, occ.as_array() if occ is not None else None, slides)
     return ends.group(candidates.find(motion.as_array(), bursts, slides, play, blue, red), play)
 
 

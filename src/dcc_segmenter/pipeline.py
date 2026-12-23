@@ -34,7 +34,8 @@ log = logging.getLogger(__name__)
 #   1  rules (also any result without an analysis.json)
 #   2  solver
 #   3  overhead slides
-METHOD = 3
+#   4  slides overrule a house clear found too early
+METHOD = 4
 ANALYSIS = "analysis.json"
 
 CSV_FIELDS = ["end", "stone", "team", "time_s", "timestamp", "direction", "clip", "check", "flag"]

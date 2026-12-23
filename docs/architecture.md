@@ -327,6 +327,11 @@ as a list of labellings, so the rerank step can slot in later.
   colour reader doesn't check which way it moves. Seen once in the seven local games; a
   clearer real throw now outweighs it.
 
+**End boundaries.** A `HouseClear` can come too early, when a stone is moved or hidden while
+the end is still being played. `infer/ends.py` compares the slides on both sides: if they
+keep going the old way until the house next empties, the boundary moves there. On the seven
+local games this moved two of the switches between directions, both checked on video.
+
 ### 6. output
 
 `export_clips`, `review_sheet`, `write_csv` and `upload` move here unchanged. They read
