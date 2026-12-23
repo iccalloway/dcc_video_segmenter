@@ -1,6 +1,6 @@
 # Segmentation architecture plan
 
-Status: phases 1 (model and io), 2 (features and detectors for today's signals), 3 (eval command and labels) and 4 (solver) are implemented; later phases are not.
+Status: phases 1 (model and io), 2 (features and detectors for today's signals), 3 (eval command and labels) and 4 (solver) are implemented, and the first signal of phase 6 (overhead slides). The rest of phase 6 and phase 5 (calibration bootstrap) are not.
 
 ## Why
 
@@ -72,6 +72,12 @@ the main pipeline) works in two stages:
    and stone radius. These need only frames and the panel layout.
 2. **Event-based.** Run `overhead_flow` and the `Slide` detector with stage-1
    calibration, then locate the hack from foreground just before each slide.
+
+**Not needed for slides, as it turned out.** The overheads face the same way on every
+sheet, so orientation is a constant (`HACK_AT_TOP` in `io/layout.py`), and the flow needs
+no background. `overhead_flow` therefore reads no calibration, and the bootstrap is built
+when the first signal that needs a hack or house position is (hack-side `HandleColour`,
+`PushOff` or `StonesInPlay`).
 
 Each stage writes its fields to the calibration JSON. A field already set by hand is
 never overwritten.
@@ -424,7 +430,11 @@ unless the phase says otherwise.
 5. **Calibration bootstrap.**
    - The two-stage `calibrate/` pass, with JSON written per sheet.
 6. **New signals, one PR each,** each judged by the eval command against the baseline.
-   1. `Slide` + `PushOff` into candidates (fixes missed throws).
+   1. `Slide` into candidates (fixes missed throws). *Done.* A slide joins the motion
+      burst it belongs to (starting 7 s before to 2 s after it) or becomes a candidate of
+      its own. A `slide` term makes a throw without one cost 1.0: it was the only
+      sign that stones being cleared off the ice weren't a throw. `PushOff` is left out: with slides, no throw is missed on the labelled
+      games. It can be added if a new game shows misses.
    2. Hack-side `HandleColour` as the main colour source.
    3. `StonesInPlay` → `in_play_bound`.
    4. `SkipPresent` → `practice`.

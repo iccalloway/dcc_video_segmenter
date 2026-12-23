@@ -47,3 +47,10 @@ TARGET_HOUSE = {"to_scoreboard_end": "over_blue", "to_window_end": "over_red"}
 # End camera that sees the delivery: it stands behind the target house and
 # looks back down the sheet at the hack the thrower pushes off from.
 DELIVERY_CAMERA = {"to_scoreboard_end": "end_red", "to_window_end": "end_blue"}
+
+# Overhead of the house a throw is delivered from (the thrower slides through it).
+DELIVERY_HOUSE = {"to_scoreboard_end": "over_red", "to_window_end": "over_blue"}
+
+# Each overhead shows its house at the outer edge of the stream: over_blue's at
+# the top, over_red's at the bottom. The same on every sheet.
+HACK_AT_TOP = {"over_blue": True, "over_red": False}

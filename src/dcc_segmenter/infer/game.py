@@ -7,6 +7,7 @@ from .. import features
 from ..detect import placed_stones
 from ..detect.bursts import NEAR_BAND, MotionBursts, smooth
 from ..detect.colour import DeliveryColours
+from ..detect.slides import Slides
 from ..features.delivery_colour import DeliveryColour
 from ..model import Throw
 from . import candidates, ends
@@ -27,7 +28,8 @@ def find_groups(tracks) -> list[list[candidates.Candidate]]:
     red = smooth(motion.col(NEAR_BAND["to_window_end"]))
     play = ends.Play(blue, red, occ.as_array() if occ is not None else None)
     bursts = MotionBursts().detect(tracks, None)
-    return ends.group(candidates.find(motion.as_array(), bursts, play, blue, red), play)
+    slides = Slides().detect(tracks, None)
+    return ends.group(candidates.find(motion.as_array(), bursts, slides, play, blue, red), play)
 
 
 def read_colours(cands: list[candidates.Candidate], video, calib):
@@ -76,7 +78,7 @@ def label_end(g, number: int, n: int, video, before: list[Throw]) -> list[Throw]
     for i, stone in lab.stones.items():
         flags = [t.flag(g[i]) for t in TERMS if lab.costs[i][t.name] >= t.flag_at]
         out.append(Throw(t=g[i].t, toward=g[i].toward, end=number, stone=stone, colour=lab.colour(i),
-                         flag="; ".join(flags), check=check, evidence=[g[i].burst], extra=lab.costs[i]))
+                         flag="; ".join(flags), check=check, evidence=g[i].evidence, extra=lab.costs[i]))
     return out
 
 
@@ -101,5 +103,5 @@ def partial(g, number: int) -> list[Throw]:
     for c in g:
         if not out or c.t - out[-1].t >= MIN_GAP:
             out.append(Throw(t=c.t, toward=c.toward, end=number, stone=len(out) + 1, flag=PARTIAL,
-                             evidence=[c.burst]))
+                             evidence=c.evidence))
     return out
