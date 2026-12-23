@@ -79,7 +79,8 @@ def local_lag(b, r, s, pre=3, post=22, L=15):
     around one throw: >0 means it went toward the blue/scoreboard end."""
     i0, i1 = max(0, int((s - pre) * FPS)), int((s + post) * FPS)
     bb, rr = b[i0:i1] - b[i0:i1].mean(), r[i0:i1] - r[i0:i1].mean()
-    W, Lf = len(bb), L * FPS
+    W = len(bb)
+    Lf = min(L * FPS, W - 1)             # shorter at the end of the video
     cc = [np.dot(bb[max(0, -l):W - max(0, l)], rr[max(0, l):W - max(0, -l)])
           for l in range(-Lf, Lf + 1)]
     return (int(np.argmax(cc)) - Lf) / FPS

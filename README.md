@@ -342,8 +342,9 @@ views.
    throw sets off movement at the delivery end first and the far end a few
    seconds later.
 2. **Possible throws.** Movement at the delivery end, followed by movement in
-   the target house 8–30 s later. This also catches people walking down the
-   sheet or cleaning the ice.
+   the target house 8–30 s later; or the thrower sliding out from the hack,
+   seen from above. This also catches people walking down the sheet or
+   cleaning the ice.
 3. **Stone colour.** Just after release, the stone slides toward the
    delivery-end camera across open ice. The tool finds it (a grey granite
    body with a coloured handle on bare ice, moving) and reads the handle
@@ -364,8 +365,8 @@ Code: [`src/dcc_segmenter/`](src/dcc_segmenter/) (Python) and
 - `config.py`: reads the config file.
 - `replays.py`: finds and downloads replays.
 - `pipeline.py`: runs the analysis steps for one video.
-- `features/`: measurements over time (motion, house stone counts, delivered stone colour), cached per sheet.
-- `detect/`: turns features into evidence (motion bursts, house clears, stone colour).
+- `features/`: measurements over time (motion, movement seen from above, house stone counts, delivered stone colour), cached per sheet.
+- `detect/`: turns features into evidence (motion bursts, slides, house clears, stone colour).
 - `infer/`: turns evidence into throws, ends, stone numbers and colours. What counts for or against a labelling is in `infer/terms.py`.
 - `handle.py`: finds the delivered stone and reads its colour.
 - `output.py`: clips and the review sheet.
@@ -387,15 +388,16 @@ checked by hand, throw by throw:
 
 | | Fours, Sheet 2 (6 ends) | Doubles, Sheet 4 (6 ends) |
 |---|---|---|
-| Throws found | 96 of 96 | 53 of 60 |
+| Throws found | 96 of 96 | 60 of 60 |
 | False throws | 0 | 0 |
-| Stone number and colour right, of throws found | 96 of 96 | 53 of 53 |
+| Stone number and colour right, of throws found | 96 of 96 | 60 of 60 |
 
 - The settings were chosen with these two games in view, so expect somewhat
-  less on others. In five more fours games without labels, 31 of 35 ends
-  have all 16 throws, three have 15 and one has 12.
-- **Doubles** has fewer sweepers, so some throws leave too little motion to
-  detect. The `check` column names them, and the numbering skips them.
+  less on others. In five more fours games without labels, 33 of 35 ends
+  have all 16 throws, one has 15 and one has 12 (the switch to the next end
+  was placed too early).
+- If a throw isn't found, the `check` column names it, and the numbering
+  skips it.
 
 ## Limitations
 

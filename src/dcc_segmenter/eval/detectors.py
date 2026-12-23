@@ -7,12 +7,28 @@ from pathlib import Path
 from ..features import compute, load_cached
 from ..features.delivery_colour import DeliveryColour
 from ..features.motion import Motion
+from ..features.overhead_flow import OverheadFlow
 from ..io.calibration import Calibration
 from ..io.video import GameVideo
 from . import labels as L
 
 # a throw's time is its motion burst's start, so bursts should start close to it
 BURST_WINDOW = (-3.0, 3.0)
+SLIDE_WINDOW = (-8.0, 4.0)         # slides start earlier: at the hack
+
+
+def _match(events, labels, window):
+    """(events used, labelled throws without one): each throw takes the
+    nearest unused event in the same direction."""
+    used, missed = set(), []
+    for x in labels:
+        hit = [i for i, e in enumerate(events) if e.toward == x.toward and i not in used
+               and window[0] <= e.t_start - x.t <= window[1]]
+        if hit:
+            used.add(min(hit, key=lambda i: abs((events[i].t_release or events[i].t_start) - x.t)))
+        else:
+            missed.append(x)
+    return used, missed
 
 
 def motion_bursts(sheet: Path, labels: list[L.Label]) -> list[str]:
@@ -22,17 +38,24 @@ def motion_bursts(sheet: Path, labels: list[L.Label]) -> list[str]:
         return ["no cached motion: run the pipeline on this sheet first"]
     ev = MotionBursts().detect({"motion": tr}, Calibration.load(sheet))
     game = [x for x in labels if x.kind == "throw"]
-    used, missed = set(), []
-    for x in game:
-        hit = [i for i, e in enumerate(ev) if e.toward == x.toward and i not in used
-               and BURST_WINDOW[0] <= e.t_start - x.t <= BURST_WINDOW[1]]
-        if hit:
-            used.add(min(hit, key=lambda i: abs(ev[i].t_start - x.t)))
-        else:
-            missed.append(x)
+    used, missed = _match(ev, game, BURST_WINDOW)
     lines = [f"motion bursts: {len(game) - len(missed)}/{len(game)} labelled throws start a burst; "
              f"{len(ev) - len(used)} other bursts (walks, sweeping, practice)"]
     lines += [f"    no burst for {x.timestamp} E{x.end}S{x.stone}" for x in missed]
+    return lines
+
+
+def slides(sheet: Path, labels: list[L.Label]) -> list[str]:
+    from ..detect.slides import Slides
+    tr = load_cached(sheet, OverheadFlow())
+    if tr is None:
+        return ["no cached overhead_flow: run the pipeline on this sheet first"]
+    ev = Slides().detect({"overhead_flow": tr}, None)
+    game = [x for x in labels if x.kind == "throw"]
+    used, missed = _match(ev, game, SLIDE_WINDOW)
+    lines = [f"slides: {len(game) - len(missed)}/{len(game)} labelled throws have a slide; "
+             f"{len(ev) - len(used)} other slides (walks, practice, stones arriving)"]
+    lines += [f"    no slide for {x.timestamp} E{x.end}S{x.stone}" for x in missed]
     return lines
 
 
@@ -51,7 +74,7 @@ def delivery_colour(sheet: Path, labels: list[L.Label]) -> list[str]:
     return lines
 
 
-DETECTORS = {"motion_bursts": motion_bursts, "delivery_colour": delivery_colour}
+DETECTORS = {"motion_bursts": motion_bursts, "slides": slides, "delivery_colour": delivery_colour}
 
 
 def evaluate(labels_dir: Path, games_dir: Path, which: list[str], only: str | None = None) -> list[str]:

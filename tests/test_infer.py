@@ -5,6 +5,7 @@ from dcc_segmenter.infer.ends import occ_segments
 from dcc_segmenter.infer.game import end_check
 from dcc_segmenter.infer.solver import MIN_GAP, OTHER, margin, solve
 from dcc_segmenter.infer.terms import TERMS
+from dcc_segmenter.model import Slide
 
 
 def end(colours, votes=6, gap=45.0, **kw):
@@ -12,9 +13,10 @@ def end(colours, votes=6, gap=45.0, **kw):
     return [cand(100 + gap * i, c, votes, **kw) for i, c in enumerate(colours)]
 
 
-def cand(t, colour, votes=6, arrival=1.0, power=0.12):
+def cand(t, colour, votes=6, arrival=1.0, power=0.12, slide=True):
     return Candidate(t=t, toward="to_window_end", arrival=arrival, lag=5.0, agrees=True, power=power,
-                     votes_yellow=votes if colour == "yellow" else 0, votes_red=votes if colour == "red" else 0)
+                     votes_yellow=votes if colour == "yellow" else 0, votes_red=votes if colour == "red" else 0,
+                     slide=Slide(t - 2.5, t, "to_window_end", "slide") if slide else None)
 
 
 def test_full_end_alternates():
@@ -124,3 +126,10 @@ def test_house_clears_make_ends():
     segs = occ_segments(np.column_stack([t, blue, red]))
     assert [s[0] for s in segs] == [1, -1]
     assert abs(segs[0][2] - 600) <= 10 and abs(segs[1][2] - 1200) <= 10
+
+
+def test_stone_moved_without_a_slide_is_not_a_throw():
+    """Stones cleared off the ice before the first end look like a throw."""
+    walk = cand(0, "red", votes=7, slide=False)
+    lab = solve([walk] + end(["red", "yellow"] * 8), 16, TERMS)[0]
+    assert 0 not in lab.stones and len(lab.stones) == 16

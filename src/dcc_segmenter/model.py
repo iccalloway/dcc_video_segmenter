@@ -99,6 +99,13 @@ class MotionBurst(Evidence):
 
 
 @dataclass
+class Slide(Evidence):
+    """The thrower sliding out from the hack, seen from above."""
+    house: str = ""                  # overhead that saw it (the delivery end)
+    strength: float = 1.0            # weakest zone's flow over its threshold
+
+
+@dataclass
 class HouseClear(Evidence):
     """A house overhead emptied of yellow handles after holding several: an
     end played toward that house is over."""

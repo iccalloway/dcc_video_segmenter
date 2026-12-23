@@ -16,7 +16,7 @@ end,stone,colour,time_s,timestamp,direction,kind,checked,note
 2,5,yellow,1658.2,27:38.2,to_window_end,throw,yes,stone number 5 -> 4
 2,6,red,1706.0,28:26.0,to_window_end,throw,yes,stone number 6 -> 5
 2,7,yellow,1753.8,29:13.8,to_window_end,throw,yes,stone number 7 -> 6
-2,8,red,1820.2,30:20.2,to_window_end,throw,yes,stone number 8 -> 7
+2,8,red,1813.1,30:13.1,to_window_end,throw,yes,stone number 8 -> 7
 2,9,yellow,1894.1,31:34.1,to_window_end,throw,yes,slide with no detected throw: added
 2,10,red,1978.2,32:58.2,to_window_end,throw,yes,colour yellow -> red
 3,1,yellow,2089.6,34:49.6,to_scoreboard_end,throw,yes,all sources agree
@@ -44,7 +44,7 @@ end,stone,colour,time_s,timestamp,direction,kind,checked,note
 5,3,yellow,3614.2,60:14.2,to_scoreboard_end,throw,yes,all sources agree
 5,4,red,3713.4,61:53.4,to_scoreboard_end,throw,yes,all sources agree
 5,5,yellow,3769.6,62:49.6,to_scoreboard_end,throw,yes,all sources agree
-5,6,red,3882.4,64:42.4,to_scoreboard_end,throw,yes,all sources agree
+5,6,red,3890.5,64:50.5,to_scoreboard_end,throw,yes,all sources agree
 5,7,yellow,3970.0,66:10.0,to_scoreboard_end,throw,yes,all sources agree
 5,8,red,4060.4,67:40.4,to_scoreboard_end,throw,yes,all sources agree
 5,9,yellow,4154.0,69:14.0,to_scoreboard_end,throw,yes,all sources agree

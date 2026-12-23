@@ -73,6 +73,20 @@ class ThrowSupport(Term):
         return "stone barely seen in the delivery" if c.votes_yellow + c.votes_red else "no stone seen in the delivery"
 
 
+class SlideSeen(Term):
+    """The thrower slides out from the hack, seen from above. Every labelled
+    throw has a slide, so one without is most likely people moving stones."""
+    name = "slide"
+    NONE = 1.0
+    flag_at = 0.5
+
+    def accept(self, c, stone, colour):
+        return 0.0 if c.slide else self.NONE
+
+    def flag(self, c):
+        return "no slide seen from above"
+
+
 class StoneCount(Term):
     """An end has 16 throws (10 in doubles). Fewer were seen: some were
     missed, or the end was conceded."""
@@ -83,7 +97,7 @@ class StoneCount(Term):
         return self.MISSING_LAST if last else self.MISSING
 
 
-TERMS = (ColourReading(), ThrowSupport(), StoneCount())
+TERMS = (ColourReading(), ThrowSupport(), SlideSeen(), StoneCount())
 
 # cost of the colour the placed stones say shouldn't go first (doubles)
 PLACED_STONES = 1.5

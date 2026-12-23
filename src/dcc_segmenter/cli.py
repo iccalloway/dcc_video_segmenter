@@ -83,7 +83,7 @@ def main(argv=None):
     p.add_argument("--labels", default="labels", help="labels folder (default: labels)")
     p.add_argument("--games", default="games", help="games folder (default: games)")
     p.add_argument("--game", metavar="TEXT", help="only games whose name contains TEXT")
-    p.add_argument("--detector", action="append", choices=("motion_bursts", "delivery_colour"),
+    p.add_argument("--detector", action="append", choices=("motion_bursts", "slides", "delivery_colour"),
                    help="detector(s) to check (default: all)")
     p.add_argument("--existing", action="store_true",
                    help="pipeline: score the sheet's existing throws.csv instead of running the pipeline")

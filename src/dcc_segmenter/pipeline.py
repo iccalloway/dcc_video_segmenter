@@ -17,6 +17,7 @@ from pathlib import Path
 from . import features, output
 from .features.motion import Motion
 from .features.occupancy import Occupancy
+from .features.overhead_flow import OverheadFlow
 from .infer import infer
 from .io.calibration import Calibration
 from .io.video import GameVideo
@@ -33,7 +34,7 @@ def analyse(video: str | Path, out_dir: str | Path, stones_per_end: int = 16,
     out_dir.mkdir(parents=True, exist_ok=True)
     log.info("motion and house stone counts for %s", video.name)
     vid, calib = GameVideo(video), Calibration.load(out_dir)
-    tracks = features.compute(vid, calib, [Motion(), Occupancy()], out_dir)
+    tracks = features.compute(vid, calib, [Motion(), OverheadFlow(), Occupancy()], out_dir)
     game = Game(video, stones_per_end, infer(vid, tracks, calib, stones_per_end))
     vid.close()
     if clips:
