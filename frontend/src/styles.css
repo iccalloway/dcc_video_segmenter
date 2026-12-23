@@ -154,3 +154,52 @@ form .btn.primary { width: 100%; justify-content: center; padding: 9px; margin-t
 .swatch.inline { display: inline-block; margin-left: 8px; vertical-align: -1px; }
 .warn-text { color: var(--warn); }
 a.btn[aria-disabled="true"] { opacity: .45; pointer-events: none; }
+
+/* label view */
+.gcard progress { width: 100%; height: 6px; accent-color: var(--ok); display: block; margin-bottom: 6px; }
+.throw.lrow { grid-template-columns: 14px 32px 14px 58px minmax(0, 1fr); }
+.lrow .why { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lrow .why.warn { color: var(--warn); }
+.ok { color: var(--ok); }
+.end-head.wrap { flex-wrap: wrap; }
+.end-head .full { flex-basis: 100%; }
+button.swatch { padding: 0; width: 16px; height: 16px; cursor: pointer; }
+button.link { border: 0; background: none; padding: 0; font: inherit; color: var(--accent); cursor: pointer; }
+button.link:disabled { opacity: .45; cursor: default; }
+.empty.pad { padding: 24px 12px; margin: 0; }
+.player-bar select, .editor select, .editor input:not([type=radio]) {
+  padding: 6px 8px; font: inherit; color: var(--ink); border: 1px solid var(--line); border-radius: 6px; background: #fff;
+}
+.editor { margin-bottom: 8px; }
+.editor .fields { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
+.editor .fields > label { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12.5px; }
+.editor .seg { margin: 0; }
+.editor .time { width: 84px; font-variant-numeric: tabular-nums; }
+.editor .noteline { display: flex; align-items: center; gap: 8px; margin: 12px 0; color: var(--muted); font-size: 12.5px; }
+.editor .noteline input { flex: 1; min-width: 0; }
+.editor .actions { margin: 0; }
+.swatch.inline.first { margin: 0 6px 0 0; }
+kbd { font: inherit; font-size: 11.5px; padding: 0 5px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); }
+/* narrow window: keep the video, the editor and the list on screen together */
+@media (max-width: 1100px) {
+  .label-view { grid-template-columns: minmax(0, 1fr) 270px; gap: 12px; }
+  .label-view .keys { display: none; }
+  .label-view .player-bar { gap: 6px; margin: 8px 0; }
+  .label-view .btn { padding: 5px 9px; }
+  .label-view .editor { padding: 10px 12px; margin-bottom: 0; }
+  .label-view .editor .noteline { margin: 8px 0; }
+  .label-list .seg label { padding: 4px 7px; font-size: 12.5px; }
+  .label-list .throw, .label-list .end-head { padding-left: 8px; padding-right: 8px; }
+  .throw.lrow { grid-template-columns: 12px 28px 14px 50px minmax(0, 1fr); gap: 6px; }
+}
+@media (max-width: 680px) {
+  .label-view { grid-template-columns: 1fr; }
+  .label-list .throws { max-height: 38vh; }
+}
+
+/* re-run */
+.gcard .status { display: inline-block; white-space: nowrap; }
+.status.old { background: #fff4e0; color: var(--warn); font-weight: 400; }
+.notice.rerun { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ask { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.err-text { color: var(--err); }

@@ -53,7 +53,25 @@ computer.
   - watch each throw's clip, or jump to that moment in the full game;
   - step through throws with ← / →;
   - filter by colour;
-  - download one clip, a selection, or all clips plus `throws.csv` as a zip.
+  - download one clip, a selection, or all clips plus `throws.csv` as a zip;
+  - **re-run** the detection on the video already downloaded. This replaces
+    the clips and `throws.csv` (and the uploaded copy, if `upload` is set).
+    Your manual corrections are kept.
+
+  When the detection has improved since a game was processed, the game is
+  marked **Older detection**, and one button re-runs all of those.
+- **Manual corrections** is for checking and correcting throws by hand. Pick a game, and
+  selecting a row plays the full game video from 5 seconds before that throw.
+  - Correct the end, stone, colour, direction or time, mark a row as not a
+    throw, delete it, or add a missed throw at the video's current time.
+  - Setting an end, stone or colour on a "Not a throw" row makes it a throw.
+    **Number the rest of the end from here** renumbers the throws after it.
+  - **Doubtful** lists only the unchecked rows with a note saying what's in
+    question. Each end has a renumber button and a **Check all** button.
+  - Keyboard shortcuts are listed under the video; `Enter` confirms a row and
+    goes to the next.
+  - Changes save automatically to `labels/` (change it with `--labels` or the
+    `labels_dir` setting). `throws.csv` and the clips aren't changed.
 
 The web app and the commands below share the same `games/` folder, so games
 processed either way show up in both. To read settings such as `output_dir`
@@ -309,8 +327,11 @@ For each game and sheet: `games/<date>_<time>_<name>/sheet<N>/`
     other colour, or `suspect` for practice or post-game throws (no clip).
 - `review.jpg`: a contact sheet with, for each throw, the delivery and the
   target house afterwards. It's the quickest way to eyeball the labels.
-- `game.mp4`: the downloaded game, plus `motion.npy`, `occupancy.npy` and
-  `source.json` (cached analysis and which replay was used).
+- `game.mp4`: the downloaded game, plus `source.json` (which replay was used)
+  and `features/` (cached analysis; delete it to recompute). Sheets analysed
+  before this layout have `motion.npy` and `occupancy.npy` instead; they are
+  picked up automatically.
+- `analysis.json`: which version of the detection made the results, and when.
 - `upload.json`: where and when the sheet was uploaded (only with `upload`).
 
 Disk use is roughly 0.7 GB per game video plus 0.6 GB of clips.
@@ -327,17 +348,21 @@ views.
    comes from motion instead: the two end cameras face each other, so a
    throw sets off movement at the delivery end first and the far end a few
    seconds later.
-2. **Throws.** A throw is detected as movement at the delivery end, followed
-   by the stone and sweepers reaching the target house 8–30 s later. Throws
-   are at least 30 s apart.
+2. **Possible throws.** Movement at the delivery end, followed by movement in
+   the target house 8–30 s later; or the thrower sliding out from the hack,
+   seen from above. This also catches people walking down the sheet or
+   cleaning the ice.
 3. **Stone colour.** Just after release, the stone slides toward the
    delivery-end camera across open ice. The tool finds it (a grey granite
    body with a coloured handle on bare ice, moving) and reads the handle
    colour over several frames.
-4. **Numbering.** Colours alternate within an end, so two same-colour throws
-   in a row mean a throw went undetected between them, and the numbering skips
-   one there. In doubles, the pre-placed stones also tell which team throws
-   first (the team whose stone is the guard).
+4. **Labelling.** For each end, the tool picks which possible throws are real
+   and numbers them, choosing the labelling that fits all the evidence best.
+   A stone seen being delivered is the strongest sign of a real throw.
+   Colours alternate and an end has 16 throws (10 in doubles), so two
+   same-colour throws in a row mean one went undetected between them, and the
+   numbering skips it. In doubles, the pre-placed stones also tell which team
+   throws first (the team whose stone is the guard).
 5. **Clips** are cut from the downloaded game with ffmpeg, without
    re-encoding.
 
@@ -347,30 +372,39 @@ Code: [`src/dcc_segmenter/`](src/dcc_segmenter/) (Python) and
 - `config.py`: reads the config file.
 - `replays.py`: finds and downloads replays.
 - `pipeline.py`: runs the analysis steps for one video.
-- `motion.py`: motion features.
-- `segment.py`: ends and throws, clips, review sheet.
-- `handle.py`: stone colour.
-- `teams.py`: house stone counts, numbering and teams.
+- `features/`: measurements over time (motion, movement seen from above, house stone counts, delivered stone colour), cached per sheet.
+- `detect/`: turns features into evidence (motion bursts, slides, house clears, stone colour).
+- `infer/`: turns evidence into throws, ends, stone numbers and colours. What counts for or against a labelling is in `infer/terms.py`.
+- `handle.py`: finds the delivered stone and reads its colour.
+- `output.py`: clips and the review sheet.
 - `scheduler.py`: the hourly job (launchd, cron, or a foreground loop).
 - `upload.py`: uploads with rclone.
 - `web/app.py`: the web app's API (FastAPI).
 - `live.py`: live recording.
-- `layout.py`: the camera panel positions.
+- `io/layout.py`: the camera panel positions, and which panel shows what for each direction of play.
+- `io/video.py`: reading frames from a game video.
+- `io/calibration.py`: per-sheet calibration data (`calibration.json`).
+- `model.py`: the game, its ends and throws, as data; `throws.csv` is written from it.
+
+The code is being reorganised in phases; see [docs/architecture.md](docs/architecture.md).
 
 ## Accuracy
 
-Tested on 3 fours games (15 ends) and 1 doubles game (6 ends) from December
-2026, on Sheets 1, 2 and 4:
+Measured with `dcc-segment eval pipeline` on two games from December 2026
+checked by hand, throw by throw:
 
-- Ends and directions were correct in every game.
-- **Fours:** every completed end had all 16 throws detected.
-- **Doubles:** 56 of 60 throws were detected. Doubles has fewer sweepers, so
-  a throw leaves less motion. Missed throws are named in the `check` column,
-  and the numbering skips them.
-- **Team colours:** the colour read from the stone matches the final label
-  for 249 of 253 readable throws. The first thrower of each end matches the
-  scoreboard (the team that scored throws first in the next end) in every end
-  that could be checked.
+| | Fours, Sheet 2 (6 ends) | Doubles, Sheet 4 (6 ends) |
+|---|---|---|
+| Throws found | 96 of 96 | 60 of 60 |
+| False throws | 0 | 0 |
+| Stone number and colour right, of throws found | 96 of 96 | 60 of 60 |
+
+- The settings were chosen with these two games in view, so expect somewhat
+  less on others. In five more fours games without labels, 33 of 35 ends
+  have all 16 throws, one has 15 and one has 12 (the switch to the next end
+  was placed too early).
+- If a throw isn't found, the `check` column names it, and the numbering
+  skips it.
 
 ## Limitations
 
@@ -379,7 +413,7 @@ Tested on 3 fours games (15 ends) and 1 doubles game (6 ends) from December
   in one mosaic is detected and skipped.
 - It was tuned on Sheets 1, 2 and 4 under December 2026 lighting. Other
   sheets, or a changed camera layout, may need adjustments (see
-  `layout.py` and the thresholds in `segment.py` / `handle.py`).
+  `io/layout.py` and the thresholds in `infer/` and `handle.py`).
 - Finding ends from the houses needs yellow stones in the house at the end
   of an end. An end finishing with only red stones falls back to the motion
   direction.
@@ -391,9 +425,16 @@ Tested on 3 fours games (15 ends) and 1 doubles game (6 ends) from December
 
 ```bash
 pip install -e ".[dev]"
-pytest                       # unit tests (no video needed)
-python scripts/evaluate.py   # per-end counts on the test games (needs local game data)
+pytest                              # unit tests (no video needed)
+dcc-segment eval counts             # throws per end in every throws.csv in games/
+dcc-segment eval pipeline -v        # the pipeline vs hand-checked labels (labels/)
+dcc-segment eval detectors          # each detector vs the labels
 ```
+
+`eval pipeline` runs the current code on each labelled sheet (without
+touching its folder) and exits with an error if any score is worse than
+`labels/baseline.json`. See [labels/README.md](labels/README.md) for the
+labels format and how to check them.
 
 The frontend is React + TypeScript built with Vite. You only need Node.js to
 change it; the built files are committed in `src/dcc_segmenter/web/static/`,

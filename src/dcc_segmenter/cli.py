@@ -6,6 +6,7 @@
     dcc-segment upload CONFIG [--game TEXT] [--to REMOTE] [--force] [--dry-run]
     dcc-segment web [--config CONFIG] [--output-dir games] [--host H] [--port 8765]
     dcc-segment record --name NAME --sheet N [--start ...]   (live fallback)
+    dcc-segment eval pipeline|detectors|counts [--game TEXT] [-v]   (developer checks)
     dcc-segment doctor
 """
 from __future__ import annotations
@@ -69,10 +70,27 @@ def main(argv=None):
     p = sub.add_parser("web", help="open the web app (browse streams, run games, watch and export)")
     p.add_argument("--config", help="take settings (output_dir, channel, ...) from this config")
     p.add_argument("--output-dir", help="where results go (default: games, or the config's)")
+    p.add_argument("--labels", help="where the Manual corrections tab saves (default: labels, or the config's)")
     p.add_argument("--host", default="127.0.0.1",
                    help="address to listen on (0.0.0.0 to allow other machines, e.g. in Docker)")
     p.add_argument("--port", type=int, default=8765)
     p.add_argument("--no-browser", action="store_true", help="don't open a browser tab")
+
+    p = sub.add_parser("eval", help="measure the pipeline or its detectors against hand-checked labels")
+    p.add_argument("what", choices=("pipeline", "detectors", "counts"),
+                   help="pipeline: throws, numbers, colours, ends vs labels; detectors: one detector "
+                        "at a time vs labels; counts: throws per end on every analysed sheet")
+    p.add_argument("--labels", default="labels", help="labels folder (default: labels)")
+    p.add_argument("--games", default="games", help="games folder (default: games)")
+    p.add_argument("--game", metavar="TEXT", help="only games whose name contains TEXT")
+    p.add_argument("--detector", action="append", choices=("motion_bursts", "slides", "delivery_colour"),
+                   help="detector(s) to check (default: all)")
+    p.add_argument("--existing", action="store_true",
+                   help="pipeline: score the sheet's existing throws.csv instead of running the pipeline")
+    p.add_argument("--baseline", default="labels/baseline.json",
+                   help="pipeline: scores to compare with (default: labels/baseline.json)")
+    p.add_argument("--save-baseline", action="store_true", help="pipeline: save these scores as the baseline")
+    p.add_argument("-v", "--verbose", action="store_true", help="list every disagreement")
 
     sub.add_parser("record", help="record a draw from the live stream (fallback)", add_help=False)
     sub.add_parser("doctor", help="check that ffmpeg and yt-dlp are available")
@@ -94,6 +112,29 @@ def main(argv=None):
     if (a.cmd in ("run", "analyse", "analyze", "web")
             or (a.cmd == "schedule" and a.action == "run")) and (problems := _check_tools()):
         sys.exit("\n".join(problems))
+
+    if a.cmd == "eval":
+        from pathlib import Path
+        from .eval import detectors as ED
+        from .eval import pipeline as EP
+        if a.what == "counts":
+            print("\n".join(ED.end_counts(Path(a.games), a.game)))
+            return 0
+        if a.what == "detectors":
+            print("\n".join(ED.evaluate(Path(a.labels), Path(a.games), a.detector or list(ED.DETECTORS), a.game)))
+            return 0
+        reports = EP.evaluate(Path(a.labels), Path(a.games), rerun=not a.existing, only=a.game)
+        for r in reports:
+            print("\n".join(r.lines(a.verbose)))
+        if a.save_baseline:
+            EP.save_baseline(reports, Path(a.baseline))
+            print(f"saved baseline to {a.baseline}")
+            return 0
+        worse = EP.against_baseline(reports, Path(a.baseline))
+        if worse:
+            print("worse than the baseline:\n  " + "\n  ".join(worse))
+            return 1
+        return 0
 
     if a.cmd == "run":
         from . import replays
@@ -127,6 +168,8 @@ def main(argv=None):
         settings = config.load(a.config)[0] if a.config else config.Settings()
         if a.output_dir:
             settings.output_dir = Path(a.output_dir)
+        if a.labels:
+            settings.labels_dir = Path(a.labels)
         serve(settings, host=a.host, port=a.port, open_browser=not a.no_browser)
     elif a.cmd == "schedule":
         from . import scheduler

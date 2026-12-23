@@ -36,6 +36,10 @@ fi
 mkdir -p /data/rclone
 chown -R "$uid:$gid" /data/rclone
 
+# The Label tab saves hand-checked throws here.
+mkdir -p /data/labels
+chown -R "$uid:$gid" /data/labels
+
 # yt-dlp and deno keep caches under $HOME; the host user may have no home here.
 export HOME=/tmp/dcc-home
 mkdir -p "$HOME"
