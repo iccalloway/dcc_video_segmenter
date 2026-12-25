@@ -237,8 +237,8 @@ export function ShotLegend() {
         <h3>Stones</h3>
         <ul>
           <Item text="Thrown stone"><Stone s={at} thrown /></Item>
-          <Item text="Other stone"><Stone s={at} /></Item>
-          <Item text="Where it was before it moved"><Stone s={at} origin faded={0.7} /></Item>
+          <Item text="Other stone: final position"><Stone s={at} /></Item>
+          <Item text="Other stone: initial position (when moved)"><Stone s={at} origin faded={0.7} /></Item>
           <Item text="On its way, about every 1.5 s"><Stone s={at} plain faded={0.35} /></Item>
           <Item text="Final position"><Stone s={at} plain /></Item>
         </ul>
