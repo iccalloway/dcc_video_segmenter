@@ -84,9 +84,18 @@ def test_nothing_is_in_play_before_the_first_throw():
     bare = picture()
     house = S.find_house(bare)
     two = np.stack([picture([(100, 220, RED), (60, 100, YELLOW)])] * 30)
-    assert S.before_after(two, bare, house, 18, most=0)[0] == []
-    assert [len(x) for x in S.before_after(two, bare, house, 18, most=1)] == [1, 2]     # never more than thrown
-    assert [len(x) for x in S.before_after(two, bare, house, 18)] == [2, 2]             # number not known
+    assert [len(x) for x in S.before_after(two, bare, house, 18, first=True)] == [0, 2]
+    assert [len(x) for x in S.before_after(two, bare, house, 18)] == [2, 2]
+
+
+def test_more_stones_than_thrown_are_kept_and_reported(monkeypatch, tmp_path):
+    monkeypatch.setattr(S, "_sheet_picture", lambda *a: picture())
+    monkeypatch.setattr(S, "duration", lambda clip: 30.0)
+    monkeypatch.setattr(S, "overhead", lambda clip, *a: np.stack([picture([(100, 220, RED), (60, 100, YELLOW)])] * 30))
+    t = [Throw(t=60.0 * n, toward=TO, end=1, stone=n, colour="red", clip=f"{n}.mp4") for n in range(1, 17)]
+    r = S.analyse(tmp_path, t, 1)                 # stone 2: one was thrown, two are there
+    assert len(r["before"]) == 2 and r["too_many"]
+    assert not S.analyse(tmp_path, t, 5)["too_many"]
 
 
 def test_most_stones_before_a_throw():

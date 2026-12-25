@@ -465,7 +465,8 @@ only the others.
 `shots.py` stands apart from the pipeline: it reads `throws.csv` and the clips, and writes only
 to `<sheet>/shots/`. It compares the target house's overhead with a picture of the same sheet
 without stones, made from throws going the other way and from the moments before each end's first
-throw. There are never more stones than have been thrown, and none before an end's first throw. Discs that differ and stay put are
+throw. Nothing is in play before an end's first throw. More stones than have been thrown are kept but
+reported, since that usually means the throw list misses one. Discs that differ and stay put are
 candidates, and a small logistic regression separates stones from people standing still. Its
 training labels come from the clips themselves: a disc seen both after one throw and before the
 next is a stone. For the same reason each state is read from both clips around it.

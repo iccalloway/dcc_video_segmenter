@@ -90,7 +90,7 @@ def results(rows, bare, frames, alone=False):
         else:
             seen = S.before_after(frames[i], bare[h], house, house.feet(0, hog)[1],
                                   frames[i - 1] if i - 1 in follows else None, frames[i + 1] if i in follows else None,
-                                  S.most_before(throws, i))
+                                  S.most_before(throws, i) == 0)
         out.append(tuple(seen))
     return out
 

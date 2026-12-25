@@ -122,6 +122,10 @@ export function ShotView({ id }: { id: string }) {
                     <span className="warn-text"> · The throw list says {shot.listed}, but a {shot.colour} stone arrived.{" "}
                       <a href={`#corrections/${game.id}`}>Correct it</a></span>
                   )}
+                  {shot.too_many && (
+                    <span className="warn-text"> More stones are in play than have been thrown: the throw list may be missing a throw.{" "}
+                      <a href={`#corrections/${game.id}`}>Check it</a></span>
+                  )}
                   {!shot.sure && (
                     <span className="warn-text"> {shot.extra
                       ? "A stone turned up that this throw doesn't explain."

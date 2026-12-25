@@ -27,7 +27,7 @@ import numpy as np
 
 from .io.layout import DELIVERY_HOUSE, HACK_AT_TOP, TARGET_HOUSE, panel_box
 
-VERSION = 2
+VERSION = 3
 SIZE = (1280, 720)          # frames are analysed at this size
 HOUSE_FT = 6.0              # radius of the house (12-foot ring)
 STONE_FT = 0.475            # radius of a stone
@@ -238,14 +238,9 @@ def _model():
     return tuple(np.array(m[k]) for k in ("mean", "scale", "weights"))
 
 
-def score(spot: Spot) -> float:
-    """How much a spot looks like a stone; above 0 it's taken for one."""
-    mean, scale, w = _model()
-    return float((np.array(spot.features) - mean) / scale @ w[:-1] + w[-1])
-
-
 def is_stone(spot: Spot) -> bool:
-    return score(spot) > 0
+    mean, scale, w = _model()
+    return float((np.array(spot.features) - mean) / scale @ w[:-1] + w[-1]) > 0
 
 
 def in_play(x: float, y: float, hog: float) -> bool:
@@ -253,15 +248,11 @@ def in_play(x: float, y: float, hog: float) -> bool:
     return BACK_FT - STONE_FT < y < hog - STONE_FT and abs(x) < SIDE_FT - STONE_FT
 
 
-def _stones(spots: list[Spot], house: House, hog: float, most: int | None = None) -> list[Stone]:
-    """The spots in play, as stones. most: how many there can be; the likeliest are kept."""
+def _stones(spots: list[Spot], house: House, hog: float) -> list[Stone]:
     out: list[Stone] = []
-    spots = [s for s in spots if in_play(*house.feet(s.x, s.y), hog)]
-    if most is not None and len(spots) > most:
-        spots = sorted(spots, key=score, reverse=True)[:most]
     for s in sorted(spots, key=lambda s: -len(s.frames)):
         x, y = house.feet(s.x, s.y)
-        if all(np.hypot(x - o.x, y - o.y) > 1.5 * STONE_FT for o in out):
+        if in_play(x, y, hog) and all(np.hypot(x - o.x, y - o.y) > 1.5 * STONE_FT for o in out):
             out.append(Stone(x, y, s.colour))
     return out
 
@@ -298,20 +289,19 @@ def _between(earlier: list[Spot], later: list[Spot], view, bare, house: House) -
 
 def before_after(frames: np.ndarray, bare: np.ndarray, house: House, hog: float,
                  previous: np.ndarray | None = None, following: np.ndarray | None = None,
-                 most: int | None = None):
+                 first: bool = False):
     """Stones in play before and after a throw. frames: its clip at one frame a
     second. previous, following: the clips of the throws before and after it in
     the same end, for a second look at the same stones; None at an end's first
-    and last throw. most: how many stones can be in play before it (0 at an end's
-    first throw), None if that isn't known."""
+    and last throw. first: nothing has been thrown before it in its end."""
     head, late = frames[:BEFORE_S], frames[BEFORE_S:]
     if len(head) < 3 or len(late) < 5:
         raise ValueError("this clip is too short")
 
     def stones(f):
         return [s for s in find_spots(f, bare, house) if is_stone(s)]
-    before = stones(head) if most != 0 else []
-    if previous is not None and most != 0:
+    before = [] if first else stones(head)
+    if previous is not None and not first:
         tail = previous[-AFTER_S:]
         before = _between(stones(tail), before, (tail, head), bare, house)
     if following is not None:
@@ -324,7 +314,7 @@ def before_after(frames: np.ndarray, bare: np.ndarray, house: House, hog: float,
         view = late[max(0, t - 6):t + 3]
         after += [s for s in before if all(np.hypot(s.x - o.x, s.y - o.y) > house.stone * 1.5 for o in after)
                   and _hidden(view, s, bare, house)]
-    return _stones(before, house, hog, most), _stones(after, house, hog, None if most is None else most + 1)
+    return _stones(before, house, hog), _stones(after, house, hog)
 
 
 def compare(before: list[Stone], after: list[Stone], thrown: str) -> dict:
@@ -400,7 +390,8 @@ def placed(throws) -> int:
 
 
 def most_before(throws, i) -> int | None:
-    """How many stones can be in play before throw i: those thrown before it in its end."""
+    """How many stones can be in play before throw i: those thrown before it in its end.
+    More than that usually means the throw list misses a throw."""
     return throws[i].stone - 1 + placed(throws) if throws[i].stone else None
 
 
@@ -439,6 +430,8 @@ def analyse(sheet: str | Path, throws, i: int) -> dict:
         prev = pool.submit(lambda: clip(p, duration(sheet / "clips" / p.clip) - AFTER_S) if p else None)
         nxt = pool.submit(clip, n, 0.0, float(BEFORE_S))
         before, after = before_after(own.result(), bare, house, hog, prev.result(), nxt.result(),
-                                     most_before(throws, i))
-    return {"hog": hog, "before": [asdict(s) for s in before],
+                                     most_before(throws, i) == 0)
+    most = most_before(throws, i)
+    too_many = most is not None and (len(before) > most or len(after) > most + 1)
+    return {"hog": hog, "too_many": too_many, "before": [asdict(s) for s in before],
             "after": [asdict(s) for s in after], **explain(before, after, t.colour)}
