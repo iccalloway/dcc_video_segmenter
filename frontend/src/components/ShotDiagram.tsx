@@ -39,13 +39,13 @@ function Cross({ size, colour }: { size: number; colour: string }) {
   );
 }
 
-/** A stone out of play, crossed out where it lies: black, or orange-red if a
+/** A stone out of play, crossed out where it lies: gray, or orange-red if a
  *  player touched it while it was sliding, where it last was before that. */
 function CrossedOut({ colour, thrown, plain, at }: Mark) {
   return (
     <g role="img" aria-label={`${colour} stone${thrown ? ", the one thrown," : ""} ${at.burned ? "burned" : "out of play"}`}>
-      <g transform={`translate(${at.x} ${at.y}) scale(1.25)`}><Stone s={{ x: 0, y: 0, colour }} thrown={thrown} plain={plain} /></g>
-      <g transform={`translate(${at.x} ${at.y}) scale(${R / 10})`}><Cross size={8} colour={at.burned ? "#f4511e" : "#4a4a4a"} /></g>
+      <Stone s={{ x: at.x, y: at.y, colour }} thrown={thrown} plain={plain} />
+      <g transform={`translate(${at.x} ${at.y}) scale(${R / 10})`}><Cross size={5.3} colour={at.burned ? "#f4511e" : "#4a4a4a"} /></g>
     </g>
   );
 }
@@ -194,7 +194,7 @@ export function ShotDiagram({ shot, when, onWhen }: { shot: Shot; when: When; on
     ...moved.map(({ from, to, i }) => ({ colour: to.colour, thrown: false, move: move(i), from, to, room: R })),
     ...(shot.thrown === null ? [] : [{ colour: shot.colour, thrown: true, move: move(null), to: shot.after[shot.thrown], room: R }]),
     ...rings.filter((o) => !o.at.short).map((o) => ({ colour: o.colour, thrown: o.thrown, move: move(o.i), from: o.from, to: { x: o.x, y: o.y }, room: 0.95 })),
-    ...crossed.map((o) => ({ colour: o.colour, thrown: o.thrown, move: move(o.i), from: o.from, to: o.at, room: 1.25 * R })),
+    ...crossed.map((o) => ({ colour: o.colour, thrown: o.thrown, move: move(o.i), from: o.from, to: o.at, room: R })),
     ...out.filter((o) => !o.at).map((o) => ({ colour: o.colour, thrown: o.thrown, move: move(o.i), from: o.from, room: 0 })),
   ];
   const lost = out.filter((o) => !o.at);
@@ -271,8 +271,8 @@ export function ShotLegend() {
         <h3>Outcome</h3>
         <ul>
           <Item text="Collision"><Hit x={0} y={0} /></Item>
-          <Item w={1.3} h={1.3} scale={20} text="Burned"><CrossedOut colour="grey" plain at={{ ...STILL, burned: true }} /></Item>
-          <Item w={1.3} h={1.3} scale={20} text="Out of play"><CrossedOut colour="grey" plain at={STILL} /></Item>
+          <Item text="Burned"><CrossedOut colour="grey" plain at={{ ...STILL, burned: true }} /></Item>
+          <Item text="Out of play"><CrossedOut colour="grey" plain at={STILL} /></Item>
           <Item w={3} h={2.4} scale={11} text="Out of play, out of frame"><OutOfFrame colour="grey" plain at={{ ...STILL, dx: 0.8, dy: -0.6 }} x={-0.2} y={0.1} /></Item>
         </ul>
       </div>
