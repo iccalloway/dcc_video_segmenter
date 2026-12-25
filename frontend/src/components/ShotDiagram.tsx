@@ -25,11 +25,11 @@ function Stone({ s, thrown, faded = 1, origin, plain }: { s: Point & { colour: C
 }
 
 interface Point { x: number; y: number }
-interface Mark { colour: Colour; thrown: boolean; at: ShotExit }
+interface Mark { colour: Colour; thrown?: boolean; plain?: boolean; at: ShotExit }
 interface Out { i: number | null; from?: ShotStone; colour: ShotStone["colour"]; thrown: boolean; at: ShotExit | null }
 
 /** A stone that left play: a ring just inside the sheet where it went, pointing the way it left. */
-function OutOfPlay({ colour, thrown, at, x, y }: Mark & Point) {
+function OutOfPlay({ colour, thrown, plain, at, x, y }: Mark & Point) {
   const fill = FILL[colour];
   return (
     <g transform={`translate(${x} ${y}) scale(${R / 10})`} role="img"
@@ -38,17 +38,17 @@ function OutOfPlay({ colour, thrown, at, x, y }: Mark & Point) {
         fill={fill} stroke="#4a4a4a" strokeWidth={1} />
       <circle r={18} fill="#fff" stroke="#4a4a4a" strokeWidth={8} />
       <circle r={18} fill="none" stroke={fill} strokeWidth={6} />
-      <g transform={`scale(${10 / R})`}><Stone s={{ x: 0, y: 0, colour }} thrown={thrown} /></g>
+      <g transform={`scale(${10 / R})`}><Stone s={{ x: 0, y: 0, colour }} thrown={thrown} plain={plain} /></g>
     </g>
   );
 }
 
 /** A stone a player touched while it was sliding: crossed out where it last was before that. */
-function Burned({ colour, thrown, at }: Mark) {
+function Burned({ colour, thrown, plain, at }: Mark) {
   const cross = "M-17 -17L17 17M17 -17L-17 17";
   return (
     <g role="img" aria-label={`${colour} stone${thrown ? ", the one thrown," : ""} burned`}>
-      <g transform={`translate(${at.x} ${at.y}) scale(1.25)`}><Stone s={{ x: 0, y: 0, colour }} thrown={thrown} /></g>
+      <g transform={`translate(${at.x} ${at.y}) scale(1.25)`}><Stone s={{ x: 0, y: 0, colour }} thrown={thrown} plain={plain} /></g>
       <g transform={`translate(${at.x} ${at.y}) scale(${R / 10})`} fill="none" strokeLinecap="round">
         <path d={cross} stroke="#fff" strokeWidth={7} />
         <path d={cross} stroke="#f4511e" strokeWidth={4.4} />
@@ -234,28 +234,28 @@ export function ShotLegend() {
   return (
     <section className="shot-key" aria-label="Legend">
       <div>
-        <h3>Stones</h3>
+        <h3>Thrown stone</h3>
         <ul>
-          <Item text="Thrown stone"><Stone s={at} thrown /></Item>
-          <Item text="Other stone: final position"><Stone s={at} /></Item>
-          <Item text="Other stone: initial position (when moved)"><Stone s={at} origin faded={0.7} /></Item>
-          <Item text="On its way, about every 1.5 s"><Stone s={at} plain faded={0.35} /></Item>
-          <Item text="Final position"><Stone s={at} plain /></Item>
+          <Item text="Final position"><Stone s={at} thrown /></Item>
+          <Item text="On its way, about every 1.5 s"><Stone s={at} thrown faded={0.35} /></Item>
+          <Item w={2.6} h={0.7} scale={17} text="Path"><Arrow {...arrow} thrown /></Item>
         </ul>
       </div>
       <div>
-        <h3>Movement</h3>
+        <h3>Other stone</h3>
         <ul>
-          <Item w={2.6} h={0.7} scale={17} text="Thrown stone"><Arrow {...arrow} thrown /></Item>
-          <Item w={2.6} h={0.7} scale={17} text="Other stone"><Arrow {...arrow} thrown={false} /></Item>
+          <Item text="Final position"><Stone s={at} /></Item>
+          <Item text="Initial position (when moved)"><Stone s={at} origin faded={0.7} /></Item>
+          <Item text="On its way, about every 1.5 s"><Stone s={at} faded={0.35} /></Item>
+          <Item w={2.6} h={0.7} scale={17} text="Path"><Arrow {...arrow} thrown={false} /></Item>
+        </ul>
+      </div>
+      <div className="outcome">
+        <h3>Outcome</h3>
+        <ul>
           <Item text="Collision"><Hit x={0} y={0} /></Item>
-        </ul>
-      </div>
-      <div>
-        <h3>Out of play</h3>
-        <ul>
-          <Item w={3} h={2.4} scale={11} text="Left play, pointing the way it went"><OutOfPlay colour="grey" thrown={false} at={STILL} x={-0.2} y={0.1} /></Item>
-          <Item w={1.9} h={1.9} scale={13} text="Burned: a player touched it"><Burned colour="grey" thrown={false} at={{ ...STILL }} /></Item>
+          <Item w={3} h={2.4} scale={11} text="Out of play"><OutOfPlay colour="grey" plain at={STILL} x={-0.2} y={0.1} /></Item>
+          <Item w={1.9} h={1.9} scale={13} text="Burned"><Burned colour="grey" plain at={{ ...STILL }} /></Item>
         </ul>
       </div>
     </section>
