@@ -80,6 +80,12 @@ computer.
     game with every row checked isn't changed.
   - With `upload` set, a corrected game is uploaded again on the next
     `dcc-segment run` or `upload`.
+- **Shots** (experimental) draws the stones in play before and after a throw. Pick a
+  game and a throw, then **Analyse this throw** or **Analyse end** (a few seconds per
+  throw). The star is the thrown stone, a faded stone shows where one was moved from,
+  and a ring marks one that went out of play. It says so when the stone that arrived
+  isn't the colour in the throw list. Only positions before and after are measured
+  so far, not paths or collisions.
 
 The web app and the commands below share the same `games/` folder, so games
 processed either way show up in both. To read settings such as `output_dir`
@@ -341,6 +347,7 @@ For each game and sheet: `games/<date>_<time>_<name>/sheet<N>/`
   picked up automatically.
 - `detected.csv`: what was detected, before manual corrections. `throws.csv`
   includes them.
+- `shots/`: results of the Shots tab, for throws analysed there.
 - `analysis.json`: which version of the detection made the results, and when.
 - `upload.json`: where and when the sheet was uploaded (only with `upload`).
 
@@ -389,6 +396,7 @@ Code: [`src/dcc_segmenter/`](src/dcc_segmenter/) (Python) and
 - `infer/`: turns evidence into throws, ends, stone numbers and colours. What counts for or against a labelling is in `infer/terms.py`.
 - `handle.py`: finds the delivered stone and reads its colour.
 - `output.py`: clips and the review sheet.
+- `shots.py`: stones before and after a throw, for the Shots tab. `eval/shots.py` trains and checks its stone classifier (`shots_model.json`).
 - `corrections.py`: applies manual corrections to a game's results, and keeps them through a re-run.
 - `scheduler.py`: the hourly job (launchd, cron, or a foreground loop).
 - `upload.py`: uploads with rclone.

@@ -460,6 +460,17 @@ can't make the detection look better. After a new detection, `corrections.merge`
 the labels file with the old detection to tell which rows a person touched, and replaces
 only the others.
 
+### Shots (proof of concept)
+
+`shots.py` stands apart from the pipeline: it reads `throws.csv` and the clips, and writes only
+to `<sheet>/shots/`. It compares the target house's overhead with a picture of the same sheet
+without stones, made from throws going the other way. Discs that differ and stay put are
+candidates, and a small logistic regression separates stones from people standing still. Its
+training labels come from the clips themselves: a disc seen both after one throw and before the
+next is a stone. For the same reason each state is read from both clips around it.
+
+Positions are in feet from the button, so paths and collisions can be added to the same result.
+
 ## Decisions
 
 - **Live recordings: end-level batching.** There is no true incremental detection.

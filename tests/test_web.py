@@ -200,3 +200,27 @@ def test_saved_corrections_reach_the_game(label_client, tmp_path, monkeypatch):
     g = wait()
     assert g["corrections"]["state"] == "failed" and g["corrections"]["error"] == "disk full"
     assert g["rows"][0]["team"] == "red"                 # the last good result is still there
+
+
+def test_shots_are_analysed_once_and_dropped_when_corrected(client, tmp_path, monkeypatch):
+    from dcc_segmenter import shots
+    game, clip = "/api/shots/2026-12-03_1900_Test-Game/sheet2", "E01_S01_yellow.mp4"
+    folder = tmp_path / "2026-12-03_1900_Test-Game" / "sheet2"
+
+    def analyse(sheet, throws, i):
+        (sheet / "shots").mkdir(exist_ok=True)
+        return {"thrown": throws[i].clip}
+    monkeypatch.setattr(shots, "analyse", analyse)
+    assert client.get(game).json() == {}
+    assert client.post(f"{game}/{clip}").json() == {"thrown": clip}
+    assert client.get(game).json() == {clip: {"thrown": clip}}
+    assert client.post(f"{game}/nope.mp4").status_code == 404
+    f = folder / "throws.csv"
+    f.write_text(f.read_text().replace("1,2,red,60.0", "1,2,red,58.0"))
+    assert client.get(game).json() == {}
+
+    def fail(*a):
+        raise ValueError("this clip is too short")
+    monkeypatch.setattr(shots, "analyse", fail)
+    r = client.post(f"{game}/{clip}")
+    assert r.status_code == 422 and r.json()["detail"] == "this clip is too short"

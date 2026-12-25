@@ -4,6 +4,7 @@ import { StreamsView } from "./views/StreamsView";
 import { GamesView } from "./views/GamesView";
 import { GameView } from "./views/GameView";
 import { LabelsView } from "./views/LabelsView";
+import { ShotsView, ShotView } from "./views/ShotsView";
 import { LabelView } from "./views/LabelView";
 
 export default function App() {
@@ -20,6 +21,7 @@ export default function App() {
           <a href="#streams" className={tab === "streams" ? "active" : ""}>Streams</a>
           <a href="#games" className={tab === "games" ? "active" : ""}>Games</a>
           <a href="#corrections" className={tab === "corrections" ? "active" : ""}>Manual corrections</a>
+          <a href="#shots" className={tab === "shots" ? "active" : ""}>Shots</a>
         </nav>
       </header>
       <main>
@@ -28,7 +30,10 @@ export default function App() {
         {view === "corrections" && (rest.length
           ? <LabelView key={rest.join("/")} id={rest.join("/")} />
           : <LabelsView games={games.data} error={games.error} />)}
-        {!["games", "game", "corrections"].includes(view) && <StreamsView games={games.data ?? []} />}
+        {view === "shots" && (rest.length
+          ? <ShotView key={rest.join("/")} id={rest.join("/")} />
+          : <ShotsView games={games.data} error={games.error} />)}
+        {!["games", "game", "corrections", "shots"].includes(view) && <StreamsView games={games.data ?? []} />}
       </main>
     </>
   );

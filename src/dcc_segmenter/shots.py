@@ -1,0 +1,410 @@
+"""Shot diagrams (proof of concept): the stones in play before and after a throw.
+
+Works on the clips of a processed game, using the overhead camera of the house
+the throw is played to:
+  1. bare_sheet: what that overhead looks like without stones, from clips of
+     throws going the other way (that house is then empty);
+  2. before_after: stone-sized discs that differ from the bare sheet and stay
+     put, at the start of the clip (before) and once the stones have stopped;
+  3. compare: which stones stayed, moved, arrived or left.
+
+Positions are in feet with the button at (0, 0): x to the right, y towards the
+hog line the stone comes over, whichever way the throw goes. The back line is
+at y = -6.
+"""
+from __future__ import annotations
+
+import json
+import subprocess
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import asdict, dataclass
+from functools import lru_cache
+from pathlib import Path
+
+import numpy as np
+
+from .io.layout import DELIVERY_HOUSE, HACK_AT_TOP, TARGET_HOUSE, panel_box
+
+VERSION = 1
+SIZE = (1280, 720)          # frames are analysed at this size
+HOUSE_FT = 6.0              # radius of the house (12-foot ring)
+STONE_FT = 0.475            # radius of a stone
+BACK_FT, SIDE_FT = -6.0, 7.5
+BEFORE_S = 11               # the clip starts 5 s before delivery; no stone arrives in its first 11 s
+AFTER_S = 10                # s at the clip's end, when the stones have stopped
+SAME_FT = 0.4               # a stone that shifted less than this hasn't moved
+NUDGE_FT = 3.0
+COLOURS = ("red", "yellow")
+BARE_CLIPS = 24             # clips used for the bare sheet
+
+
+@dataclass
+class House:
+    """Where the house is in an overhead picture, in pixels."""
+    x: float
+    y: float
+    r: float
+
+    @property
+    def stone(self) -> float:
+        return self.r * STONE_FT / HOUSE_FT
+
+    def feet(self, px: float, py: float) -> tuple[float, float]:
+        k = HOUSE_FT / self.r
+        return round((px - self.x) * k, 2), round((py - self.y) * k, 2)
+
+
+@dataclass
+class Stone:
+    x: float                # feet, see above
+    y: float
+    colour: str             # "red" or "yellow"
+
+
+# ---------------------------------------------------------------- pictures
+def duration(clip: str | Path) -> float:
+    out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
+                          str(clip)], capture_output=True, text=True, check=True).stdout
+    return float(out)
+
+
+def overhead(clip: str | Path, house: str, start: float, length: float, fps: float = 1) -> np.ndarray:
+    """Frames of one overhead, turned so the back line is at the top."""
+    w, h = SIZE
+    x0, y0, x1, y1 = panel_box(house, (h, w))
+    pw, ph = x1 - x0, y1 - y0
+    raw = subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-threads", "2", "-ss", f"{max(0, start):.2f}",
+                          "-i", str(clip), "-t", f"{length:.2f}", "-vf",
+                          f"fps={fps},scale={w}:{h},crop={pw}:{ph}:{x0}:{y0}",
+                          "-f", "rawvideo", "-pix_fmt", "bgr24", "-"], capture_output=True, check=True).stdout
+    n = len(raw) // (pw * ph * 3)
+    f = np.frombuffer(raw[:n * pw * ph * 3], np.uint8).reshape(n, ph, pw, 3)
+    return f if HACK_AT_TOP[house] else f[:, ::-1, ::-1]
+
+
+def bare_sheet(clips: list[tuple[Path, str]], house: str) -> np.ndarray:
+    """The overhead of `house` without stones or people. clips: (path, direction)."""
+    away = [p for p, d in clips if DELIVERY_HOUSE[d] == house]
+    if len(away) < 6:                            # too few: stones that keep moving still average out
+        away = [p for p, _ in clips]
+    pick = [away[i] for i in np.unique(np.linspace(0, len(away) - 1, BARE_CLIPS).astype(int))]
+
+    def one(p):
+        return overhead(p, house, duration(p) - 4, 2)[:1]
+    with ThreadPoolExecutor(4) as pool:
+        frames = [f for f in pool.map(one, pick) if len(f)]
+    if not frames:
+        raise ValueError("couldn't read the clips")
+    return np.median(np.concatenate(frames), axis=0).astype(np.uint8)
+
+
+def find_house(bare: np.ndarray) -> House:
+    """The 12-foot ring in a bare-sheet picture."""
+    import cv2
+    h, w = bare.shape[:2]
+    best = None
+    grey = [cv2.medianBlur(c, 5) for c in (cv2.cvtColor(bare, cv2.COLOR_BGR2GRAY), cv2.cvtColor(bare, cv2.COLOR_BGR2HSV)[..., 1])]
+    edges = [np.hypot(cv2.Sobel(g, cv2.CV_32F, 1, 0), cv2.Sobel(g, cv2.CV_32F, 0, 1)) for g in grey]
+    edge = cv2.GaussianBlur(np.minimum(sum(edges), 300), (3, 3), 0)
+    a = np.linspace(0, 2 * np.pi, 120, endpoint=False)
+    for r in np.arange(0.38 * w, 0.49 * w, 1):
+        for cy in np.arange(r - 8, r + 12, 1):
+            for cx in np.arange(0.42 * w, 0.58 * w, 1):
+                x, y = (cx + r * np.cos(a)).astype(int), (cy + r * np.sin(a)).astype(int)
+                ok = (x >= 0) & (x < w) & (y >= 0) & (y < h)
+                s = edge[y[ok], x[ok]].mean() if ok.sum() > 90 else 0
+                if best is None or s > best[0]:
+                    best = (s, cx, cy, r)
+    return House(*map(float, best[1:]))
+
+
+def find_hog(bare: np.ndarray) -> float:
+    """Row where the hog line (a red band across the sheet) starts, or the
+    bottom of the picture."""
+    b = bare.astype(int)
+    h, w = b.shape[:2]
+    mid = b[:, w // 5:-w // 5]
+    red = ((mid[..., 2] - np.maximum(mid[..., 0], mid[..., 1])) > 35).mean(axis=1) > 0.5
+    rows = np.nonzero(red[int(h * 0.85):])[0]
+    return float(int(h * 0.85) + rows[0]) if len(rows) else float(h)
+
+
+# ---------------------------------------------------------------- stones
+# A stone is found in three steps: discs that differ from the bare sheet in each
+# frame, discs that stay in one place over several frames, and a small
+# classifier (shots_model.json) that tells stones from people standing still.
+RINGS = (0, 0.3, 0.55, 0.8, 1.05, 1.35, 1.7)      # of a stone's radius, for the classifier
+MODEL = Path(__file__).with_name("shots_model.json")
+
+
+@dataclass
+class Spot:
+    """Something stone-sized that stayed in one place."""
+    x: float                # pixels
+    y: float
+    frames: list[int]       # frames it was found in
+    colour: str
+    features: list[float]
+
+
+@lru_cache(maxsize=4)
+def _discs(r: float):
+    n = int(np.ceil(r * 1.75))
+    yy, xx = np.mgrid[-n:n + 1, -n:n + 1]
+    d = np.hypot(xx, yy)
+    parts = d <= r * 0.95, (d >= r * 1.3) & (d <= r * 1.7), d <= r * 0.7
+    return [m.astype(np.float32) / m.sum() for m in parts], d / r
+
+
+def _colours(img):
+    import cv2
+    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+    h, s, v = hsv[..., 0], hsv[..., 1], hsv[..., 2]
+    yellow = (h >= 18) & (h <= 38) & (s > 80) & (v > 60)
+    red = ((h <= 9) | (h >= 155)) & (s > 65) & (v > 50)
+    return red.astype(np.float32), yellow.astype(np.float32)
+
+
+def candidates(frame: np.ndarray, bare: np.ndarray, house: House):
+    """(x, y, redness, yellowness) of the stone-sized discs in one frame."""
+    import cv2
+    (inner, ring, handle), _ = _discs(house.stone)
+    diff = cv2.absdiff(cv2.GaussianBlur(frame, (3, 3), 0), cv2.GaussianBlur(bare, (3, 3), 0)).max(axis=2)
+    new = (diff > 20).astype(np.float32)
+    pad = dict(borderType=cv2.BORDER_CONSTANT)
+    inside, around = cv2.filter2D(new, -1, inner, **pad), cv2.filter2D(new, -1, ring, **pad)
+    red, yellow = (cv2.filter2D(c * (diff > 12), -1, handle, **pad) for c in _colours(frame))   # not the paint's
+    score = inside - 0.5 * around + 0.3 * np.maximum(red, yellow)
+    peak = (score == cv2.dilate(score, np.ones((9, 9)))) & (inside > 0.5) & (around < 0.75)
+    peak &= np.maximum(red, yellow) > 0.1        # some of the handle's colour
+    e = int(house.stone * 0.7)                   # mostly cut off by the picture's edge
+    peak[:e] = peak[-e:] = peak[:, :e] = peak[:, -e:] = False
+    return [(float(x), float(y), float(red[y, x]), float(yellow[y, x])) for y, x in zip(*np.nonzero(peak))]
+
+
+def _cut(img, x, y, n):
+    import cv2
+    x, y = int(round(x)), int(round(y))
+    return cv2.copyMakeBorder(img, n, n, n, n, cv2.BORDER_REPLICATE)[y:y + 2 * n + 1, x:x + 2 * n + 1]
+
+
+def _features(looks: np.ndarray, bare: np.ndarray, r: float) -> list[float]:
+    """What the classifier sees: colour, evenness and difference from the bare
+    sheet in rings around the centre, and how much the looks differ."""
+    import cv2
+    _, d = _discs(r)
+    look = np.median(looks, axis=0).astype(np.uint8)
+    a, b = (cv2.cvtColor(i, cv2.COLOR_BGR2LAB).astype(np.float32) for i in (look, bare))
+    diff, out = np.abs(a - b).sum(axis=2), []
+    for lo, hi in zip(RINGS, RINGS[1:]):
+        m = (d >= lo) & (d < hi)
+        out += [*a[m].mean(0), *a[m].std(0), diff[m].mean(), diff[m].min()]
+    still = np.median(np.abs(looks.astype(np.float32) - look).mean(axis=(1, 2, 3)))
+    return [float(v) for v in (*out, still)]
+
+
+def find_spots(frames: np.ndarray, bare: np.ndarray, house: House) -> list[Spot]:
+    """Everything stone-sized that stayed put for at least 3 frames."""
+    groups: list[list] = []
+    for i, f in enumerate(frames):
+        for c in candidates(f, bare, house):
+            near = next((g for g in groups if np.hypot(g[-1][1] - c[0], g[-1][2] - c[1]) < house.stone * 0.6), None)
+            if near is None:
+                groups.append([(i, *c)])
+            elif near[-1][0] != i:
+                near.append((i, *c))
+    n, out = int(np.ceil(house.stone * 1.75)), []
+    for g in groups:
+        if len(g) < 3:
+            continue
+        x, y = np.median([p[1] for p in g]), np.median([p[2] for p in g])
+        looks = np.stack([_cut(frames[p[0]], x, y, n) for p in g])
+        red, yellow = np.median([p[3] for p in g]), np.median([p[4] for p in g])
+        out.append(Spot(float(x), float(y), [p[0] for p in g], "yellow" if yellow > red else "red",
+                        _features(looks, _cut(bare, x, y, n), house.stone)))
+    return out
+
+
+@lru_cache(maxsize=1)
+def _model():
+    m = json.loads(MODEL.read_text())
+    return tuple(np.array(m[k]) for k in ("mean", "scale", "weights"))
+
+
+def is_stone(spot: Spot) -> bool:
+    mean, scale, w = _model()
+    return float((np.array(spot.features) - mean) / scale @ w[:-1] + w[-1]) > 0
+
+
+def in_play(x: float, y: float, hog: float) -> bool:
+    """Touching the back line is in; touching the hog line or a side line is out."""
+    return BACK_FT - STONE_FT < y < hog - STONE_FT and abs(x) < SIDE_FT - STONE_FT
+
+
+def _stones(spots: list[Spot], house: House, hog: float) -> list[Stone]:
+    out: list[Stone] = []
+    for s in sorted(spots, key=lambda s: -len(s.frames)):
+        x, y = house.feet(s.x, s.y)
+        if in_play(x, y, hog) and all(np.hypot(x - o.x, y - o.y) > 1.5 * STONE_FT for o in out):
+            out.append(Stone(x, y, s.colour))
+    return out
+
+
+# ---------------------------------------------------------------- one throw
+def settled(spots: list[Spot], n: int) -> int:
+    """Index of a frame when the last throw of an end has stopped. Players may
+    be clearing the house before the clip ends, so take the moment with the most
+    stones from when one first came to rest."""
+    first = min(min((s.frames[0] for s in spots if s.frames[0] > 2), default=12) + 1, n - 3)
+    alive = [sum(s.frames[0] <= t <= s.frames[-1] for s in spots) for t in range(n)]
+    return max(range(first, n - 2), key=lambda t: (alive[t], -t))
+
+
+def _hidden(frames, spot: Spot, bare, house: House) -> bool:
+    """Whether the bare sheet is never seen at a spot: something covers it throughout."""
+    n = int(np.ceil(house.stone * 1.75))
+    (inner, _, _), _ = _discs(house.stone)
+    empty = _cut(bare, spot.x, spot.y, n).astype(np.float32)
+    return all((np.abs(_cut(f, spot.x, spot.y, n) - empty).mean(axis=2) * inner).sum() > 14 for f in frames)
+
+
+def _between(earlier: list[Spot], later: list[Spot], view, bare, house: House) -> list[Spot]:
+    """Stones between two throws, seen at the end of one clip and the start of
+    the next. view: the frames of each. A stone seen in only one counts if it's
+    hidden in the other, or if it's there all through the later one (it came to
+    rest after the first clip ended)."""
+    def same(s, o):
+        return s.colour == o.colour and np.hypot(s.x - o.x, s.y - o.y) < house.stone * 0.7
+    out = [s for s in later if any(same(s, o) for o in earlier) or len(s.frames) >= 0.9 * len(view[1])
+           or _hidden(view[0], s, bare, house)]
+    return out + [s for s in earlier if not any(same(s, o) for o in later) and _hidden(view[1], s, bare, house)]
+
+
+def before_after(frames: np.ndarray, bare: np.ndarray, house: House, hog: float,
+                 previous: np.ndarray | None = None, following: np.ndarray | None = None):
+    """Stones in play before and after a throw. frames: its clip at one frame a
+    second. previous, following: the clips of the throws before and after it in
+    the same end, for a second look at the same stones; None at an end's first
+    and last throw."""
+    head, late = frames[:BEFORE_S], frames[BEFORE_S:]
+    if len(head) < 3 or len(late) < 5:
+        raise ValueError("this clip is too short")
+
+    def stones(f):
+        return [s for s in find_spots(f, bare, house) if is_stone(s)]
+    before = stones(head)
+    if previous is not None:
+        tail = previous[-AFTER_S:]
+        before = _between(stones(tail), before, (tail, head), bare, house)
+    if following is not None:
+        tail, nxt = frames[-AFTER_S:], following[:BEFORE_S]
+        after = _between(stones(tail), stones(nxt), (tail, nxt), bare, house)
+    else:
+        spots = stones(late)
+        t = settled(spots, len(late))
+        after = [s for s in spots if s.frames[0] <= t + 1 and s.frames[-1] >= t - 1]
+        view = late[max(0, t - 6):t + 3]
+        after += [s for s in before if all(np.hypot(s.x - o.x, s.y - o.y) > house.stone * 1.5 for o in after)
+                  and _hidden(view, s, bare, house)]
+    return _stones(before, house, hog), _stones(after, house, hog)
+
+
+def compare(before: list[Stone], after: list[Stone], thrown: str) -> dict:
+    """What a throw of colour `thrown` changed, from the two pictures alone.
+    was: for each stone after, its index in `before`, or None;
+    gone: stones of `before` that left play;
+    thrown: index in `after` of the thrown stone, None if it isn't in play;
+    extra: how many stones after are explained by neither;
+    sure: False when the pictures don't settle which stone is which."""
+    was: dict[int, int] = {}
+
+    def match(limit=np.inf, colours=COLOURS):
+        pairs = sorted((float(np.hypot(b.x - a.x, b.y - a.y)), i, j) for i, b in enumerate(before)
+                       for j, a in enumerate(after) if a.colour == b.colour and a.colour in colours)
+        for d, i, j in pairs:
+            if d <= limit and j not in was and i not in was.values():
+                was[j] = i
+
+    def open_(colour):
+        return ([i for i, s in enumerate(before) if s.colour == colour and i not in was.values()],
+                [j for j, s in enumerate(after) if s.colour == colour and j not in was])
+
+    match(SAME_FT)                                 # stones that didn't move
+    match(colours=[c for c in COLOURS if c != thrown])
+    left, new = open_(thrown)
+    star, sure = None, True
+    if left and new:                               # another stone of its colour moved or went out
+        sure = False
+        if len(new) <= len(left):                  # a short move is a nudge, a long one a replacement
+            match(NUDGE_FT, [thrown])
+        else:
+            match(colours=[thrown])
+        left, new = open_(thrown)
+    if new:
+        star = new[0]
+    extra = [j for j in range(len(after)) if j not in was and j != star]
+    return {"was": [was.get(j) for j in range(len(after))],
+            "gone": [i for i in range(len(before)) if i not in was.values()],
+            "thrown": star, "sure": sure and not extra, "extra": len(extra)}
+
+
+def explain(before: list[Stone], after: list[Stone], listed: str) -> dict:
+    """compare, but if a stone nobody threw turns up and taking the thrown stone
+    as the other colour explains everything, the throw list has it wrong.
+    colour: the thrown stone's, as seen; listed: as in the throw list."""
+    out, colour = compare(before, after, listed), listed
+    if out["extra"]:
+        other = next(c for c in COLOURS if c != listed)
+        swapped = compare(before, after, other)
+        if not swapped["extra"] and swapped["thrown"] is not None:
+            out, colour = swapped, other
+    return {**out, "colour": colour, "listed": listed}
+
+
+# ---------------------------------------------------------------- a game
+def _neighbours(throws, i):
+    """The throws before and after throw i in its end, or None."""
+    def ok(j):
+        return 0 <= j < len(throws) and (throws[j].end, throws[j].toward) == (throws[i].end, throws[i].toward)
+    return (throws[i - 1] if ok(i - 1) else None), (throws[i + 1] if ok(i + 1) else None)
+
+
+def key(throws, i) -> str:
+    """Identifies a throw and the clips its result came from."""
+    p, n = _neighbours(throws, i)
+    t = throws[i]
+    return f"{t.t:.1f} {t.colour} {p.t if p else 0:.1f} {n.t if n else 0:.1f}"
+
+
+def _sheet_picture(sheet: Path, throws, house_name: str) -> np.ndarray:
+    """The bare sheet, made once per game and kept in <sheet>/shots/."""
+    import cv2
+    path = sheet / "shots" / f"{house_name}_v{VERSION}.png"
+    img = cv2.imread(str(path)) if path.exists() else None
+    if img is None:
+        img = bare_sheet([(sheet / "clips" / t.clip, t.toward) for t in throws], house_name)
+        path.parent.mkdir(exist_ok=True)
+        cv2.imwrite(str(path), img)
+    return img
+
+
+def analyse(sheet: str | Path, throws, i: int) -> dict:
+    """The stones before and after throw i. throws: the game's throws that have clips."""
+    sheet, t = Path(sheet), throws[i]
+    if t.colour not in COLOURS:
+        raise ValueError("this throw's colour isn't known: set it under Manual corrections")
+    name = TARGET_HOUSE[t.toward]
+    bare = _sheet_picture(sheet, throws, name)
+    house = find_house(bare)
+    hog = house.feet(0, find_hog(bare))[1]
+    p, n = _neighbours(throws, i)
+
+    def clip(x, start=0.0, length=99.0):
+        return overhead(sheet / "clips" / x.clip, name, start, length) if x else None
+    with ThreadPoolExecutor(3) as pool:
+        own = pool.submit(clip, t)
+        prev = pool.submit(lambda: clip(p, duration(sheet / "clips" / p.clip) - AFTER_S) if p else None)
+        nxt = pool.submit(clip, n, 0.0, float(BEFORE_S))
+        before, after = before_after(own.result(), bare, house, hog, prev.result(), nxt.result())
+    return {"hog": hog, "before": [asdict(s) for s in before],
+            "after": [asdict(s) for s in after], **explain(before, after, t.colour)}

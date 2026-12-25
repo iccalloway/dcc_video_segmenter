@@ -96,6 +96,21 @@ export type LabelRow = {
 export type Labels = { version: string; saved: boolean; rows: LabelRow[] };
 export type LabelProgress = Record<string, { rows: number; checked: number }>;
 
+// Stones before and after a throw (src/dcc_segmenter/shots.py). In feet from the
+// button; y grows towards the hog line the stone came over.
+export type ShotStone = { x: number; y: number; colour: "red" | "yellow" };
+export type Shot = {
+  hog: number;
+  colour: "red" | "yellow"; // of the thrown stone, as seen
+  listed: "red" | "yellow"; // and in the throw list
+  before: ShotStone[];
+  after: ShotStone[];
+  was: (number | null)[]; // for each stone after: the same stone's index before
+  gone: number[]; // stones before that are now out of play
+  thrown: number | null; // the thrown stone's index after
+  sure: boolean;
+};
+
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
   const r = await fetch(url, init);
   if (!r.ok) {
@@ -126,6 +141,9 @@ export const api = {
     call<{ state: string }>(`api/games/${id}/corrections/apply`, { method: "POST" }),
   rerun: (id: string) => call<Job>(`api/games/${id}/rerun`, { method: "POST" }),
   game: (id: string) => call<Game>(`api/games/${id}`),
+  shots: (id: string) => call<Record<string, Shot>>(`api/shots/${id}`),
+  analyseShot: (id: string, clip: string) =>
+    call<Shot>(`api/shots/${id}/${encodeURIComponent(clip)}`, { method: "POST" }),
   labelProgress: () => call<LabelProgress>("api/labels"),
   labels: (id: string) => call<Labels>(`api/labels/${id}`),
   saveLabels: (id: string, version: string, rows: LabelRow[]) =>
