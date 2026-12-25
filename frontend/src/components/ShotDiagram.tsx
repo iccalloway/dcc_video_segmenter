@@ -5,11 +5,14 @@ import { Shot, ShotExit, ShotMove, ShotStone } from "../api";
 const R = 0.475;
 const STAR = "M0 -6.5L1.6 -2.3L6.2 -2L2.7 .9L3.8 5.3L0 2.8L-3.8 5.3L-2.7 .9L-6.2 -2L-1.6 -2.3Z";
 
-function Stone({ s, thrown, faded = 1 }: { s: ShotStone; thrown?: boolean; faded?: number }) {
+/** origin: where a stone lay before it was moved, with a dotted rim. */
+function Stone({ s, thrown, faded = 1, origin }: { s: ShotStone; thrown?: boolean; faded?: number; origin?: boolean }) {
   const red = s.colour === "red";
   return (
     <g transform={`translate(${s.x} ${s.y}) scale(${R / 10})`} opacity={faded}>
-      <circle r={10} fill="#4a4a4a" />
+      {origin
+        ? <circle r={9.6} fill="none" stroke="#1b1b1b" strokeWidth={2} strokeDasharray="3 3.03" />
+        : <circle r={10} fill="#4a4a4a" />}
       <circle r={thrown ? 8.5 : 7.5} fill={red ? "#d0352b" : "#f5c21b"} />
       {thrown
         ? <path d={STAR} fill={red ? "#fff" : "#2c2c2c"} />
@@ -56,7 +59,7 @@ interface Point { x: number; y: number }
 /** A mark where two stones touched. */
 function Hit({ x, y }: Point) {
   const points = Array.from({ length: 16 }, (_, i) => {
-    const a = (i * Math.PI) / 8, r = i % 2 ? 0.16 : 0.36;
+    const a = (i * Math.PI) / 8, r = i % 2 ? 0.21 : 0.48;
     return `${(x + r * Math.cos(a)).toFixed(2)},${(y + r * Math.sin(a)).toFixed(2)}`;
   });
   return <polygon className="hit" points={points.join(" ")} fill="#1b1b1b" stroke="#fff" strokeWidth={0.06} />;
@@ -64,49 +67,50 @@ function Hit({ x, y }: Point) {
 
 const far = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 
-const arrowRoom = (from: Point, to: Point, short: number) => far(from, to) - R - short - 0.2;
-
-/** From the edge of a stone at `from` to just short of one at `to`. */
-function Arrow({ from, to, colour, unseen, short }: { from: Point; to: Point; colour: ShotStone["colour"]; unseen?: boolean; short: number }) {
-  const length = arrowRoom(from, to, short);
-  const head = Math.min(0.5, length);
+/** From the edge of a stone at `from` to just short of one at `to`: solid for the thrown stone, dotted for others. */
+function Arrow({ from, to, colour, thrown, short }: { from: Point; to: Point; colour: ShotStone["colour"]; thrown: boolean; short: number }) {
+  const gap = 0.04, length = far(from, to) - R - short - 2 * gap;
+  if (length < 0.05) return null;                  // they touch
+  const head = Math.min(0.5, length), half = Math.max(0.14, head * 0.48);
   return (
-    <g transform={`translate(${from.x} ${from.y}) rotate(${(Math.atan2(to.y - from.y, to.x - from.x) * 180) / Math.PI}) translate(${R + 0.1} 0)`}
-      className={unseen ? "arrow unseen" : "arrow"}>
-      {length > head && <line x2={length - head} stroke={ink(colour)} strokeWidth={0.13} strokeDasharray={unseen ? ".3 .2" : undefined} />}
-      <path d={`M${length - head} -.24L${length} 0L${length - head} .24Z`} fill={ink(colour)} />
+    <g transform={`translate(${from.x} ${from.y}) rotate(${(Math.atan2(to.y - from.y, to.x - from.x) * 180) / Math.PI}) translate(${R + gap} 0)`}
+      className={thrown ? "arrow" : "arrow dotted"}>
+      {length > head + 0.1 && (
+        <line x1={0.08} x2={length - head} stroke={ink(colour)} strokeWidth={thrown ? 0.13 : 0.16}
+          strokeLinecap={thrown ? "butt" : "round"} strokeDasharray={thrown ? undefined : ".001 .3"} />
+      )}
+      <path d={`M${length - head} ${-half}L${length} 0L${length - head} ${half}Z`} fill={ink(colour)} />
     </g>
   );
 }
 
-interface Step extends Point { t?: number; hit?: number; key?: boolean }
+const ROOM = 0.5;                                  // for an arrow; a ghost that leaves less isn't drawn
+const EVERY_S = 1.5;                               // between ghosts; hits are always shown
 
-/** A stone's way: faded where it was seen, clearer where it lay and where it hit
- *  another. Arrows leave those places, and bridge stretches where it wasn't seen. */
-function Trail({ colour, move, from, to, room }: { colour: ShotStone["colour"]; move?: ShotMove; from?: Point; to?: Point; room: number }) {
+interface Step extends Point { t?: number; hit?: number; origin?: boolean }
+
+/** A stone's way: faded where it was seen, clearer where it lay and where it
+ *  hit another, with an arrow from each place to the next. */
+function Trail({ colour, thrown, move, from, to, room }: { colour: ShotStone["colour"]; thrown: boolean; move?: ShotMove; from?: Point; to?: Point; room: number }) {
   const points: Step[] = move?.points ?? [];
-  const keys: Step[] = [...(from ? [{ ...from, key: true }] : []), ...points.filter((p) => p.hit !== undefined).map((p) => ({ ...p, key: true }))];
-  const steps: Step[] = from ? [keys[0]] : [];
+  const origin: Step | null = from ? { ...from, t: points.length ? points[0].t! - 0.5 : 0, origin: true } : null;
+  const keys = [...(origin ? [origin] : []), ...points.filter((p) => p.hit !== undefined)];
+  const steps: Step[] = origin ? [origin] : [];
   for (const p of points) {
-    if (p.hit !== undefined) steps.push({ ...p, key: true });
-    else if (keys.every((k) => far(k, p) > 1.05) && (!to || far(to, p) > room + R + 0.1)
-      && (!steps.length || far(steps[steps.length - 1], p) > 1.05)) steps.push(p);
+    const before = steps[steps.length - 1];
+    if (p.hit !== undefined
+      || ((!before || p.t! - before.t! > EVERY_S - 0.15) && [...keys, ...(before ? [before] : [])].every((k) => far(k, p) > 2 * R + ROOM)
+        && (!to || far(to, p) > room + R + ROOM))) steps.push(p);
   }
-  const seen = steps.length;
-  let due = true;                                  // an arrow, at the first step with room for one
-  if (to) steps.push(to);
+  const stops: Point[] = to ? [...steps, to] : steps;
   return (
     <>
-      {steps.slice(0, seen).map((p, i) => <Stone key={i} s={{ x: p.x, y: p.y, colour }} faded={p.key ? 0.55 : 0.22} />)}
-      {steps.slice(1).map((p, i) => {
-        const a = steps[i], last = i + 1 === seen;
-        const unseen = far(a, p) > 2.5 && (p.t === undefined || a.t === undefined || p.t - a.t > 1.2);
-        const short = last ? room : R;
-        due ||= !!a.key || unseen;
-        if (!due || arrowRoom(a, p, short) < 0.35) return null;
-        due = false;
-        return <Arrow key={i} from={a} to={p} colour={colour} unseen={unseen} short={short} />;
-      })}
+      {steps.map((p, i) => (
+        <Stone key={i} s={{ x: p.x, y: p.y, colour }} thrown={thrown} origin={p.origin} faded={p.origin || p.hit !== undefined ? 0.55 : 0.3} />
+      ))}
+      {stops.slice(1).map((p, i) => (
+        <Arrow key={i} from={stops[i]} to={p} colour={colour} thrown={thrown} short={p === to ? room : R} />
+      ))}
     </>
   );
 }
@@ -164,11 +168,11 @@ export function ShotDiagram({ shot }: { shot: Shot }) {
   const burned = out.flatMap((o) => (o.at?.burned ? [{ ...o, at: o.at }] : []));
   const rings = place(out.filter((o) => !o.at?.burned), shot.hog, [...shot.after, ...burned.map((o) => ({ ...o.at, colour: o.colour }))]);
   const trails = [
-    ...moved.map(({ from, to, i }) => ({ colour: to.colour, move: move(i), from, to, room: R })),
-    ...(shot.thrown === null ? [] : [{ colour: shot.colour, move: move(null), to: shot.after[shot.thrown], room: R }]),
-    ...rings.map((o) => ({ colour: o.colour, move: move(o.i), from: o.from, to: { x: o.x, y: o.y }, room: 0.95 })),
-    ...burned.map((o) => ({ colour: o.colour, move: move(o.i), from: o.from, to: o.at, room: 0.75 })),
-    ...out.filter((o) => !o.at).map((o) => ({ colour: o.colour, move: move(o.i), from: o.from, room: 0 })),
+    ...moved.map(({ from, to, i }) => ({ colour: to.colour, thrown: false, move: move(i), from, to, room: R })),
+    ...(shot.thrown === null ? [] : [{ colour: shot.colour, thrown: true, move: move(null), to: shot.after[shot.thrown], room: R }]),
+    ...rings.map((o) => ({ colour: o.colour, thrown: o.thrown, move: move(o.i), from: o.from, to: { x: o.x, y: o.y }, room: 0.95 })),
+    ...burned.map((o) => ({ colour: o.colour, thrown: o.thrown, move: move(o.i), from: o.from, to: o.at, room: 0.75 })),
+    ...out.filter((o) => !o.at).map((o) => ({ colour: o.colour, thrown: o.thrown, move: move(o.i), from: o.from, room: 0 })),
   ];
   const lost = out.filter((o) => !o.at);
   return (

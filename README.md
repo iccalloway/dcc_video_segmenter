@@ -83,9 +83,10 @@ computer.
 - **Shots** (experimental) draws the stones in play before and after a throw. Pick a
   game and a throw, then **Analyse this throw** or **Analyse end** (a few seconds per
   throw). The star is the thrown stone. Faded stones show where the ones that
-  moved were seen on their way, at most every half second, and more clearly where they lay
-  and where they hit another, with a mark where the two touched. Arrows show which way they
-  went from there; a dashed one means the stone wasn't seen on that stretch. A stone that went out of play gets a ring where it left, pointing the way it went. A
+  moved were seen on their way, about every 1.5 seconds, and more clearly where they hit
+  another, with a mark where the two touched. A dotted rim shows where a moved stone lay
+  before. Arrows lead from each place to the next: solid for the thrown stone, dotted for
+  the others. A stone that went out of play gets a ring where it left, pointing the way it went. A
   stone a player touched while it was still sliding is crossed out in orange-red where it last
   was. It says so when the stone that arrived isn't the colour in the throw list.
 
