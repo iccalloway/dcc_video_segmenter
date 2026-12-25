@@ -27,7 +27,7 @@ import numpy as np
 
 from .io.layout import DELIVERY_HOUSE, HACK_AT_TOP, TARGET_HOUSE, panel_box
 
-VERSION = 7
+VERSION = 8
 SIZE = (1280, 720)          # frames are analysed at this size
 HOUSE_FT = 6.0              # radius of the house (12-foot ring)
 STONE_FT = 0.475            # radius of a stone
@@ -384,6 +384,89 @@ def explain(before: list[Stone], after: list[Stone], listed: str) -> dict:
 
 
 # ---------------------------------------------------------------- a game
+# The overhead picture ends just behind the back line, so of a stone that bites
+# the line from behind only part shows, sometimes without any of its handle.
+def _sliver(frames: np.ndarray, bare: np.ndarray, house: House, known: list[Stone]) -> tuple[float, float, float, str]:
+    """How well a stone cut off by the picture's top edge explains what's there
+    (1 is perfectly), where its centre would be, in feet, and its colour, "" if
+    its handle can't be seen."""
+    import cv2
+    r, line = house.stone, house.y - house.r
+    k = int(np.ceil(3 * r))
+    look = np.median(frames, axis=0).astype(np.uint8)[:k]
+    yy, xx = np.mgrid[:k, :bare.shape[1]]
+    free = np.ones(xx.shape, bool)
+    for s in known:                              # the ones that are seen whole
+        free &= np.hypot(xx - s.x * house.r / HOUSE_FT - house.x, yy - s.y * house.r / HOUSE_FT - house.y) > r * 1.25
+    new = cv2.absdiff(cv2.GaussianBlur(look, (3, 3), 0), cv2.GaussianBlur(bare[:k], (3, 3), 0)).max(axis=2) > 45      # not a shadow
+    fits = []
+    for cy in np.arange(max(3 - r, line - r - 1), max(line, 0.7 * r) + 0.5, 0.5):
+        for cx in range(int(r), bare.shape[1] - int(r)):
+            box = slice(None), slice(max(0, int(cx - 2 * r)), int(cx + 2 * r) + 1)
+            d = np.hypot(xx[box] - cx, yy[box] - cy)
+            disc, ring = (d < r * 0.9) & free[box], (d > r * 1.25) & (d < r * 1.8) & free[box]
+            if disc.sum() > 15 and disc.sum() > 0.7 * (d < r * 0.9).sum() and ring.sum() > 15:
+                fits.append((float(new[box][disc].mean() - new[box][ring].mean()), cx, cy))
+    if not fits:
+        return 0.0, 0.0, 0.0, ""
+    best = max(fits)[0]
+    x, y = np.mean([f[1:] for f in fits if f[0] > best - 0.03 and abs(f[1] - max(fits)[1]) < r], axis=0)
+    handle = np.hypot(xx - x, yy - y) < r * 0.6
+    share = [float((c * new)[handle].mean()) if handle.sum() > 8 else 0.0 for c in _colours(look)]
+    x, y = house.feet(x, y)
+    return best, float(x), float(y), COLOURS[int(np.argmax(share))] if max(share) > 0.35 else ""
+
+
+def _covered(frames: np.ndarray, bare: np.ndarray, house: House, x: float, y: float) -> bool:
+    """Whether something hides the sheet all through these frames where a stone was cut off."""
+    k = int(np.ceil(3 * house.stone))
+    yy, xx = np.mgrid[:k, :bare.shape[1]]
+    disc = np.hypot(xx - x * house.r / HOUSE_FT - house.x, yy - y * house.r / HOUSE_FT - house.y) < house.stone * 0.9
+    return all((np.abs(f[:k].astype(int) - bare[:k]).max(axis=2)[disc] > 25).mean() > 0.8 for f in frames)
+
+
+def on_back_line(earlier: np.ndarray, later: np.ndarray, bare: np.ndarray, house: House,
+                 known: list[Stone]) -> tuple[float, float, str] | None:
+    """Where a stone lies that's partly out of the picture, and its colour if that
+    shows, or None. It has to be in the same place in both sets of frames, and
+    without a handle fit perfectly: a player's shoe can stay put too. Someone may
+    also stand over it in one set, if it's perfectly clear throughout the other."""
+    a, b = (_sliver(f, bare, house, known) for f in (earlier, later))
+    for seen, f, other in ((a, earlier, later), (b, later, earlier)):
+        if seen[0] >= 0.95 and _covered(other, bare, house, *seen[1:3]):
+            halves = [_sliver(h, bare, house, known) for h in (f[:len(f) // 2], f[len(f) // 2:])]
+            if all(h[0] >= 0.95 and np.hypot(h[1] - seen[1], h[2] - seen[2]) < 0.3 for h in halves):
+                return seen[1], seen[2], seen[3]
+    colour = a[3] or b[3]
+    if max(a[0], b[0]) < (0.75 if colour else 0.95) or min(a[0], b[0]) < 0.55 or np.hypot(a[1] - b[1], a[2] - b[2]) > 0.3:
+        return None
+    return (*max(a, b)[1:3], colour)
+
+
+_seen: dict = {}                                 # what _brought found out about clips
+
+
+def _brought(at, sheet: Path, throws, i: int, name: str, bare: np.ndarray, house: House) -> str | None:
+    """The colour of a stone on the back line, whose handle is out of the
+    picture: that of the one last seen going there, in the throw that brought it."""
+    from . import shot_paths
+    known = lambda j: (str(sheet), throws[j].clip, (sheet / "clips" / throws[j].clip).stat().st_mtime, name, round(at[0]))
+    j = i - 1
+    while _neighbours(throws, j + 1)[0]:         # back to a throw that starts without it
+        if (k := (*known(j), "there")) not in _seen:
+            s = _sliver(overhead(sheet / "clips" / throws[j].clip, name, 0, 4), bare, house, [])
+            _seen[k] = s[0] > 0.55 and np.hypot(s[1] - at[0], s[2] - at[1]) < 0.4
+        if not _seen[k]:
+            break
+        j -= 1
+    if j < 0 or not _neighbours(throws, j + 1)[0]:
+        return None
+    if (k := (*known(j), "colour")) not in _seen:
+        frames = overhead(sheet / "clips" / throws[j].clip, name, 0, 99, shot_paths.FPS)
+        _seen[k] = shot_paths.arrived(shot_paths.tracks(frames, bare, house, 8 * shot_paths.FPS), at) or throws[j].colour
+    return _seen[k]
+
+
 def _neighbours(throws, i):
     """The throws before and after throw i in its end, or None."""
     def ok(j):
@@ -446,12 +529,34 @@ def analyse(sheet: str | Path, throws, i: int) -> dict:
         nxt = pool.submit(clip, n, 0.0, float(BEFORE_S))
         before, after = before_after(own.result()[::shot_paths.FPS], bare, house, hog, prev.result(), nxt.result(),
                                      most_before(throws, i) == 0)
-    most = most_before(throws, i)
+    most, frames = most_before(throws, i), own.result()
+    ts = shot_paths.tracks(frames, bare, house, 8 * shot_paths.FPS)
+    slow, none = frames[::shot_paths.FPS], most == 0
+    head, tail = slow[:BEFORE_S - 5], slow[-6:]
+
+    def cut_off(earlier, later, known: list[Stone]):
+        """The stones partly out of the picture at the back line, one after the other."""
+        known = list(known)
+        while len(known) < 16 and (at := on_back_line(earlier, later, bare, house, known)):
+            known.append(Stone(*at))
+            yield at
+    if not none:
+        for x, y, c in cut_off(prev.result()[-6:] if p else slow[BEFORE_S - 5:BEFORE_S], head, before):
+            if c := c or _brought((x, y), sheet, throws, i, name, bare, house):
+                before.append(Stone(x, y, c))
+    if n:
+        found = list(cut_off(tail, nxt.result()[:6], after))
+    else:                                        # players clear the house after an end's last throw
+        looks = [slow[k:k + 6] for k in range(BEFORE_S + 5, len(slow) - 6, 3)]
+        found = next((x for f, g in zip(looks, looks[1:]) if (x := list(cut_off(f, g, after)))), [])
+    for x, y, c in found:
+        stayed = [s.colour for s in before if np.hypot(s.x - x, s.y - y) < SAME_FT]
+        after.append(Stone(x, y, c or (stayed[0] if stayed else shot_paths.arrived(ts, (x, y)) or t.colour)))
     result = explain(before, after, t.colour)
     rest = None if result["thrown"] is None else after[result["thrown"]]
     moved = result["gone"] + [w for a, w in zip(after, result["was"])
                               if w is not None and np.hypot(a.x - before[w].x, a.y - before[w].y) >= SAME_FT]
-    moves = shot_paths.follow(own.result(), bare, house, hog, before, result["gone"], result["colour"], rest, moved)
+    moves = shot_paths.follow(frames, bare, house, hog, before, result["gone"], result["colour"], rest, moved, ts)
     too_many = most is not None and (len(before) > most or len(after) > most + 1)
     return {"hog": hog, "too_many": too_many, "before": [asdict(s) for s in before],
             "after": [asdict(s) for s in after], **moves, **result}

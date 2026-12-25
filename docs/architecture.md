@@ -476,6 +476,12 @@ later was a person. A stone on the hog line is out unless it hit
 another stone. Players take a hogged one off, so one still there at the next throw is in play; after an
 end's last throw, it's in play if another stone moved.
 
+The overhead ends just behind the back line, so a stone biting it from behind is partly cut off,
+sometimes with its whole handle. Those are found separately: a disc that explains the change at the
+picture's edge, in the same place after one throw and before the next, or perfectly clear in one while
+someone stands over it in the other. If the handle can't be seen, the colour is that of the stone last
+seen going there.
+
 `shot_paths.py` follows stones that went out, at ten frames a second: discs that look like a stone
 (a coloured handle in granite, or on paint just a stone-sized change from the empty sheet) are
 linked into tracks. Away from other stones a track has to carry on straight. The path drawn is a

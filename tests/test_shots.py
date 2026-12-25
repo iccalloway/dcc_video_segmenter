@@ -178,6 +178,26 @@ def test_burned_stone_ends_where_it_was_touched():
     assert "burned" not in P.follow(aside, bare, house, hog, [], [], "yellow", None, [])["thrown_to"]
 
 
+def test_stone_cut_off_at_the_back_line_is_found():
+    bare = picture()
+    house = S.find_house(bare)
+    y = int(house.y - house.r) - 4                # its front edge is just over the line
+    def shot(*stones):                            # pictures that end just behind the line
+        cut = int(house.y - house.r) - 3
+        return np.stack([picture(stones)[cut:]] * 6), S.House(house.x, house.y - cut, house.r), bare[cut:]
+    f, h, b = shot((90, y, RED))
+    at = S.on_back_line(f, f, b, h, [])
+    assert at and abs(at[0] - house.feet(90, 0)[0]) < 0.2 and -6.6 < at[1] < -6
+    assert S.on_back_line(f, shot()[0], b, h, []) is None         # not there any more
+    assert S.on_back_line(f, shot((100, y, RED))[0], b, h, []) is None             # or somewhere else
+    coat = b.copy()
+    cv2.rectangle(coat, (70, 0), (112, 30), (40, 20, 90), -1)
+    assert S.on_back_line(f, np.stack([coat] * 6), b, h, [])      # someone stands over it
+    shoe = b.copy()
+    cv2.ellipse(shoe, (90, 2), (3, 12), 20, 0, 360, (30, 30, 30), -1)
+    assert S.on_back_line(np.stack([shoe] * 6), np.stack([shoe] * 6), b, h, []) is None
+
+
 def test_path_is_smooth_but_for_collisions():
     rng = np.random.default_rng(1)
     y = np.linspace(17, 2, 60)

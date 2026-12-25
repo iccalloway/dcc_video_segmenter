@@ -119,6 +119,12 @@ def tracks(frames: np.ndarray, bare: np.ndarray, house: S.House, start: int) -> 
     return [t for t in done + live if len(t.t) >= 3]
 
 
+def arrived(ts: list[Track], at) -> str | None:
+    """The colour of the stone last seen moving up to a place."""
+    near = [t for t in ts if t.length > MOVED_FT and np.hypot(*(np.array(t.p[-1]) - at)) < 1.5]
+    return max(near, key=lambda t: t.length).colour if near else None
+
+
 def _incoming(ts: list[Track], colour: str, hog: float) -> Track | None:
     """The thrown stone coming in: nearly straight down the sheet, which people
     walking or sweeping beside it aren't."""
@@ -325,11 +331,13 @@ def _path(track: Track, end: tuple[float, float] | None, moved: list[S.Stone]) -
 
 
 def follow(frames: np.ndarray, bare: np.ndarray, house: S.House, hog: float, before: list[S.Stone],
-           gone: list[int], thrown: str, rest: S.Stone | None, moved: list[int]) -> dict:
+           gone: list[int], thrown: str, rest: S.Stone | None, moved: list[int],
+           ts: list[Track] | None = None) -> dict:
     """What happened to the stones that moved. frames: the clip at FPS frames a
     second; gone: the stones of `before` that left play; thrown: the thrown
     stone's colour; rest: where it came to rest, None if it left play; moved: the
-    stones of `before` that moved or left play, so that something hit them.
+    stones of `before` that moved or left play, so that something hit them; ts:
+    the clip's tracks, if they're known.
     gone_to, thrown_to: where those stones left play, a position and a
       direction, or None if they weren't followed that far. thrown_to has
       `short` if the stone never came over the hog line. `burned` if a player
@@ -342,7 +350,7 @@ def follow(frames: np.ndarray, bare: np.ndarray, house: S.House, hog: float, bef
         x, y = track.p[k - 1]
         return Track(track.colour, track.t[:k], track.p[:k]), {
             "x": round(float(x), 2), "y": round(float(y), 2), "dx": 0.0, "dy": 0.0, "burned": True}
-    ts = tracks(frames, bare, house, 8 * FPS)
+    ts = tracks(frames, bare, house, 8 * FPS) if ts is None else ts
     left = []
     for i in gone:
         t, others = _hit(ts, before[i]), before[:i] + before[i + 1:]
