@@ -222,6 +222,15 @@ def _follow(track: Track, among: list[Track], hog: float, others: list[S.Stone])
         out.p += t.p
 
 
+def _over(p, d, hog: float) -> str:
+    """Which line a stone at p heading in direction d goes out over first, or
+    went out over if p is already past one."""
+    left = {"back": p[1] - (S.BACK_FT - S.STONE_FT), "side": S.SIDE_FT - S.STONE_FT - abs(p[0]), "hog": hog - S.STONE_FT - p[1]}
+    speed = {"back": -d[1], "side": np.sign(p[0]) * d[0], "hog": d[1]}
+    when = {k: left[k] / speed[k] for k in left if speed[k] > 0.05}
+    return min(when, key=when.get) if when else min(left, key=left.get)
+
+
 def _exit(track: Track, hog: float, others: list[S.Stone]) -> dict | None:
     """Where a stone known to have gone out left play: its last point or, if it
     was lost while moving, where it was heading. None if that can't be told."""
@@ -233,7 +242,8 @@ def _exit(track: Track, hog: float, others: list[S.Stone]) -> dict | None:
         while S.in_play(*p, hog):
             p = p + v
     d = _unit(v) if np.hypot(*v) > 0.02 else np.array([0.0, -1.0 if p[1] < hog / 2 else 1.0])
-    return {"x": round(float(p[0]), 2), "y": round(float(p[1]), 2), "dx": round(float(d[0]), 2), "dy": round(float(d[1]), 2)}
+    return {"x": round(float(p[0]), 2), "y": round(float(p[1]), 2), "dx": round(float(d[0]), 2), "dy": round(float(d[1]), 2),
+            "over": _over(p, d, hog)}
 
 
 def _burned(track: Track, frames: np.ndarray, bare: np.ndarray, house: S.House, hog: float,
@@ -447,8 +457,9 @@ def follow(frames: np.ndarray, bare: np.ndarray, house: S.House, hog: float, bef
     where the stones of `before` that moved but stayed in play came to rest; ts:
     the clip's tracks, if they're known.
     gone_to, thrown_to: where those stones left play, a position and a
-      direction, or None if they weren't followed that far. thrown_to has
-      `short` if the stone never came over the hog line. `burned` if a player
+      direction, or None if they weren't followed that far. `over`: the line
+      they went out over (back, side or hog). thrown_to has `short` instead if
+      the stone never came over the hog line. `burned` if a player
       touched it while it was sliding: then it's the last place before that.
     moves: for each stone that was seen moving, `stone` (its index in `before`,
       None for the thrown one) and `points`: where it was seen, every half

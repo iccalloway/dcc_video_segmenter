@@ -153,6 +153,7 @@ def test_exits_are_followed():
     assert r["moves"][0]["stone"] is None and seen[0]["y"] > 14 and np.ptp([p["x"] for p in seen]) < 0.2       # straight from the hog line
     assert {round(b["t"] - a["t"], 1) for a, b in zip(seen, seen[1:])} <= {0.4, 0.5, 0.6}
     assert out["y"] < -5 and abs(out["x"] - house.feet(110, 0)[0]) < 0.5 and out["dy"] < -0.9 and not out.get("short")
+    assert out["over"] == "back"
     # a red stone at (100, 220) is hit and leaves to the right; the yellow one stays where it hit
     hit = clip([lambda i: (100, 340 - 5 * min(i - 100, 21), YELLOW) if i >= 100 else None,
                 lambda i: (100, 220, RED) if i < 121 else (100 + 4 * (i - 121), 220 - 2 * (i - 121), RED) if i < 141 else None])
@@ -164,6 +165,26 @@ def test_exits_are_followed():
     touch = [(m["stone"], p) for m in r["moves"] for p in m["points"] if "hit" in p]
     assert len(touch) == 1 and touch[0][0] is None and touch[0][1]["hit"] == 0 and abs(touch[0][1]["t"] - 12.1) < 0.4
     assert abs(np.hypot(touch[0][1]["x"] - lay.x, touch[0][1]["y"] - lay.y) - 2 * S.STONE_FT) < 0.05
+
+
+def test_line_a_stone_goes_out_over():
+    assert P._over((7.2, 1), (0.9, -0.4), 18) == "side" and P._over((-6.8, 1), (-0.9, -0.4), 18) == "side"
+    assert P._over((-2, -6.6), (-0.3, -0.95), 18) == "back" and P._over((1, 17.8), (0, 1), 18) == "hog"
+    assert P._over((7.1, -6.5), (0.1, -1), 18) == "side"           # past both: it was past the side line long before
+    assert P._over((5, -5.8), (0.1, -1), 18) == "back"             # lost just before it got there
+
+
+@pytest.mark.parametrize("y", [350, 354])         # whole, or cut off by the picture's edge
+def test_stone_out_of_play_is_found_where_it_lies(y):
+    bare = picture()
+    house = S.find_house(bare)
+    hog = house.feet(0, S.find_hog(bare))[1]
+    frames = clip([lambda i: (100, y, YELLOW) if 20 <= i < 50 else (100, y - 6 * (i - 49), YELLOW) if 50 <= i < 70 else None], 80)
+    x, lay = S.lying_out(frames, bare, house, "yellow", [], hog)
+    assert np.hypot(x - house.feet(100, y)[0], lay - house.feet(100, y)[1]) < 0.3
+    assert S.lying_out(frames, bare, house, "red", [], hog) is None
+    assert S.lying_out(clip([lambda i: (100, y - 4 * i, YELLOW)], 80), bare, house, "yellow", [], hog) is None      # it didn't stop
+    assert S.lying_out(clip([lambda i: (100, y - 20, YELLOW)], 80), bare, house, "yellow", [], hog) is None         # in play
 
 
 def test_burned_stone_ends_where_it_was_touched():

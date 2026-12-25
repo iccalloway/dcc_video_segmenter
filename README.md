@@ -87,9 +87,11 @@ computer.
   another, with a mark where the two touched. A dotted rim shows where a moved stone lay
   before. Arrows lead from each place to the next: solid for the thrown stone, dotted for
   the others. The thrown stone's first one starts below the hog line, where it came from,
-  and a note says when the stone wasn't seen on its way. A stone that went out of play gets a ring where it left, pointing the way it went. A
-  stone a player touched while it was still sliding is crossed out in orange-red where it last
-  was. It says so when the stone that arrived isn't the colour in the throw list.
+  and a note says when the stone wasn't seen on its way. A black X marks a
+  stone that's out of play. If it went out of the picture, the X is in a ring where it left,
+  pointing the way it went. A stone a player touched while it was still sliding has an
+  orange-red X where it last was. The text says how the thrown stone ended: in the house, as a
+  guard, hogged, past the back line, over the side line or burned. It says so when the stone that arrived isn't the colour in the throw list.
 
 The web app and the commands below share the same `games/` folder, so games
 processed either way show up in both. To read settings such as `output_dir`

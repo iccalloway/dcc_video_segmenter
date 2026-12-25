@@ -28,31 +28,40 @@ interface Point { x: number; y: number }
 interface Mark { colour: Colour; thrown?: boolean; plain?: boolean; at: ShotExit }
 interface Out { i: number | null; from?: ShotStone; colour: ShotStone["colour"]; thrown: boolean; at: ShotExit | null }
 
-/** A stone that left play: a ring just inside the sheet where it went, pointing the way it left. */
-function OutOfPlay({ colour, thrown, plain, at, x, y }: Mark & Point) {
+/** An X over a stone. */
+function Cross({ size, colour }: { size: number; colour: string }) {
+  const d = `M${-size} ${-size}L${size} ${size}M${size} ${-size}L${-size} ${size}`;
+  return (
+    <g fill="none" strokeLinecap="round">
+      <path d={d} stroke="#fff" strokeWidth={7} />
+      <path d={d} stroke={colour} strokeWidth={4.4} />
+    </g>
+  );
+}
+
+/** A stone out of play, crossed out where it lies: black, or orange-red if a
+ *  player touched it while it was sliding, where it last was before that. */
+function CrossedOut({ colour, thrown, plain, at }: Mark) {
+  return (
+    <g role="img" aria-label={`${colour} stone${thrown ? ", the one thrown," : ""} ${at.burned ? "burned" : "out of play"}`}>
+      <g transform={`translate(${at.x} ${at.y}) scale(1.25)`}><Stone s={{ x: 0, y: 0, colour }} thrown={thrown} plain={plain} /></g>
+      <g transform={`translate(${at.x} ${at.y}) scale(${R / 10})`}><Cross size={17} colour={at.burned ? "#f4511e" : "#1b1b1b"} /></g>
+    </g>
+  );
+}
+
+/** A stone that's out of play and out of the picture: a ring where it left, pointing the way it went. */
+function OutOfFrame({ colour, thrown, plain, at, x, y }: Mark & Point) {
   const fill = FILL[colour];
   return (
     <g transform={`translate(${x} ${y}) scale(${R / 10})`} role="img"
-      aria-label={`${colour} stone${thrown ? ", the one thrown," : ""} out of play`}>
+      aria-label={`${colour} stone${thrown ? ", the one thrown," : ""} out of play, out of the picture`}>
       <path d="M20 -9L32 0L20 9Z" transform={`rotate(${(Math.atan2(at.dy, at.dx) * 180) / Math.PI})`}
         fill={fill} stroke="#4a4a4a" strokeWidth={1} />
       <circle r={18} fill="#fff" stroke="#4a4a4a" strokeWidth={8} />
       <circle r={18} fill="none" stroke={fill} strokeWidth={6} />
       <g transform={`scale(${10 / R})`}><Stone s={{ x: 0, y: 0, colour }} thrown={thrown} plain={plain} /></g>
-    </g>
-  );
-}
-
-/** A stone a player touched while it was sliding: crossed out where it last was before that. */
-function Burned({ colour, thrown, plain, at }: Mark) {
-  const cross = "M-17 -17L17 17M17 -17L-17 17";
-  return (
-    <g role="img" aria-label={`${colour} stone${thrown ? ", the one thrown," : ""} burned`}>
-      <g transform={`translate(${at.x} ${at.y}) scale(1.25)`}><Stone s={{ x: 0, y: 0, colour }} thrown={thrown} plain={plain} /></g>
-      <g transform={`translate(${at.x} ${at.y}) scale(${R / 10})`} fill="none" strokeLinecap="round">
-        <path d={cross} stroke="#fff" strokeWidth={7} />
-        <path d={cross} stroke="#f4511e" strokeWidth={4.4} />
-      </g>
+      <Cross size={13} colour="#1b1b1b" />
     </g>
   );
 }
@@ -175,13 +184,14 @@ export function ShotDiagram({ shot }: { shot: Shot }) {
     const other = p.hit === undefined ? null : shot.before[p.hit];
     return other ? [{ x: (p.x + other.x) / 2, y: (p.y + other.y) / 2 }] : [];
   }));
-  const burned = out.flatMap((o) => (o.at?.burned ? [{ ...o, at: o.at }] : []));
-  const rings = place(out.filter((o) => !o.at?.burned), shot.hog, [...shot.after, ...burned.map((o) => ({ ...o.at, colour: o.colour }))]);
+  const lying = (at: ShotExit | null) => Boolean(at?.burned || at?.lies);      // it's drawn where it was
+  const crossed = out.flatMap((o) => (o.at && lying(o.at) ? [{ ...o, at: o.at }] : []));
+  const rings = place(out.filter((o) => !lying(o.at)), shot.hog, [...shot.after, ...crossed.map((o) => ({ ...o.at, colour: o.colour }))]);
   const trails = [
     ...moved.map(({ from, to, i }) => ({ colour: to.colour, thrown: false, move: move(i), from, to, room: R })),
     ...(shot.thrown === null ? [] : [{ colour: shot.colour, thrown: true, move: move(null), to: shot.after[shot.thrown], room: R }]),
     ...rings.filter((o) => !o.at.short).map((o) => ({ colour: o.colour, thrown: o.thrown, move: move(o.i), from: o.from, to: { x: o.x, y: o.y }, room: 0.95 })),
-    ...burned.map((o) => ({ colour: o.colour, thrown: o.thrown, move: move(o.i), from: o.from, to: o.at, room: 0.75 })),
+    ...crossed.map((o) => ({ colour: o.colour, thrown: o.thrown, move: move(o.i), from: o.from, to: o.at, room: 0.75 })),
     ...out.filter((o) => !o.at).map((o) => ({ colour: o.colour, thrown: o.thrown, move: move(o.i), from: o.from, room: 0 })),
   ];
   const lost = out.filter((o) => !o.at);
@@ -199,8 +209,8 @@ export function ShotDiagram({ shot }: { shot: Shot }) {
         <Sheet hog={shot.hog} label={`After: ${count(shot.after)}`}>
           {trails.map((t, i) => <Trail key={`t${i}`} {...t} hog={shot.hog} />)}
           {shot.after.map((s, i) => <Stone key={i} s={s} thrown={i === shot.thrown} />)}
-          {burned.map((o, i) => <Burned key={`b${i}`} {...o} />)}
-          {rings.map((o, i) => <OutOfPlay key={`o${i}`} {...o} />)}
+          {crossed.map((o, i) => <CrossedOut key={`b${i}`} {...o} />)}
+          {rings.map((o, i) => <OutOfFrame key={`o${i}`} {...o} />)}
           {hits.map((h, i) => <Hit key={`h${i}`} {...h} />)}
         </Sheet>
         {unseen && <p className="muted small">The thrown stone wasn't seen on its way, so its path is a guess.</p>}
@@ -214,7 +224,7 @@ export function ShotDiagram({ shot }: { shot: Shot }) {
   );
 }
 
-const STILL: ShotExit = { x: 0, y: 0, dx: 0.8, dy: -0.6 };
+const STILL: ShotExit = { x: 0, y: 0, dx: 0, dy: 0 };
 
 function Item({ w = 1.2, h = 1.2, scale = 20, text, children }: { w?: number; h?: number; scale?: number; text: string; children: ReactNode }) {
   return (
@@ -254,8 +264,9 @@ export function ShotLegend() {
         <h3>Outcome</h3>
         <ul>
           <Item text="Collision"><Hit x={0} y={0} /></Item>
-          <Item w={3} h={2.4} scale={11} text="Out of play"><OutOfPlay colour="grey" plain at={STILL} x={-0.2} y={0.1} /></Item>
-          <Item w={1.9} h={1.9} scale={13} text="Burned"><Burned colour="grey" plain at={{ ...STILL }} /></Item>
+          <Item w={1.9} h={1.9} scale={13} text="Burned"><CrossedOut colour="grey" plain at={{ ...STILL, burned: true }} /></Item>
+          <Item w={1.9} h={1.9} scale={13} text="Out of play"><CrossedOut colour="grey" plain at={STILL} /></Item>
+          <Item w={3} h={2.4} scale={11} text="Out of play, out of frame"><OutOfFrame colour="grey" plain at={{ ...STILL, dx: 0.8, dy: -0.6 }} x={-0.2} y={0.1} /></Item>
         </ul>
       </div>
     </section>
@@ -269,11 +280,31 @@ function movedCount(shot: Shot): number {
   }).length;
 }
 
+/** Where a stone in play lies. Biting the house counts as in it. */
+function lies(s: Point): "in the house" | "guard" | "behind the house" {
+  return Math.hypot(s.x, s.y) < 6 + R ? "in the house" : s.y > 0 ? "guard" : "behind the house";
+}
+
+const OVER = { back: "past the back line", side: "over the side line", hog: "back over the hog line" };
+
+/** How the thrown stone ended up, for the list and in a sentence. */
+function outcome(shot: Shot): [string, string] {
+  const to = shot.thrown_to;
+  if (shot.thrown !== null) {
+    const where = lies(shot.after[shot.thrown]);
+    return where === "guard" ? ["Guard", "stayed in play as a guard"]
+      : [where === "in the house" ? "In house" : "Behind house", `stayed in play, ${where}`];
+  }
+  if (to?.short) return ["Hogged", "was hogged, so it's out of play"];
+  if (to?.burned) return ["Burned", "was burned"];
+  if (to?.over) return [{ back: "Past back line", side: "Over side line", hog: "Back over hog line" }[to.over], `went out of play, ${OVER[to.over]}`];
+  return ["Out of play", "went out of play"];
+}
+
 /** What the throw did, for the list. */
 export function describe(shot: Shot): string {
   const n = movedCount(shot);
-  const parts = [shot.thrown !== null ? "In play" : shot.thrown_to?.short ? "Hogged"
-    : shot.thrown_to?.burned ? "Burned" : "Out of play"];
+  const parts = [outcome(shot)[0]];
   if (n) parts.push(`${n} moved`);
   if (shot.gone.length) parts.push(`${shot.gone.length} removed`);
   return parts.join(" · ") + (shot.sure ? "" : " (?)");
@@ -281,13 +312,16 @@ export function describe(shot: Shot): string {
 
 /** The same in full sentences. */
 export function describeFully(shot: Shot): string {
-  const n = movedCount(shot), burned = shot.gone_to.filter((t) => t?.burned).length, gone = shot.gone.length - burned;
-  const first = `The thrown ${shot.colour} stone ${shot.thrown !== null ? "stayed in play"
-    : shot.thrown_to?.short ? "didn't reach the hog line"
-    : shot.thrown_to?.burned ? "was burned" : "went out of play"}.`;
+  const n = movedCount(shot), burned = shot.gone_to.filter((t) => t?.burned).length;
+  const left = shot.gone_to.filter((t) => !t?.burned).map((t) => (t?.over ? `, ${OVER[t.over]}` : ""));
+  const first = `The thrown ${shot.colour} stone ${outcome(shot)[1]}.`;
   if (!shot.before.length) return `${first} No other stones were in play.`;
-  if (!n && !gone && !burned) return `${first} No other stone moved.`;
-  const others = [n && `${n} other${n > 1 ? "s" : ""} moved`, gone && `${gone} other${gone > 1 ? "s" : ""} went out of play`,
+  if (!n && !left.length && !burned) return `${first} No other stone moved.`;
+  const others = [n && `${n} other${n > 1 ? "s" : ""} moved`,
+    ...[...new Set(left)].map((over) => {
+      const k = left.filter((o) => o === over).length;
+      return `${k} other${k > 1 ? "s" : ""} went out of play${over}`;
+    }),
     burned && `${burned} other${burned > 1 ? "s were" : " was"} burned`];
-  return `${first} ${others.filter(Boolean).join(", ")}.`;
+  return `${first} ${others.filter(Boolean).join("; ")}.`;
 }

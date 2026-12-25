@@ -27,7 +27,7 @@ import numpy as np
 
 from .io.layout import DELIVERY_HOUSE, HACK_AT_TOP, TARGET_HOUSE, panel_box
 
-VERSION = 10
+VERSION = 11
 SIZE = (1280, 720)          # frames are analysed at this size
 HOUSE_FT = 6.0              # radius of the house (12-foot ring)
 STONE_FT = 0.475            # radius of a stone
@@ -431,10 +431,12 @@ def retrace(result: dict, before: list[Stone], after: list[Stone], ends: dict) -
 # ---------------------------------------------------------------- a game
 # The overhead picture ends just behind the back line, so of a stone that bites
 # the line from behind only part shows, sometimes without any of its handle.
-def _sliver(frames: np.ndarray, bare: np.ndarray, house: House, known: list[Stone]) -> tuple[float, float, float, str]:
+def _sliver(frames: np.ndarray, bare: np.ndarray, house: House, known: list[Stone],
+            rows: tuple[float, float] | None = None) -> tuple[float, float, float, str]:
     """How well a stone cut off by the picture's top edge explains what's there
     (1 is perfectly), where its centre would be, in feet, and its colour, "" if
-    its handle can't be seen."""
+    its handle can't be seen. rows: where to look for its centre, if not at the
+    back line."""
     import cv2
     r, line = house.stone, house.y - house.r
     k = int(np.ceil(3 * r))
@@ -445,7 +447,7 @@ def _sliver(frames: np.ndarray, bare: np.ndarray, house: House, known: list[Ston
         free &= np.hypot(xx - s.x * house.r / HOUSE_FT - house.x, yy - s.y * house.r / HOUSE_FT - house.y) > r * 1.25
     new = cv2.absdiff(cv2.GaussianBlur(look, (3, 3), 0), cv2.GaussianBlur(bare[:k], (3, 3), 0)).max(axis=2) > 45      # not a shadow
     fits = []
-    for cy in np.arange(max(3 - r, line - r - 1), max(line, 0.7 * r) + 0.5, 0.5):
+    for cy in np.arange(*(rows or (max(3 - r, line - r - 1), max(line, 0.7 * r) + 0.5)), 0.5):
         for cx in range(int(r), bare.shape[1] - int(r)):
             box = slice(None), slice(max(0, int(cx - 2 * r)), int(cx + 2 * r) + 1)
             d = np.hypot(xx[box] - cx, yy[box] - cy)
@@ -460,6 +462,38 @@ def _sliver(frames: np.ndarray, bare: np.ndarray, house: House, known: list[Ston
     share = [float((c * new)[handle].mean()) if handle.sum() > 8 else 0.0 for c in _colours(look)]
     x, y = house.feet(x, y)
     return best, float(x), float(y), COLOURS[int(np.argmax(share))] if max(share) > 0.35 else ""
+
+
+def lying_out(frames: np.ndarray, bare: np.ndarray, house: House, colour: str, known: list[Stone],
+              hog: float | None = None, near: float | None = None) -> tuple[float, float] | None:
+    """Where a stone of this colour that's out of play lay before the players took
+    it off, if the picture shows it: at the hog line without having cleared it,
+    or, if `hog` isn't given, behind the back line at about x = `near`. The
+    picture ends about there, so the stone may be cut off. frames: ten a second,
+    from when it may have got there. known: the stones in play."""
+    r, flip = house.stone, -1 if hog is not None else 1
+    k, low = int(np.ceil(3 * r)), (len(bare) - 1 - house.y if flip < 0 else house.y)
+    frames, bare = frames[:, ::flip][:, :k], bare[::flip][:k]          # the hog line upside down, as if at the top
+    edge = (hog - STONE_FT if flip < 0 else HOUSE_FT + STONE_FT) * house.r / HOUSE_FT
+    rows, turned = (3 - r, low - edge + 0.25), House(house.x, low, house.r)
+    known = [Stone(s.x, s.y * flip, s.colour) for s in known]
+    if rows[0] >= rows[1]:
+        return None                                # the picture ends before that
+    last = lay = None
+    for n in range(0, len(frames) - 8, 5):
+        look, at = frames[n:n + 8], None
+        middle = np.median(look, axis=0).astype(np.uint8)
+        new = np.abs(middle.astype(int) - bare).max(axis=2) > 45
+        if (_colours(middle)[COLOURS.index(colour)] * new).sum() > 0.3 * r * r or near is not None and new.sum() > r:
+            fit, x, y, c = _sliver(look, bare, turned, known, rows)
+            if (fit > 0.55 and c == colour or near is not None and fit > 0.9 and not c) and (near is None or abs(x - near) < 1.2):
+                at = x, y * flip
+        if at and last and np.hypot(at[0] - last[0], at[1] - last[1]) < 0.3:      # it may still creep on
+            lay = at
+        elif lay:
+            break
+        last = at
+    return lay
 
 
 def _covered(frames: np.ndarray, bare: np.ndarray, house: House, x: float, y: float) -> bool:
@@ -603,6 +637,16 @@ def analyse(sheet: str | Path, throws, i: int) -> dict:
     moved = {w: a for a, w in zip(after, result["was"])
              if w is not None and np.hypot(a.x - before[w].x, a.y - before[w].y) >= SAME_FT}
     moves = shot_paths.follow(frames, bare, house, hog, before, result["gone"], result["colour"], rest, moved, ts)
+    late = frames[BEFORE_S * shot_paths.FPS:]
+    lies = lambda to, at: {**(to or {"dx": 0.0, "dy": 0.0}), "x": round(at[0], 2), "y": round(at[1], 2), "lies": True}
+    to = moves["thrown_to"]
+    if rest is None and (to is None or to.get("short")) and (at := lying_out(late, bare, house, result["colour"], after, hog)):
+        moves["thrown_to"] = {**lies(None, at), "short": True}
+    elif rest is None and to and to.get("over") == "back" and (at := lying_out(late, bare, house, result["colour"], after, near=to["x"])):
+        moves["thrown_to"] = lies(to, at)
+    for k, (w, to) in enumerate(zip(result["gone"], moves["gone_to"])):
+        if to and to.get("over") == "back" and (at := lying_out(late, bare, house, before[w].colour, after, near=to["x"])):
+            moves["gone_to"][k] = lies(to, at)
     too_many = most is not None and (len(before) > most or len(after) > most + 1)
     return {"hog": hog, "too_many": too_many, "before": [asdict(s) for s in before],
             "after": [asdict(s) for s in after], **moves, **result}

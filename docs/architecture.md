@@ -496,6 +496,12 @@ Players often stop a stone that's sliding through before the back line. It count
 the tee line, something reaching out from it (a broom, a foot) stays with it for four frames, or it
 slides under a player and doesn't come out.
 
+A stone can also come to rest out of play but still in the picture: at the hog line without having
+cleared it, or just behind the back line. `lying_out` looks for one there with the method for cut-off
+stones, since the picture ends close to both lines. It isn't used at the side lines: the picture ends
+before them, or so close that a stone past one can't be made out. For the others, which line a stone
+went out over comes from where it was last seen and its direction.
+
 Positions are in feet from the button, in the throw's result as well as in the tracks.
 
 ## Decisions
