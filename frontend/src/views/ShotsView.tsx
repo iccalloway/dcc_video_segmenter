@@ -134,8 +134,14 @@ export function ShotView({ id }: { id: string }) {
                 </p>
                 <ShotDiagram shot={shot} />
                 <div className="legend shot-legend">
-                  <span>★ Thrown stone</span>
-                  <span>Faded: where a stone was before. The dashed line isn't its actual path.</span>
+                  <span>★ Thrown stone, and its path</span>
+                  <span>
+                    <svg viewBox="0 0 26 12" width="26" height="12" aria-hidden="true">
+                      <polyline points="1,10 6,2 9,9 14,1 17,9 22,3 25,10" fill="none" stroke="currentColor" strokeWidth="1.8" />
+                    </svg> Collision
+                  </span>
+                  <span>◎ Out of play, pointing the way it went</span>
+                  <span>Faded: where a stone was before. The dashed line to where it went is simplified.</span>
                 </div>
               </div>
             ) : (

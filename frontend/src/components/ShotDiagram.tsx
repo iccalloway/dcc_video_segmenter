@@ -1,5 +1,5 @@
 import { ReactNode } from "react";
-import { Shot, ShotStone } from "../api";
+import { Shot, ShotExit, ShotStone } from "../api";
 
 // Drawn in feet with the button at (0, 0), so the stones and rings are to scale.
 const R = 0.475;
@@ -18,21 +18,58 @@ function Stone({ s, thrown, ghost }: { s: ShotStone; thrown?: boolean; ghost?: b
   );
 }
 
-/** The stones that left play, in rings. Kept off the sheet: which way they went isn't known yet. */
-function OutOfPlay({ stones }: { stones: { colour: ShotStone["colour"]; thrown: boolean }[] }) {
+interface Out { from?: ShotStone; colour: ShotStone["colour"]; thrown: boolean; at: ShotExit | null }
+
+const ink = (c: ShotStone["colour"]) => (c === "red" ? "#a3241c" : "#a87900");
+
+/** A stone that left play: a ring just inside the sheet where it went, pointing the way it left. */
+function OutOfPlay({ colour, thrown, at, x, y }: Out & { at: ShotExit; x: number; y: number }) {
+  const fill = colour === "red" ? "#d0352b" : "#f5c21b";
   return (
-    <div className="shot-out">
-      <span className="muted">Went out of play:</span>
-      {stones.map(({ colour, thrown }, i) => (
-        <svg key={i} viewBox="-22 -22 44 44" role="img" aria-label={`${colour} stone${thrown ? ", the one thrown" : ""}`}>
-          <circle r={18} fill="#fff" stroke="#4a4a4a" strokeWidth={7} />
-          <circle r={18} fill="none" stroke={colour === "red" ? "#d0352b" : "#f5c21b"} strokeWidth={5} />
-          <g transform={`scale(${10 / R})`}><Stone s={{ x: 0, y: 0, colour }} thrown={thrown} /></g>
-        </svg>
-      ))}
-      {!stones.length && <span>none</span>}
-    </div>
+    <g transform={`translate(${x} ${y}) scale(${R / 10})`} role="img"
+      aria-label={`${colour} stone${thrown ? ", the one thrown," : ""} out of play`}>
+      <path d="M20 -9L32 0L20 9Z" transform={`rotate(${(Math.atan2(at.dy, at.dx) * 180) / Math.PI})`}
+        fill={fill} stroke="#4a4a4a" strokeWidth={1} />
+      <circle r={18} fill="#fff" stroke="#4a4a4a" strokeWidth={8} />
+      <circle r={18} fill="none" stroke={fill} strokeWidth={6} />
+      <g transform={`scale(${10 / R})`}><Stone s={{ x: 0, y: 0, colour }} thrown={thrown} /></g>
+    </g>
   );
+}
+
+interface Point { x: number; y: number }
+
+/** A collision: where a stone at `from` was hit, given that it left towards `to`,
+ *  directly away from the stone that hit it. Drawn beside it, away from `clear`. */
+function Hit({ from, to, clear }: { from: Point; to: Point; clear: Point }) {
+  const d = Math.hypot(to.x - from.x, to.y - from.y) || 1;
+  const [ux, uy] = [(to.x - from.x) / d, (to.y - from.y) / d];
+  const [x, y] = [from.x - ux * R, from.y - uy * R];
+  const side = -uy * (clear.x - x) + ux * (clear.y - y) > 0 ? -1 : 1;
+  const mid = Math.atan2(ux * side, -uy * side);
+  const points = Array.from({ length: 9 }, (_, i) => {
+    const a = mid + (i / 8 - 0.5) * 2.1, r = i % 2 ? 1.85 : 1.1;
+    return `${(x + r * Math.cos(a)).toFixed(2)},${(y + r * Math.sin(a)).toFixed(2)}`;
+  });
+  return <polyline className="hit" points={points.join(" ")} fill="none" stroke="#1b1b1b" strokeWidth={0.17} strokeLinejoin="miter" />;
+}
+
+/** Keeps the rings inside the sheet, and off each other and the stones in play. */
+function place(out: Out[], hog: number, stones: ShotStone[]) {
+  const done: { x: number; y: number }[] = [];
+  return out.flatMap((o) => {
+    if (!o.at) return [];
+    let x = Math.min(5.9, Math.max(-5.9, o.at.x));
+    const y = Math.min(hog - 1.6, Math.max(-5.5, o.at.y));
+    const free = (v: number) => done.every((d) => Math.hypot(d.x - v, d.y - y) > 2.3)
+      && stones.every((s) => Math.hypot(s.x - v, s.y - y) > 1.6);
+    for (let k = 1; !free(x) && k < 12; k++) {
+      const next = [x - k * 0.6, x + k * 0.6].find((v) => Math.abs(v) <= 5.9 && free(v));
+      if (next !== undefined) x = next;
+    }
+    done.push({ x, y });
+    return [{ ...o, at: o.at, x, y }];
+  });
 }
 
 function Sheet({ hog, label, children }: { hog: number; label: string; children: ReactNode }) {
@@ -58,10 +95,20 @@ export function ShotDiagram({ shot }: { shot: Shot }) {
     const b = shot.before[w];
     return Math.hypot(b.x - s.x, b.y - s.y) >= 0.4 ? [{ from: b, to: s }] : [];
   });
-  const out = [
-    ...(shot.thrown === null ? [{ colour: shot.colour, thrown: true }] : []),
-    ...shot.gone.map((i) => ({ colour: shot.before[i].colour, thrown: false })),
+  const out: Out[] = [
+    ...shot.gone.map((i, k) => ({ from: shot.before[i], colour: shot.before[i].colour, thrown: false, at: shot.gone_to[k] })),
+    ...(shot.thrown === null ? [{ colour: shot.colour, thrown: true, at: shot.thrown_to }] : []),
   ];
+  const hits: { from: Point; to: Point }[] = [
+    ...moved,
+    ...shot.gone.flatMap((i, k) => { const to = shot.gone_to[k]; return to ? [{ from: shot.before[i], to }] : []; }),
+  ];
+  const last = shot.path[shot.path.length - 1];
+  const end = shot.thrown !== null ? shot.after[shot.thrown] : last ? { x: last[0], y: last[1] } : { x: 0, y: 0 };
+  const rings = place(out, shot.hog, shot.after);
+  const ring = rings.find((o) => o.thrown);         // the path ends at its ring
+  const line = ring ? [...shot.path.slice(0, -1), [ring.x, ring.y]] : shot.path;
+  const lost = out.filter((o) => !o.at);
   return (
     <div className="shot">
       <figure>
@@ -73,17 +120,34 @@ export function ShotDiagram({ shot }: { shot: Shot }) {
       <figure>
         <figcaption><b>After</b> <span className="muted">{count(shot.after)}</span></figcaption>
         <Sheet hog={shot.hog} label={`After: ${count(shot.after)}`}>
+          {shot.path.length > 1 && (
+            <polyline points={line.map(([x, y]) => `${x},${Math.min(shot.hog, y)}`).join(" ")} fill="none"
+              stroke={ink(shot.colour)} strokeWidth={0.14} strokeLinejoin="round" />
+          )}
           {shot.gone.map((i) => <Stone key={`g${i}`} s={shot.before[i]} ghost />)}
           {moved.map(({ from, to }, i) => (
             <g key={`m${i}`}>
               <Stone s={from} ghost />
               <line x1={from.x} y1={from.y} x2={to.x} y2={to.y} strokeWidth={0.1} strokeDasharray=".3 .2"
-                stroke={to.colour === "red" ? "#a3241c" : "#a87900"} />
+                stroke={ink(to.colour)} />
             </g>
           ))}
           {shot.after.map((s, i) => <Stone key={i} s={s} thrown={i === shot.thrown} />)}
+          {hits.map((h, i) => <Hit key={`h${i}`} {...h} clear={end} />)}
+          {rings.map((o, i) => (
+            <g key={`o${i}`}>
+              {o.from && (
+                <line x1={o.from.x} y1={o.from.y} x2={o.x} y2={o.y} strokeWidth={0.1} strokeDasharray=".3 .2" stroke={ink(o.colour)} />
+              )}
+              <OutOfPlay {...o} />
+            </g>
+          ))}
         </Sheet>
-        <OutOfPlay stones={out} />
+        {lost.length > 0 && (
+          <p className="muted small">
+            Went out, but not seen where: {lost.map((o) => (o.thrown ? `the thrown ${o.colour} stone` : `a ${o.colour} stone`)).join(", ")}
+          </p>
+        )}
       </figure>
     </div>
   );
@@ -99,7 +163,7 @@ function movedCount(shot: Shot): number {
 /** What the throw did, for the list. */
 export function describe(shot: Shot): string {
   const n = movedCount(shot);
-  const parts = [shot.thrown === null ? "Out of play" : "In play"];
+  const parts = [shot.thrown !== null ? "In play" : shot.thrown_to?.short ? "Hogged" : "Out of play"];
   if (n) parts.push(`${n} moved`);
   if (shot.gone.length) parts.push(`${shot.gone.length} removed`);
   return parts.join(" · ") + (shot.sure ? "" : " (?)");
@@ -108,7 +172,8 @@ export function describe(shot: Shot): string {
 /** The same in full sentences. */
 export function describeFully(shot: Shot): string {
   const n = movedCount(shot), gone = shot.gone.length;
-  const first = `The thrown ${shot.colour} stone ${shot.thrown === null ? "went out of play" : "stayed in play"}.`;
+  const first = `The thrown ${shot.colour} stone ${shot.thrown !== null ? "stayed in play"
+    : shot.thrown_to?.short ? "didn't reach the hog line" : "went out of play"}.`;
   if (!shot.before.length) return `${first} No other stones were in play.`;
   if (!n && !gone) return `${first} No other stone moved.`;
   const others = [n && `${n} other${n > 1 ? "s" : ""} moved`, gone && `${gone} other${gone > 1 ? "s" : ""} went out of play`];

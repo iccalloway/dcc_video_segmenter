@@ -83,9 +83,9 @@ computer.
 - **Shots** (experimental) draws the stones in play before and after a throw. Pick a
   game and a throw, then **Analyse this throw** or **Analyse end** (a few seconds per
   throw). The star is the thrown stone, a faded stone shows where one was before, and
-  stones that went out of play are listed in rings under the sheet. It says so when the stone that arrived
-  isn't the colour in the throw list. Only positions before and after are measured
-  so far, not paths or collisions.
+  a stone that went out of play gets a ring where it left, pointing the way it went. It says so when the stone that arrived
+  isn't the colour in the throw list. The line is the thrown stone's path,
+  and a zigzag marks each collision.
 
 The web app and the commands below share the same `games/` folder, so games
 processed either way show up in both. To read settings such as `output_dir`

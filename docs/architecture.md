@@ -471,6 +471,13 @@ candidates, and a small logistic regression separates stones from people standin
 training labels come from the clips themselves: a disc seen both after one throw and before the
 next is a stone. For the same reason each state is read from both clips around it.
 
+A stone can't vanish before the next throw arrives, so a spot where the empty sheet shows a moment
+later was a person.
+
+`shot_paths.py` follows stones that went out, at ten frames a second: discs that look like a stone
+(a coloured handle in granite, or on paint just a stone-sized change from the empty sheet) are
+linked into tracks. Away from other stones a track has to carry on straight.
+
 Positions are in feet from the button, so paths and collisions can be added to the same result.
 
 ## Decisions

@@ -27,7 +27,7 @@ import numpy as np
 
 from .io.layout import DELIVERY_HOUSE, HACK_AT_TOP, TARGET_HOUSE, panel_box
 
-VERSION = 3
+VERSION = 5
 SIZE = (1280, 720)          # frames are analysed at this size
 HOUSE_FT = 6.0              # radius of the house (12-foot ring)
 STONE_FT = 0.475            # radius of a stone
@@ -267,12 +267,17 @@ def settled(spots: list[Spot], n: int) -> int:
     return max(range(first, n - 2), key=lambda t: (alive[t], -t))
 
 
-def _hidden(frames, spot: Spot, bare, house: House) -> bool:
-    """Whether the bare sheet is never seen at a spot: something covers it throughout."""
+def _empty(frames, spot: Spot, bare, house: House) -> int:
+    """In how many frames the bare sheet is seen at a spot."""
     n = int(np.ceil(house.stone * 1.75))
     (inner, _, _), _ = _discs(house.stone)
     empty = _cut(bare, spot.x, spot.y, n).astype(np.float32)
-    return all((np.abs(_cut(f, spot.x, spot.y, n) - empty).mean(axis=2) * inner).sum() > 14 for f in frames)
+    return sum((np.abs(_cut(f, spot.x, spot.y, n) - empty).mean(axis=2) * inner).sum() <= 14 for f in frames)
+
+
+def _hidden(frames, spot: Spot, bare, house: House) -> bool:
+    """Whether the bare sheet is never seen at a spot: something covers it throughout."""
+    return not _empty(frames, spot, bare, house)
 
 
 def _between(earlier: list[Spot], later: list[Spot], view, bare, house: House) -> list[Spot]:
@@ -298,17 +303,19 @@ def before_after(frames: np.ndarray, bare: np.ndarray, house: House, hog: float,
     if len(head) < 3 or len(late) < 5:
         raise ValueError("this clip is too short")
 
-    def stones(f):
-        return [s for s in find_spots(f, bare, house) if is_stone(s)]
-    before = [] if first else stones(head)
+    def stones(f, still=False):
+        """still: nothing moves in these frames, so what leaves a bare sheet behind was a person."""
+        return [s for s in find_spots(f, bare, house) if is_stone(s)
+                and _empty(f if still else f[s.frames[-1] + 1:], s, bare, house) < 2]
+    before = [] if first else stones(head, still=True)
     if previous is not None and not first:
         tail = previous[-AFTER_S:]
         before = _between(stones(tail), before, (tail, head), bare, house)
     if following is not None:
         tail, nxt = frames[-AFTER_S:], following[:BEFORE_S]
-        after = _between(stones(tail), stones(nxt), (tail, nxt), bare, house)
+        after = _between(stones(tail), stones(nxt, still=True), (tail, nxt), bare, house)
     else:
-        spots = stones(late)
+        spots = [s for s in find_spots(late, bare, house) if is_stone(s)]
         t = settled(spots, len(late))
         after = [s for s in spots if s.frames[0] <= t + 1 and s.frames[-1] >= t - 1]
         view = late[max(0, t - 6):t + 3]
@@ -413,7 +420,8 @@ def _sheet_picture(sheet: Path, throws, house_name: str) -> np.ndarray:
 
 
 def analyse(sheet: str | Path, throws, i: int) -> dict:
-    """The stones before and after throw i. throws: the game's throws that have clips."""
+    """The stones before and after throw i, and where those that went out left play. throws: the game's throws that have clips."""
+    from . import shot_paths
     sheet, t = Path(sheet), throws[i]
     if t.colour not in COLOURS:
         raise ValueError("this throw's colour isn't known: set it under Manual corrections")
@@ -423,15 +431,20 @@ def analyse(sheet: str | Path, throws, i: int) -> dict:
     hog = house.feet(0, find_hog(bare))[1]
     p, n = _neighbours(throws, i)
 
-    def clip(x, start=0.0, length=99.0):
-        return overhead(sheet / "clips" / x.clip, name, start, length) if x else None
+    def clip(x, start=0.0, length=99.0, fps=1):
+        return overhead(sheet / "clips" / x.clip, name, start, length, fps) if x else None
     with ThreadPoolExecutor(3) as pool:
-        own = pool.submit(clip, t)
+        own = pool.submit(clip, t, 0.0, 99.0, shot_paths.FPS)
         prev = pool.submit(lambda: clip(p, duration(sheet / "clips" / p.clip) - AFTER_S) if p else None)
         nxt = pool.submit(clip, n, 0.0, float(BEFORE_S))
-        before, after = before_after(own.result(), bare, house, hog, prev.result(), nxt.result(),
+        before, after = before_after(own.result()[::shot_paths.FPS], bare, house, hog, prev.result(), nxt.result(),
                                      most_before(throws, i) == 0)
     most = most_before(throws, i)
+    result = explain(before, after, t.colour)
+    rest = None if result["thrown"] is None else after[result["thrown"]]
+    hit = bool(result["gone"]) or any(w is not None and np.hypot(a.x - before[w].x, a.y - before[w].y) >= SAME_FT
+                                      for a, w in zip(after, result["was"]))
+    moves = shot_paths.follow(own.result(), bare, house, hog, before, result["gone"], result["colour"], rest, hit)
     too_many = most is not None and (len(before) > most or len(after) > most + 1)
     return {"hog": hog, "too_many": too_many, "before": [asdict(s) for s in before],
-            "after": [asdict(s) for s in after], **explain(before, after, t.colour)}
+            "after": [asdict(s) for s in after], **moves, **result}

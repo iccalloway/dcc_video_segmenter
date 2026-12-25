@@ -1,6 +1,7 @@
 import numpy as np
 import pytest
 
+from dcc_segmenter import shot_paths as P
 from dcc_segmenter import shots as S
 from dcc_segmenter.model import Throw
 
@@ -91,11 +92,13 @@ def test_nothing_is_in_play_before_the_first_throw():
 def test_more_stones_than_thrown_are_kept_and_reported(monkeypatch, tmp_path):
     monkeypatch.setattr(S, "_sheet_picture", lambda *a: picture())
     monkeypatch.setattr(S, "duration", lambda clip: 30.0)
-    monkeypatch.setattr(S, "overhead", lambda clip, *a: np.stack([picture([(100, 220, RED), (60, 100, YELLOW)])] * 30))
+    monkeypatch.setattr(S, "overhead", lambda clip, house, start, length, fps=1:
+                        np.stack([picture([(100, 220, RED), (60, 100, YELLOW)])] * 30 * fps))
     t = [Throw(t=60.0 * n, toward=TO, end=1, stone=n, colour="red", clip=f"{n}.mp4") for n in range(1, 17)]
     r = S.analyse(tmp_path, t, 1)                 # stone 2: one was thrown, two are there
     assert len(r["before"]) == 2 and r["too_many"]
-    assert not S.analyse(tmp_path, t, 5)["too_many"]
+    r = S.analyse(tmp_path, t, 5)
+    assert not r["too_many"] and r["thrown_to"]["short"] and r["gone_to"] == []
 
 
 def test_most_stones_before_a_throw():
@@ -118,6 +121,49 @@ def test_empty_sheet_needs_clips_of_an_empty_house(monkeypatch):
         S.bare_sheet([(f"a{i}", TO) for i in range(16)], house, ["a0"])           # this house is never empty
     S.bare_sheet([(f"a{i}", TO) for i in range(16)] + [(f"b{i}", other) for i in range(8)], house, ["a0"])
     assert ("a0", 0) in seen and ("b3", 26.0) in seen and not any(c == "a5" for c, _ in seen)
+
+
+def test_person_who_walks_off_is_not_a_stone():
+    bare = picture()
+    house = S.find_house(bare)
+    stays, leaves = (100, 220, RED), (60, 100, RED)
+    head = np.stack([picture([stays, leaves])] * 6 + [picture([stays])] * 5)
+    before = S.before_after(np.concatenate([head, np.stack([picture([stays])] * 20)]), bare, house, 18)[0]
+    assert len(before) == 1 and before[0].y > 6           # the ice is empty where the other one was
+
+
+def clip(paths, n=200):
+    """A clip at 10 frames a second. paths: functions from the frame to (x, y, bgr) or None."""
+    return np.stack([picture([(int(round(p[0])), int(round(p[1])), p[2]) for f in paths if (p := f(i))]) for i in range(n)])
+
+
+def test_exits_are_followed():
+    bare = picture()
+    house = S.find_house(bare)
+    hog = house.feet(0, 348)[1]
+    through = clip([lambda i: (110, 340 - 5 * (i - 100), YELLOW) if 100 <= i < 166 else None])
+    r = P.follow(through, bare, house, hog, [], [], "yellow", None, False)
+    out = r["thrown_to"]
+    assert len(r["path"]) <= 4 and r["path"][0][1] > 14          # one straight line from the hog line
+    assert out["y"] < -5 and abs(out["x"] - house.feet(110, 0)[0]) < 0.5 and out["dy"] < -0.9 and not out.get("short")
+    # a red stone at (100, 220) is hit and leaves to the right; the yellow one stays where it hit
+    hit = clip([lambda i: (100, 340 - 5 * min(i - 100, 21), YELLOW) if i >= 100 else None,
+                lambda i: (100, 220, RED) if i < 121 else (100 + 4 * (i - 121), 220 - 2 * (i - 121), RED) if i < 141 else None])
+    lay = S.Stone(*house.feet(100, 220), "red")
+    stop = S.Stone(*house.feet(100, 235), "yellow")
+    r = P.follow(hit, bare, house, hog, [lay], [0], "yellow", stop, True)
+    gone = r["gone_to"][0]
+    assert r["thrown_to"] is None and r["path"][-1] == [stop.x, stop.y] and gone["x"] > 5.5 and gone["dx"] > 0.7 and gone["dy"] < -0.2
+
+
+def test_stone_that_never_arrives_was_hogged():
+    bare = picture()
+    r = P.follow(clip([]), bare, S.find_house(bare), 18.0, [], [], "red", None, False)
+    out = r["thrown_to"]
+    assert r["path"] == []
+    assert out["short"] and (out["y"], out["dy"]) == (18.0, 1.0)
+    lay = [S.Stone(0, 0, "yellow")]               # but not if another stone was knocked out
+    assert P.follow(clip([]), bare, S.find_house(bare), 18.0, lay, [0], "red", None, True)["thrown_to"] is None
 
 
 def test_result_is_tied_to_the_neighbouring_throws():
