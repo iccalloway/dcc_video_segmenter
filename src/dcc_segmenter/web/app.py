@@ -27,12 +27,16 @@ from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from .. import config, pipeline, replays, upload
+from .. import config, corrections, pipeline, replays, upload
+from ..eval import labels as L
 from .label_api import add_label_routes
 
 log = logging.getLogger(__name__)
 STATIC = Path(__file__).parent / "static"
-STREAM_LIST_MAX_AGE = 15 * 60      # s before a job re-reads the channel's stream list
+STREAM_LIST_MAX_AGE = 15 * 60      # s before the channel's stream list is read again
+
+
+APPLY_AFTER = 4                    # s without another edit before corrections are applied
 
 
 # ------------------------------------------------------------------ jobs
@@ -94,8 +98,12 @@ class State:
         self.ids = itertools.count(1)
         self.queue: queue.Queue[Job] = queue.Queue()
         self.current: Job | None = None
+        self.game_locks: dict[str, threading.Lock] = {}   # held while a game's files are rewritten
+        self.applying: dict[str, threading.Timer] = {}    # games whose corrections are being applied
+        self.apply_errors: dict[str, str] = {}
         self.refreshing = False
         self.refresh_error = ""
+        self.refresh_tried = 0.0        # last attempt, so a failing one isn't repeated at once
         logging.getLogger("dcc_segmenter").addHandler(_JobLog(self))
         threading.Thread(target=self._worker, name="dcc-worker", daemon=True).start()
 
@@ -112,6 +120,7 @@ class State:
             if self.refreshing:
                 return
             self.refreshing = True
+            self.refresh_tried = time.time()
         threading.Thread(target=self._refresh, name="dcc-refresh", daemon=True).start()
 
     def _refresh(self):
@@ -119,6 +128,8 @@ class State:
             with self.lock:
                 cache = replays.load_cache(self.cache_path)
             streams = replays.list_streams(self.settings.channel, cache)
+            if not streams:                    # offline, or YouTube refused: keep the old list
+                raise RuntimeError("Couldn't read the club's channel. Showing the last list.")
             with self.lock:
                 replays.save_cache(self.cache_path, {**replays.load_cache(self.cache_path), **cache})
                 self.list_path.parent.mkdir(parents=True, exist_ok=True)
@@ -144,6 +155,53 @@ class State:
         self.queue.put(job)
         return job
 
+    def game_lock(self, game_id: str) -> threading.Lock:
+        with self.lock:
+            return self.game_locks.setdefault(game_id, threading.Lock())
+
+    # -- manual corrections
+    def labels_file(self, d: Path) -> Path:
+        return L.file_for(self.settings.labels_dir, d)
+
+    def apply_soon(self, d: Path, delay: float = APPLY_AFTER):
+        """Apply a game's corrections once it hasn't been edited for `delay` s."""
+        game_id = f"{d.parent.name}/{d.name}"
+        timer = threading.Timer(delay, self._apply, (d, game_id))
+        timer.daemon = True
+        with self.lock:
+            if old := self.applying.get(game_id):
+                old.cancel()
+            self.applying[game_id] = timer
+        timer.start()
+
+    def _apply(self, d: Path, game_id: str):
+        me = threading.current_thread()
+        error = ""
+        try:
+            with self.game_lock(game_id):
+                pipeline.apply_corrections(d, self.labels_file(d), _stones_per_end(d), clips=self.settings.clips)
+        except Exception as e:  # noqa: BLE001  (shown in the UI; the old results are still there)
+            log.exception("applying corrections to %s failed", game_id)
+            error = str(e)
+        with self.lock:
+            self.apply_errors[game_id] = error
+            if self.applying.get(game_id) is me:     # else a newer edit is waiting its turn
+                del self.applying[game_id]
+
+    def corrections(self, d: Path) -> dict | None:
+        """How far a game's manual corrections are, and whether its results
+        include them: None when it has none."""
+        game_id, f = f"{d.parent.name}/{d.name}", self.labels_file(d)
+        wanted, applied = corrections.version(f), pipeline.info(d).get("corrections", "")
+        if not wanted and not applied:
+            return None
+        rows = L.load(f) if wanted else []
+        with self.lock:
+            busy, error = game_id in self.applying, self.apply_errors.get(game_id, "")
+        state = "updating" if busy else "applied" if wanted == applied else "failed" if error else "waiting"
+        return {"rows": len(rows), "checked": sum(x.checked for x in rows), "state": state,
+                "error": error if state == "failed" else ""}
+
     def rerun(self, d: Path) -> Job:
         """Queue a new analysis of a processed game's video (no download)."""
         g = _game_summary(d)
@@ -162,7 +220,8 @@ class State:
             job = self.queue.get()
             self.current, job.status = job, "running"
             try:
-                self._run(job)
+                with self.game_lock(job.game_id):
+                    self._run(job)
             except Exception as e:  # noqa: BLE001
                 log.exception("job %s failed", job.id)
                 job.status, job.message = "failed", str(e)
@@ -172,7 +231,8 @@ class State:
     def _run(self, job: Job):
         if job.rerun:
             d = self.out / job.game_id
-            pipeline.analyse(d / "game.mp4", d, job.stones_per_end, clips=self.settings.clips)
+            pipeline.analyse(d / "game.mp4", d, job.stones_per_end, clips=self.settings.clips,
+                             labels=self.labels_file(d))
             job.status, job.message = "done", "finished"
             if self.settings.upload:
                 upload.upload_sheet(d, self.settings)
@@ -201,13 +261,24 @@ def _read_throws(path: Path) -> list[dict]:
         return list(csv.DictReader(f))
 
 
+def _source(d: Path) -> dict:
+    try:
+        return json.loads((d / "source.json").read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def _stones_per_end(d: Path) -> int:
+    known = _source(d).get("stones_per_end") or pipeline.info(d).get("stones_per_end")
+    if known:
+        return known
+    # not recorded for the first games: no stone above 10 means doubles
+    top = max((t.stone or 0 for t in pipeline.detected(d) if not t.suspect), default=16)
+    return 16 if top > 10 else 10
+
+
 def _game_summary(d: Path) -> dict:
-    src = {}
-    if (d / "source.json").exists():
-        try:
-            src = json.loads((d / "source.json").read_text())
-        except ValueError:
-            pass
+    src = _source(d)
     rows = [r for r in _read_throws(d / "throws.csv") if not r["flag"].startswith("suspect")]
     folder = d.parent.name
     try:
@@ -221,9 +292,7 @@ def _game_summary(d: Path) -> dict:
         "throws": len(rows), "ends": len({r["end"] for r in rows}),
         "checks": len({r["end"] for r in rows if r["check"]}),
         "clips": sum(1 for r in rows if r["clip"]),
-        # not recorded for the first games: no stone above 10 means doubles
-        "stones_per_end": src.get("stones_per_end")
-        or (16 if max((int(r["stone"] or 0) for r in rows), default=16) > 10 else 10),
+        "stones_per_end": _stones_per_end(d),
         "outdated": pipeline.method_used(d) < pipeline.METHOD,
         "video": src.get("video", ""),
         "has_game_video": (d / "game.mp4").exists(),
@@ -285,7 +354,8 @@ def create_app(settings: config.Settings) -> FastAPI:
     @app.get("/api/streams")
     def streams():
         data = state.streams()
-        if not data["streams"] and not data["refreshing"] and not data["error"]:
+        # opening the page brings an old list up to date
+        if time.time() - max(data["updated"], state.refresh_tried) > STREAM_LIST_MAX_AGE:
             state.refresh_streams()
             data["refreshing"] = True
         return data
@@ -311,7 +381,7 @@ def create_app(settings: config.Settings) -> FastAPI:
         found = []
         for f in out.glob("*/sheet*/throws.csv"):
             try:
-                found.append(_game_summary(f.parent))
+                found.append({**_game_summary(f.parent), "corrections": state.corrections(f.parent)})
             except (OSError, ValueError, KeyError):
                 continue
         return sorted(found, key=lambda g: g["draw"], reverse=True)
@@ -319,7 +389,7 @@ def create_app(settings: config.Settings) -> FastAPI:
     @app.get("/api/games/{folder}/{sheet}")
     def game(folder: str, sheet: str):
         d = sheet_dir(folder, sheet)
-        return {**_game_summary(d), "rows": _read_throws(d / "throws.csv")}
+        return {**_game_summary(d), "corrections": state.corrections(d), "rows": _read_throws(d / "throws.csv")}
 
     @app.post("/api/games/{folder}/{sheet}/rerun", status_code=202)
     def rerun(folder: str, sheet: str):
@@ -327,6 +397,11 @@ def create_app(settings: config.Settings) -> FastAPI:
         if not (d / "game.mp4").exists():
             raise HTTPException(400, "The full game video is missing. Process the game again from Streams.")
         return asdict(state.rerun(d))
+
+    @app.post("/api/games/{folder}/{sheet}/corrections/apply", status_code=202)
+    def apply_corrections(folder: str, sheet: str):
+        state.apply_soon(sheet_dir(folder, sheet), delay=0)
+        return {"state": "updating"}
 
     @app.get("/api/games/{folder}/{sheet}/export.zip")
     def export(folder: str, sheet: str, clips: str | None = Query(None, description="comma-separated clip names")):
@@ -349,7 +424,7 @@ def create_app(settings: config.Settings) -> FastAPI:
         return StreamingResponse(_zip_stream(files), media_type="application/zip",
                                  headers={"Content-Disposition": f'attachment; filename="{fname}"'})
 
-    add_label_routes(app, settings.labels_dir, out, sheet_dir)
+    add_label_routes(app, settings.labels_dir, out, sheet_dir, changed=state.apply_soon)
 
     @app.get("/media/{path:path}")
     def media(path: str, download: bool = False):

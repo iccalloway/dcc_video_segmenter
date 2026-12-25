@@ -245,7 +245,8 @@ export function LabelView({ id }: { id: string }) {
         <span className="muted small" role="status">
           {counts.all - counts.unchecked} of {counts.all} checked
           {status === "saving" && " · Saving…"}
-          {status === "saved" && " · Saved"}
+          {status === "saved" && " · Saved"}{" "}
+          <a href={`#game/${game.id}`}>See the clips</a>
         </span>
         <button className="btn" onClick={undo} disabled={!undoCount} title="Undo (Z)">Undo</button>
       </div>

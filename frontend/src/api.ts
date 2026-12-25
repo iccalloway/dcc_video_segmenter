@@ -40,6 +40,14 @@ export type JobRequest = {
   redo?: boolean;
 };
 
+/** Manual corrections of a game, and whether its throws and clips include them. */
+export type Corrections = {
+  rows: number;
+  checked: number;
+  state: "applied" | "updating" | "waiting" | "failed";
+  error: string;
+};
+
 export type GameSummary = {
   id: string; // "<folder>/sheet<N>"
   folder: string;
@@ -54,6 +62,7 @@ export type GameSummary = {
   video: string;
   has_game_video: boolean;
   has_review: boolean;
+  corrections: Corrections | null;
   outdated: boolean; // made with an older detection method than the app's
   uploaded: string; // rclone destination, "" if not uploaded
 };
@@ -113,6 +122,8 @@ export const api = {
       body: JSON.stringify(req),
     }),
   games: () => call<GameSummary[]>("api/games"),
+  applyCorrections: (id: string) =>
+    call<{ state: string }>(`api/games/${id}/corrections/apply`, { method: "POST" }),
   rerun: (id: string) => call<Job>(`api/games/${id}/rerun`, { method: "POST" }),
   game: (id: string) => call<Game>(`api/games/${id}`),
   labelProgress: () => call<LabelProgress>("api/labels"),

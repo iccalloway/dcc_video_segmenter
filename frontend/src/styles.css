@@ -84,7 +84,7 @@ form .btn.primary { width: 100%; justify-content: center; padding: 9px; margin-t
 .day h3 { margin: 0 0 8px; font-size: 14px; }
 .timeline { position: relative; }
 .axis { position: relative; height: 18px; margin-left: 64px; border-bottom: 1px solid var(--line); }
-.axis span { position: absolute; transform: translateX(-50%); font-size: 11px; color: var(--muted); }
+.axis span { position: absolute; white-space: nowrap; transform: translateX(-50%); font-size: 11px; color: var(--muted); }
 .lane { display: flex; align-items: center; height: 26px; }
 .lane .label { width: 64px; font-size: 12.5px; color: var(--muted); }
 .lane .track { position: relative; flex: 1; height: 18px; background:
@@ -203,3 +203,4 @@ kbd { font: inherit; font-size: 11.5px; padding: 0 5px; border: 1px solid var(--
 .notice.rerun { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .ask { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .err-text { color: var(--err); }
+.ok-text { color: var(--ok); }

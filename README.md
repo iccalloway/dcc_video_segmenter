@@ -47,6 +47,7 @@ computer.
 - **Streams** shows every recent sheet stream on the club's channel as a
   timeline per day. Click a sheet's bar at roughly the time your game started
   to fill in the form, choose fours or doubles, and press **Process game**.
+  Opening the page updates the list if it's more than 15 minutes old.
   Jobs run one at a time, and their progress shows in the Jobs panel. Games
   already processed are outlined in green.
 - **Games** lists processed games. Open one to:
@@ -71,7 +72,14 @@ computer.
   - Keyboard shortcuts are listed under the video; `Enter` confirms a row and
     goes to the next.
   - Changes save automatically to `labels/` (change it with `--labels` or the
-    `labels_dir` setting). `throws.csv` and the clips aren't changed.
+    `labels_dir` setting). A few seconds after your last change they're
+    applied to the game: its throw list, clips, review sheet and downloads.
+    A clip is only cut again if its stretch of video changed.
+  - A re-run keeps every row you checked, changed or added, and doesn't bring
+    back rows you deleted. Rows you never touched take the new detection. A
+    game with every row checked isn't changed.
+  - With `upload` set, a corrected game is uploaded again on the next
+    `dcc-segment run` or `upload`.
 
 The web app and the commands below share the same `games/` folder, so games
 processed either way show up in both. To read settings such as `output_dir`
@@ -331,6 +339,8 @@ For each game and sheet: `games/<date>_<time>_<name>/sheet<N>/`
   and `features/` (cached analysis; delete it to recompute). Sheets analysed
   before this layout have `motion.npy` and `occupancy.npy` instead; they are
   picked up automatically.
+- `detected.csv`: what was detected, before manual corrections. `throws.csv`
+  includes them.
 - `analysis.json`: which version of the detection made the results, and when.
 - `upload.json`: where and when the sheet was uploaded (only with `upload`).
 
@@ -379,6 +389,7 @@ Code: [`src/dcc_segmenter/`](src/dcc_segmenter/) (Python) and
 - `infer/`: turns evidence into throws, ends, stone numbers and colours. What counts for or against a labelling is in `infer/terms.py`.
 - `handle.py`: finds the delivered stone and reads its colour.
 - `output.py`: clips and the review sheet.
+- `corrections.py`: applies manual corrections to a game's results, and keeps them through a re-run.
 - `scheduler.py`: the hourly job (launchd, cron, or a foreground loop).
 - `upload.py`: uploads with rclone.
 - `web/app.py`: the web app's API (FastAPI).
@@ -427,7 +438,7 @@ checked by hand, throw by throw:
 ```bash
 pip install -e ".[dev]"
 pytest                              # unit tests (no video needed)
-dcc-segment eval counts             # throws per end in every throws.csv in games/
+dcc-segment eval counts             # throws per end on every analysed sheet in games/
 dcc-segment eval pipeline -v        # the pipeline vs hand-checked labels (labels/)
 dcc-segment eval detectors          # each detector vs the labels
 ```

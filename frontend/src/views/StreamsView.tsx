@@ -6,9 +6,12 @@ import { JobsPanel } from "../components/JobsPanel";
 
 type Day = { date: string; label: string; t0: number; t1: number; lanes: Map<number, Stream[]> };
 
-const streamEnd = (s: Stream) => s.start + (s.duration ?? Date.now() / 1000 - s.start);
+/** A live stream has no length yet: it's only known to run until the list was read. */
+const streamEnd = (s: Stream, updated: number) => s.start + (s.duration ?? Math.max(updated - s.start, 900));
 
-function groupByDay(streams: Stream[]): Day[] {
+const MAX_HOUR_LABELS = 14;
+
+function groupByDay(streams: Stream[], updated: number): Day[] {
   const days = new Map<string, Day>();
   for (const s of streams) {
     const d = new Date(s.start * 1000);
@@ -19,7 +22,7 @@ function groupByDay(streams: Stream[]): Day[] {
       days.set(key, day);
     }
     day.t0 = Math.min(day.t0, s.start);
-    day.t1 = Math.max(day.t1, streamEnd(s));
+    day.t1 = Math.max(day.t1, streamEnd(s, updated));
     if (!day.lanes.has(s.sheet)) day.lanes.set(s.sheet, []);
     day.lanes.get(s.sheet)!.push(s);
   }
@@ -38,7 +41,8 @@ export function StreamsView({ games }: { games: GameSummary[] }) {
   const [refreshErr, setRefreshErr] = useState("");
 
   const list = streams.data?.streams ?? [];
-  const days = useMemo(() => groupByDay(list), [list]);
+  const updated = streams.data?.updated ?? 0;
+  const days = useMemo(() => groupByDay(list, updated), [list, updated]);
   const sheets = useMemo(() => {
     const s = new Set<number>([1, 2, 3, 4, 5]);
     list.forEach((x) => s.add(x.sheet));
@@ -57,7 +61,7 @@ export function StreamsView({ games }: { games: GameSummary[] }) {
 
   const status = streams.data?.refreshing
     ? "Checking the club's channel…"
-    : `Updated ${ago(streams.data?.updated ?? 0)}`;
+    : `Updated ${ago(updated)}`;
 
   return (
     <div className="layout-2">
@@ -86,7 +90,7 @@ export function StreamsView({ games }: { games: GameSummary[] }) {
           <p className="empty">Listing streams; this takes about a minute the first time.</p>
         )}
         {days.map((d) => (
-          <DayTimeline key={d.date} day={d} games={games} pick={pick} onPick={setPick} />
+          <DayTimeline key={d.date} day={d} updated={updated} games={games} pick={pick} onPick={setPick} />
         ))}
       </div>
       <aside>
@@ -98,13 +102,13 @@ export function StreamsView({ games }: { games: GameSummary[] }) {
 }
 
 function DayTimeline({
-  day, games, pick, onPick,
-}: { day: Day; games: GameSummary[]; pick: Pick | null; onPick: (p: Pick) => void }) {
+  day, updated, games, pick, onPick,
+}: { day: Day; updated: number; games: GameSummary[]; pick: Pick | null; onPick: (p: Pick) => void }) {
   const span = day.t1 - day.t0;
   const pct = (t: number) => `${((t - day.t0) / span) * 100}%`;
   const hours: number[] = [];
   for (let t = day.t0; t <= day.t1; t += 3600) hours.push(t);
-  const step = hours.length > 14 ? 2 : 1;
+  const step = [1, 2, 3, 6, 12].find((n) => hours.length / n <= MAX_HOUR_LABELS) ?? 24;
 
   const clickBar = (e: React.MouseEvent<HTMLDivElement>, s: Stream) => {
     const box = e.currentTarget.parentElement!.getBoundingClientRect();
@@ -138,13 +142,13 @@ function DayTimeline({
               const title = mosaic
                 ? "This stream shows all sheets at once; it can't be analysed."
                 : live
-                  ? "Still live: wait for the replay."
-                  : `${fmtTime(new Date(s.start * 1000))}–${fmtTime(new Date(streamEnd(s) * 1000))}. Click at your game's start.`;
+                  ? "Live when last checked: wait for the replay."
+                  : `${fmtTime(new Date(s.start * 1000))}–${fmtTime(new Date(streamEnd(s, updated) * 1000))}. Click at your game's start.`;
               return (
                 <div
                   key={s.id}
                   className={`stream${live ? " live" : ""}${mosaic ? " mosaic" : ""}`}
-                  style={{ left: pct(s.start), width: `calc(${pct(streamEnd(s))} - ${pct(s.start)})` }}
+                  style={{ left: pct(s.start), width: `calc(${pct(streamEnd(s, updated))} - ${pct(s.start)})` }}
                   title={title}
                   onClick={usable ? (e) => clickBar(e, s) : undefined}
                 />
