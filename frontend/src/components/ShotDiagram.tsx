@@ -168,7 +168,10 @@ function Sheet({ hog, label, children }: { hog: number; label: string; children:
 const count = (stones: ShotStone[]) =>
   `${stones.filter((s) => s.colour === "red").length} red, ${stones.filter((s) => s.colour === "yellow").length} yellow`;
 
-export function ShotDiagram({ shot }: { shot: Shot }) {
+export type When = "before" | "after";
+
+/** The stones before or after a throw, drawn in the same place, so switching shows what changed. */
+export function ShotDiagram({ shot, when, onWhen }: { shot: Shot; when: When; onWhen: (w: When) => void }) {
   const moved = shot.after.flatMap((s, i) => {
     const w = shot.was[i];
     if (w === null) return [];
@@ -198,14 +201,18 @@ export function ShotDiagram({ shot }: { shot: Shot }) {
   const unseen = !shot.thrown_to?.short && !move(null)?.points.some((p) => p.hit === undefined);
   return (
     <div className="shot">
-      <figure>
-        <figcaption><b>Before</b> <span className="muted">{count(shot.before)}</span></figcaption>
+      <div className="shot-tabs">
+        <div className="seg small" role="radiogroup" aria-label="Show the stones">
+          <label><input type="radio" checked={when === "before"} onChange={() => onWhen("before")} /> Before</label>
+          <label><input type="radio" checked={when === "after"} onChange={() => onWhen("after")} /> After</label>
+        </div>
+        <span className="muted small">{count(shot[when])}</span>
+      </div>
+      {when === "before" ? (
         <Sheet hog={shot.hog} label={`Before: ${count(shot.before)}`}>
           {shot.before.map((s, i) => <Stone key={i} s={s} />)}
         </Sheet>
-      </figure>
-      <figure>
-        <figcaption><b>After</b> <span className="muted">{count(shot.after)}</span></figcaption>
+      ) : (
         <Sheet hog={shot.hog} label={`After: ${count(shot.after)}`}>
           {trails.map((t, i) => <Trail key={`t${i}`} {...t} hog={shot.hog} />)}
           {shot.after.map((s, i) => <Stone key={i} s={s} thrown={i === shot.thrown} />)}
@@ -213,13 +220,13 @@ export function ShotDiagram({ shot }: { shot: Shot }) {
           {rings.map((o, i) => <OutOfFrame key={`o${i}`} {...o} />)}
           {hits.map((h, i) => <Hit key={`h${i}`} {...h} />)}
         </Sheet>
-        {unseen && <p className="muted small">The thrown stone wasn't seen on its way, so its path is a guess.</p>}
-        {lost.length > 0 && (
-          <p className="muted small">
-            Went out, but not seen where: {lost.map((o) => (o.thrown ? `the thrown ${o.colour} stone` : `a ${o.colour} stone`)).join(", ")}
-          </p>
-        )}
-      </figure>
+      )}
+      {when === "after" && unseen && <p className="muted small">The thrown stone wasn't seen on its way, so its path is a guess.</p>}
+      {when === "after" && lost.length > 0 && (
+        <p className="muted small">
+          Went out, but not seen where: {lost.map((o) => (o.thrown ? `the thrown ${o.colour} stone` : `a ${o.colour} stone`)).join(", ")}
+        </p>
+      )}
     </div>
   );
 }
@@ -247,7 +254,7 @@ export function ShotLegend() {
         <h3>Thrown stone</h3>
         <ul>
           <Item text="Final position"><Stone s={at} thrown /></Item>
-          <Item text="On its way, about every 1.5 s"><Stone s={at} thrown faded={0.35} /></Item>
+          <Item text="Intermediate position (every ~1.5 s)"><Stone s={at} thrown faded={0.35} /></Item>
           <Item w={2.6} h={0.7} scale={17} text="Path"><Arrow {...arrow} thrown /></Item>
         </ul>
       </div>
@@ -256,7 +263,7 @@ export function ShotLegend() {
         <ul>
           <Item text="Final position"><Stone s={at} /></Item>
           <Item text="Initial position (when moved)"><Stone s={at} origin faded={0.7} /></Item>
-          <Item text="On its way, about every 1.5 s"><Stone s={at} faded={0.35} /></Item>
+          <Item text="Intermediate position (every ~1.5 s)"><Stone s={at} faded={0.35} /></Item>
           <Item w={2.6} h={0.7} scale={17} text="Path"><Arrow {...arrow} thrown={false} /></Item>
         </ul>
       </div>

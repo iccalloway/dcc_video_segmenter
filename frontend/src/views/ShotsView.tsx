@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, GameSummary, media, Shot, Throw } from "../api";
-import { describe, describeFully, ShotDiagram, ShotLegend } from "../components/ShotDiagram";
+import { describe, describeFully, ShotDiagram, ShotLegend, When } from "../components/ShotDiagram";
 import { fmtDraw, usePoll } from "../util";
 
 /** Which game to look at. */
@@ -36,6 +36,7 @@ export function ShotView({ id }: { id: string }) {
   const [fresh, setFresh] = useState<Record<string, Shot>>({});
   const [failed, setFailed] = useState<Record<string, string>>({});
   const [clip, setClip] = useState("");
+  const [when, setWhen] = useState<When>("after");
   const [running, setRunning] = useState("");
   const [queue, setQueue] = useState<string[]>([]);
   const total = useRef(0);
@@ -132,8 +133,10 @@ export function ShotView({ id }: { id: string }) {
                       : "Another stone of the same colour moved too, so which is which isn't certain."}</span>
                   )}
                 </p>
-                <ShotDiagram shot={shot} />
-                <ShotLegend />
+                <div className="shot-main">
+                  <ShotDiagram shot={shot} when={when} onWhen={setWhen} />
+                  <ShotLegend />
+                </div>
               </div>
             ) : (
               <p className="empty">

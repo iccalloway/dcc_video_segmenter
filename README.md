@@ -82,7 +82,8 @@ computer.
     `dcc-segment run` or `upload`.
 - **Shots** (experimental) draws the stones in play before and after a throw. Pick a
   game and a throw, then **Analyse this throw** or **Analyse end** (a few seconds per
-  throw). The star is the thrown stone. Faded stones show where the ones that
+  throw). **Before** and **After** switch the same drawing, so you can
+  flip between them. The star is the thrown stone. Faded stones show where the ones that
   moved were seen on their way, about every 1.5 seconds, and more clearly where they hit
   another, with a mark where the two touched. A dotted rim shows where a moved stone lay
   before. Arrows lead from each place to the next: solid for the thrown stone, dotted for
