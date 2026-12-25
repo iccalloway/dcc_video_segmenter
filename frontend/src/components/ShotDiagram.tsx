@@ -18,16 +18,20 @@ function Stone({ s, thrown, ghost }: { s: ShotStone; thrown?: boolean; ghost?: b
   );
 }
 
-/** A stone that left play, drawn where it was. */
-function Gone({ s }: { s: ShotStone }) {
+/** The stones that left play, in rings. Kept off the sheet: which way they went isn't known yet. */
+function OutOfPlay({ stones }: { stones: { colour: ShotStone["colour"]; thrown: boolean }[] }) {
   return (
-    <g>
-      <g transform={`translate(${s.x} ${s.y}) scale(${R / 10})`}>
-        <circle r={18} fill="#fff" stroke="#4a4a4a" strokeWidth={7} />
-        <circle r={18} fill="none" stroke={s.colour === "red" ? "#d0352b" : "#f5c21b"} strokeWidth={5} />
-      </g>
-      <Stone s={s} />
-    </g>
+    <div className="shot-out">
+      <span className="muted">Went out of play:</span>
+      {stones.map(({ colour, thrown }, i) => (
+        <svg key={i} viewBox="-22 -22 44 44" role="img" aria-label={`${colour} stone${thrown ? ", the one thrown" : ""}`}>
+          <circle r={18} fill="#fff" stroke="#4a4a4a" strokeWidth={7} />
+          <circle r={18} fill="none" stroke={colour === "red" ? "#d0352b" : "#f5c21b"} strokeWidth={5} />
+          <g transform={`scale(${10 / R})`}><Stone s={{ x: 0, y: 0, colour }} thrown={thrown} /></g>
+        </svg>
+      ))}
+      {!stones.length && <span>none</span>}
+    </div>
   );
 }
 
@@ -54,6 +58,10 @@ export function ShotDiagram({ shot }: { shot: Shot }) {
     const b = shot.before[w];
     return Math.hypot(b.x - s.x, b.y - s.y) >= 0.4 ? [{ from: b, to: s }] : [];
   });
+  const out = [
+    ...(shot.thrown === null ? [{ colour: shot.colour, thrown: true }] : []),
+    ...shot.gone.map((i) => ({ colour: shot.before[i].colour, thrown: false })),
+  ];
   return (
     <div className="shot">
       <figure>
@@ -65,7 +73,7 @@ export function ShotDiagram({ shot }: { shot: Shot }) {
       <figure>
         <figcaption><b>After</b> <span className="muted">{count(shot.after)}</span></figcaption>
         <Sheet hog={shot.hog} label={`After: ${count(shot.after)}`}>
-          {shot.gone.map((i) => <Gone key={`g${i}`} s={shot.before[i]} />)}
+          {shot.gone.map((i) => <Stone key={`g${i}`} s={shot.before[i]} ghost />)}
           {moved.map(({ from, to }, i) => (
             <g key={`m${i}`}>
               <Stone s={from} ghost />
@@ -75,19 +83,34 @@ export function ShotDiagram({ shot }: { shot: Shot }) {
           ))}
           {shot.after.map((s, i) => <Stone key={i} s={s} thrown={i === shot.thrown} />)}
         </Sheet>
+        <OutOfPlay stones={out} />
       </figure>
     </div>
   );
 }
 
-/** One line on what the throw did: the thrown stone first. */
-export function describe(shot: Shot): string {
-  const n = shot.after.filter((s, i) => {
+function movedCount(shot: Shot): number {
+  return shot.after.filter((s, i) => {
     const w = shot.was[i];
     return w !== null && Math.hypot(shot.before[w].x - s.x, shot.before[w].y - s.y) >= 0.4;
   }).length;
+}
+
+/** What the throw did, for the list. */
+export function describe(shot: Shot): string {
+  const n = movedCount(shot);
   const parts = [shot.thrown === null ? "Out of play" : "In play"];
   if (n) parts.push(`${n} moved`);
-  if (shot.gone.length) parts.push(`${shot.gone.length} knocked out`);
-  return parts.join(" · ");
+  if (shot.gone.length) parts.push(`${shot.gone.length} removed`);
+  return parts.join(" · ") + (shot.sure ? "" : " (?)");
+}
+
+/** The same in full sentences. */
+export function describeFully(shot: Shot): string {
+  const n = movedCount(shot), gone = shot.gone.length;
+  const first = `The thrown ${shot.colour} stone ${shot.thrown === null ? "went out of play" : "stayed in play"}.`;
+  if (!shot.before.length) return `${first} No other stones were in play.`;
+  if (!n && !gone) return `${first} No other stone moved.`;
+  const others = [n && `${n} other${n > 1 ? "s" : ""} moved`, gone && `${gone} other${gone > 1 ? "s" : ""} went out of play`];
+  return `${first} ${others.filter(Boolean).join(", ")}.`;
 }

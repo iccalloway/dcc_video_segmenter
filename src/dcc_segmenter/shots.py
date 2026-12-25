@@ -3,7 +3,8 @@
 Works on the clips of a processed game, using the overhead camera of the house
 the throw is played to:
   1. bare_sheet: what that overhead looks like without stones, from clips of
-     throws going the other way (that house is then empty);
+     throws going the other way and from before an end's first throw (that
+     house is then empty);
   2. before_after: stone-sized discs that differ from the bare sheet and stay
      put, at the start of the clip (before) and once the stones have stopped;
   3. compare: which stones stayed, moved, arrived or left.
@@ -14,6 +15,7 @@ at y = -6.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
@@ -25,7 +27,7 @@ import numpy as np
 
 from .io.layout import DELIVERY_HOUSE, HACK_AT_TOP, TARGET_HOUSE, panel_box
 
-VERSION = 1
+VERSION = 2
 SIZE = (1280, 720)          # frames are analysed at this size
 HOUSE_FT = 6.0              # radius of the house (12-foot ring)
 STONE_FT = 0.475            # radius of a stone
@@ -82,15 +84,20 @@ def overhead(clip: str | Path, house: str, start: float, length: float, fps: flo
     return f if HACK_AT_TOP[house] else f[:, ::-1, ::-1]
 
 
-def bare_sheet(clips: list[tuple[Path, str]], house: str) -> np.ndarray:
-    """The overhead of `house` without stones or people. clips: (path, direction)."""
+def bare_sheet(clips: list[tuple[Path, str]], house: str, firsts: list[Path] = ()) -> np.ndarray:
+    """The overhead of `house` without stones or people. clips: (path, direction).
+    firsts: clips of throws to `house` that start with it empty."""
     away = [p for p, d in clips if DELIVERY_HOUSE[d] == house]
-    if len(away) < 6:                            # too few: stones that keep moving still average out
-        away = [p for p, _ in clips]
-    pick = [away[i] for i in np.unique(np.linspace(0, len(away) - 1, BARE_CLIPS).astype(int))]
+    pick = [(away[i], None) for i in np.unique(np.linspace(0, len(away) - 1, BARE_CLIPS).astype(int))] if away else []
+    pick += [(p, 0) for p in firsts] + ([(p, 7) for p in firsts] if len(away) < 6 else [])
+    if len(pick) < 6:
+        # stones lying still would end up in the picture, and bare paint would then look like a stone
+        raise ValueError("not enough clips yet to tell what the empty sheet looks like: "
+                         "this needs throws in both directions")
 
     def one(p):
-        return overhead(p, house, duration(p) - 4, 2)[:1]
+        clip, start = p
+        return overhead(clip, house, duration(clip) - 4 if start is None else start, 2)[:1]
     with ThreadPoolExecutor(4) as pool:
         frames = [f for f in pool.map(one, pick) if len(f)]
     if not frames:
@@ -231,9 +238,14 @@ def _model():
     return tuple(np.array(m[k]) for k in ("mean", "scale", "weights"))
 
 
-def is_stone(spot: Spot) -> bool:
+def score(spot: Spot) -> float:
+    """How much a spot looks like a stone; above 0 it's taken for one."""
     mean, scale, w = _model()
-    return float((np.array(spot.features) - mean) / scale @ w[:-1] + w[-1]) > 0
+    return float((np.array(spot.features) - mean) / scale @ w[:-1] + w[-1])
+
+
+def is_stone(spot: Spot) -> bool:
+    return score(spot) > 0
 
 
 def in_play(x: float, y: float, hog: float) -> bool:
@@ -241,11 +253,15 @@ def in_play(x: float, y: float, hog: float) -> bool:
     return BACK_FT - STONE_FT < y < hog - STONE_FT and abs(x) < SIDE_FT - STONE_FT
 
 
-def _stones(spots: list[Spot], house: House, hog: float) -> list[Stone]:
+def _stones(spots: list[Spot], house: House, hog: float, most: int | None = None) -> list[Stone]:
+    """The spots in play, as stones. most: how many there can be; the likeliest are kept."""
     out: list[Stone] = []
+    spots = [s for s in spots if in_play(*house.feet(s.x, s.y), hog)]
+    if most is not None and len(spots) > most:
+        spots = sorted(spots, key=score, reverse=True)[:most]
     for s in sorted(spots, key=lambda s: -len(s.frames)):
         x, y = house.feet(s.x, s.y)
-        if in_play(x, y, hog) and all(np.hypot(x - o.x, y - o.y) > 1.5 * STONE_FT for o in out):
+        if all(np.hypot(x - o.x, y - o.y) > 1.5 * STONE_FT for o in out):
             out.append(Stone(x, y, s.colour))
     return out
 
@@ -281,19 +297,21 @@ def _between(earlier: list[Spot], later: list[Spot], view, bare, house: House) -
 
 
 def before_after(frames: np.ndarray, bare: np.ndarray, house: House, hog: float,
-                 previous: np.ndarray | None = None, following: np.ndarray | None = None):
+                 previous: np.ndarray | None = None, following: np.ndarray | None = None,
+                 most: int | None = None):
     """Stones in play before and after a throw. frames: its clip at one frame a
     second. previous, following: the clips of the throws before and after it in
     the same end, for a second look at the same stones; None at an end's first
-    and last throw."""
+    and last throw. most: how many stones can be in play before it (0 at an end's
+    first throw), None if that isn't known."""
     head, late = frames[:BEFORE_S], frames[BEFORE_S:]
     if len(head) < 3 or len(late) < 5:
         raise ValueError("this clip is too short")
 
     def stones(f):
         return [s for s in find_spots(f, bare, house) if is_stone(s)]
-    before = stones(head)
-    if previous is not None:
+    before = stones(head) if most != 0 else []
+    if previous is not None and most != 0:
         tail = previous[-AFTER_S:]
         before = _between(stones(tail), before, (tail, head), bare, house)
     if following is not None:
@@ -306,7 +324,7 @@ def before_after(frames: np.ndarray, bare: np.ndarray, house: House, hog: float,
         view = late[max(0, t - 6):t + 3]
         after += [s for s in before if all(np.hypot(s.x - o.x, s.y - o.y) > house.stone * 1.5 for o in after)
                   and _hidden(view, s, bare, house)]
-    return _stones(before, house, hog), _stones(after, house, hog)
+    return _stones(before, house, hog, most), _stones(after, house, hog, None if most is None else most + 1)
 
 
 def compare(before: list[Stone], after: list[Stone], thrown: str) -> dict:
@@ -376,14 +394,29 @@ def key(throws, i) -> str:
     return f"{t.t:.1f} {t.colour} {p.t if p else 0:.1f} {n.t if n else 0:.1f}"
 
 
+def placed(throws) -> int:
+    """Stones put in place before each end: two in doubles, where a team throws five."""
+    return 2 if max((t.stone or 0 for t in throws), default=0) <= 10 else 0
+
+
+def most_before(throws, i) -> int | None:
+    """How many stones can be in play before throw i: those thrown before it in its end."""
+    return throws[i].stone - 1 + placed(throws) if throws[i].stone else None
+
+
 def _sheet_picture(sheet: Path, throws, house_name: str) -> np.ndarray:
-    """The bare sheet, made once per game and kept in <sheet>/shots/."""
+    """The bare sheet, kept in <sheet>/shots/ and made again if the game's clips change."""
     import cv2
-    path = sheet / "shots" / f"{house_name}_v{VERSION}.png"
+    names = hashlib.sha1(" ".join(f"{t.clip}{t.t:.0f}{t.toward}" for t in throws).encode()).hexdigest()[:8]
+    path = sheet / "shots" / f"{house_name}_v{VERSION}_{names}.png"
     img = cv2.imread(str(path)) if path.exists() else None
     if img is None:
-        img = bare_sheet([(sheet / "clips" / t.clip, t.toward) for t in throws], house_name)
+        firsts = [sheet / "clips" / t.clip for i, t in enumerate(throws)
+                  if TARGET_HOUSE[t.toward] == house_name and most_before(throws, i) == 0]
+        img = bare_sheet([(sheet / "clips" / t.clip, t.toward) for t in throws], house_name, firsts)
         path.parent.mkdir(exist_ok=True)
+        for old in path.parent.glob(f"{house_name}_v*.png"):
+            old.unlink()
         cv2.imwrite(str(path), img)
     return img
 
@@ -405,6 +438,7 @@ def analyse(sheet: str | Path, throws, i: int) -> dict:
         own = pool.submit(clip, t)
         prev = pool.submit(lambda: clip(p, duration(sheet / "clips" / p.clip) - AFTER_S) if p else None)
         nxt = pool.submit(clip, n, 0.0, float(BEFORE_S))
-        before, after = before_after(own.result(), bare, house, hog, prev.result(), nxt.result())
+        before, after = before_after(own.result(), bare, house, hog, prev.result(), nxt.result(),
+                                     most_before(throws, i))
     return {"hog": hog, "before": [asdict(s) for s in before],
             "after": [asdict(s) for s in after], **explain(before, after, t.colour)}

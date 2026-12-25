@@ -108,6 +108,7 @@ export type Shot = {
   was: (number | null)[]; // for each stone after: the same stone's index before
   gone: number[]; // stones before that are now out of play
   thrown: number | null; // the thrown stone's index after
+  extra: number; // stones after that nothing explains
   sure: boolean;
 };
 

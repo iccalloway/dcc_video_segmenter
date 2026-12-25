@@ -82,8 +82,8 @@ computer.
     `dcc-segment run` or `upload`.
 - **Shots** (experimental) draws the stones in play before and after a throw. Pick a
   game and a throw, then **Analyse this throw** or **Analyse end** (a few seconds per
-  throw). The star is the thrown stone, a faded stone shows where one was moved from,
-  and a ring marks one that went out of play. It says so when the stone that arrived
+  throw). The star is the thrown stone, a faded stone shows where one was before, and
+  stones that went out of play are listed in rings under the sheet. It says so when the stone that arrived
   isn't the colour in the throw list. Only positions before and after are measured
   so far, not paths or collisions.
 

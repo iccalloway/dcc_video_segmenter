@@ -18,6 +18,7 @@ import numpy as np
 
 from .. import shots as S
 from ..io.layout import TARGET_HOUSE
+from ..model import Throw
 
 
 def load(sheet: Path):
@@ -77,6 +78,7 @@ def results(rows, bare, frames, alone=False):
     """(before, after) of every throw. alone: without the neighbouring clips,
     which would make neighbouring throws agree by construction."""
     houses = {h: (S.find_house(b), S.find_hog(b)) for h, b in bare.items()}
+    throws = [Throw(0, r["direction"], stone=int(r["stone"]) if r["stone"] else None) for r in rows]
     follows = set() if alone else set(_pairs(rows))
     out = []
     for i, r in enumerate(rows):
@@ -87,7 +89,8 @@ def results(rows, bare, frames, alone=False):
                     for f in (frames[i][:S.BEFORE_S], frames[i][-S.AFTER_S:])]
         else:
             seen = S.before_after(frames[i], bare[h], house, house.feet(0, hog)[1],
-                                  frames[i - 1] if i - 1 in follows else None, frames[i + 1] if i in follows else None)
+                                  frames[i - 1] if i - 1 in follows else None, frames[i + 1] if i in follows else None,
+                                  S.most_before(throws, i))
         out.append(tuple(seen))
     return out
 

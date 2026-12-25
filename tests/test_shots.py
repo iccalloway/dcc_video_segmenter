@@ -80,6 +80,37 @@ def test_house_hog_line_and_stones_are_found():
     assert all(S.is_stone(s) for s in spots)
 
 
+def test_nothing_is_in_play_before_the_first_throw():
+    bare = picture()
+    house = S.find_house(bare)
+    two = np.stack([picture([(100, 220, RED), (60, 100, YELLOW)])] * 30)
+    assert S.before_after(two, bare, house, 18, most=0)[0] == []
+    assert [len(x) for x in S.before_after(two, bare, house, 18, most=1)] == [1, 2]     # never more than thrown
+    assert [len(x) for x in S.before_after(two, bare, house, 18)] == [2, 2]             # number not known
+
+
+def test_most_stones_before_a_throw():
+    fours = [Throw(t=0, toward=TO, stone=n) for n in range(1, 17)]
+    assert [S.most_before(fours, i) for i in (0, 1, 15)] == [0, 1, 15]
+    doubles = [Throw(t=0, toward=TO, stone=n) for n in range(1, 11)] + [Throw(t=0, toward=TO)]
+    assert [S.most_before(doubles, i) for i in (0, 9, 10)] == [2, 11, None]         # two are placed first
+
+
+def test_empty_sheet_needs_clips_of_an_empty_house(monkeypatch):
+    seen = []
+
+    def overhead(clip, house, start, length, fps=1):
+        seen.append((clip, start))
+        return np.stack([picture()])
+    monkeypatch.setattr(S, "overhead", overhead)
+    monkeypatch.setattr(S, "duration", lambda clip: 30.0)
+    house, other = S.TARGET_HOUSE[TO], "to_window_end"
+    with pytest.raises(ValueError, match="both directions"):
+        S.bare_sheet([(f"a{i}", TO) for i in range(16)], house, ["a0"])           # this house is never empty
+    S.bare_sheet([(f"a{i}", TO) for i in range(16)] + [(f"b{i}", other) for i in range(8)], house, ["a0"])
+    assert ("a0", 0) in seen and ("b3", 26.0) in seen and not any(c == "a5" for c, _ in seen)
+
+
 def test_result_is_tied_to_the_neighbouring_throws():
     t = [Throw(t=10.0 * i, toward=TO, end=1 + i // 3, stone=i % 3 + 1, colour="red") for i in range(6)]
     k = S.key(t, 1)

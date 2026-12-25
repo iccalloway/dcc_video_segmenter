@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, GameSummary, media, Shot, Throw } from "../api";
-import { describe, ShotDiagram } from "../components/ShotDiagram";
+import { describe, describeFully, ShotDiagram } from "../components/ShotDiagram";
 import { fmtDraw, usePoll } from "../util";
 
 /** Which game to look at. */
@@ -117,20 +117,21 @@ export function ShotView({ id }: { id: string }) {
             {shot ? (
               <div>
                 <p className="shot-text">
-                  Thrown stone: {describe(shot).toLowerCase()}
+                  {!shot.sure && <b>Best guess: </b>}{describeFully(shot)}
                   {shot.colour !== shot.listed && (
                     <span className="warn-text"> · The throw list says {shot.listed}, but a {shot.colour} stone arrived.{" "}
                       <a href={`#corrections/${game.id}`}>Correct it</a></span>
                   )}
                   {!shot.sure && (
-                    <span className="warn-text"> · Before and after alone don't settle which stone is which here</span>
+                    <span className="warn-text"> {shot.extra
+                      ? "A stone turned up that this throw doesn't explain."
+                      : "Another stone of the same colour moved too, so which is which isn't certain."}</span>
                   )}
                 </p>
                 <ShotDiagram shot={shot} />
                 <div className="legend shot-legend">
                   <span>★ Thrown stone</span>
-                  <span>Faded: moved from here. The dashed line isn't its actual path.</span>
-                  <span>Ringed: was here, now out of play</span>
+                  <span>Faded: where a stone was before. The dashed line isn't its actual path.</span>
                 </div>
               </div>
             ) : (
