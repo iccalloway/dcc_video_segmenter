@@ -191,17 +191,56 @@ def test_burned_stone_ends_where_it_was_touched():
     bare = picture()
     house = S.find_house(bare)
     hog = house.feet(0, 348)[1]
-    frames = clip([lambda i: (110, 340 - 5 * (i - 100), YELLOW) if 100 <= i < 166 else None])
-    aside, on_it = frames.copy(), frames.copy()
-    for i in range(155, 166):                     # behind the tee a broom comes along with the stone, or stays away from it
-        y = 340 - 5 * (i - 100)
-        cv2.line(on_it[i], (112, y - 8), (165, y - 20), (40, 40, 40), 3)
-        cv2.line(aside[i], (140, y - 8), (165, y - 20), (40, 40, 40), 3)
-    r = P.follow(on_it, bare, house, hog, [], [], "yellow", None, {})
-    touched = house.feet(110, 340 - 5 * 54)
+    def swept(slows, reach):
+        """A stone slides out with a broom beside it from frame 153 on, and may slow down there."""
+        y = lambda i: 340 - 5 * min(i - 100, 53) - slows * max(0, i - 153)
+        out = clip([lambda i: (110, y(i), YELLOW) if 100 <= i and y(i) > 8 else None])
+        for i in range(153, 200):
+            if y(i) > 8:
+                cv2.line(out[i], (110 + reach, int(y(i)) - 8), (165, int(y(i)) - 20), (40, 40, 40), 3)
+        return P.follow(out, bare, house, hog, [], [], "yellow", None, {})
+    r = swept(1.5, 2)
+    touched = house.feet(110, 340 - 5 * 53)
     assert r["thrown_to"]["burned"] and abs(r["thrown_to"]["y"] - touched[1]) < 0.7
     assert min(p["y"] for p in r["moves"][0]["points"]) >= r["thrown_to"]["y"]
-    assert "burned" not in P.follow(aside, bare, house, hog, [], [], "yellow", None, {})["thrown_to"]
+    out = swept(5, 2)["thrown_to"]                # a skip sweeps it out: it carries on as it did
+    assert "burned" not in out and out["over"] == "back"
+    assert "burned" not in swept(5, 30)["thrown_to"]
+
+
+def test_someone_in_red_is_not_followed():
+    bare = picture()
+    house = S.find_house(bare)
+    frames = clip([lambda i: (60, 340 - 5 * (i - 100), RED) if 100 <= i < 160 else None])
+    for i in range(100, 160):
+        cv2.circle(frames[i], (140, 340 - 5 * (i - 100)), 16, (40, 30, 190), -1)
+    walks, slides = P.Track("red", list(range(100, 160)), [house.feet(140, 340 - 5 * k) for k in range(60)]), \
+        P.Track("red", list(range(100, 160)), [house.feet(60, 340 - 5 * k) for k in range(60)])
+    assert P.not_clothes([walks, slides], frames, bare, house) == [slides]
+
+
+def test_graze_that_moves_nothing_is_a_hit():
+    way = P.Track("yellow", list(range(200, 240)), [(1.3, 17 - 0.4 * k) for k in range(40)])
+    def hits(x, track=way):
+        m = P.Move(None, track, 199, None)
+        P._grazes([m], [S.Stone(x, 10, "red")])
+        return m.hits
+    (t, at, which), = hits(0.42)
+    assert which == 0 and abs(t - 217.5) < 1 and abs(np.hypot(at[0] - 0.42, at[1] - 10) - 2 * S.STONE_FT) < 0.01
+    assert hits(0.2) == []                        # it passed just beside it
+    gap = P.Track("yellow", way.t[:8] + way.t[28:], way.p[:8] + way.p[28:])
+    assert hits(0.42, gap) == []                  # nobody saw how close it came
+    stops = P.Track("yellow", list(range(200, 300)), [(1.3, max(10.0, 17 - 0.4 * k) - 0.05 * (k == 90)) for k in range(100)])
+    (t, _, _), = hits(0.42, stops)
+    assert abs(t - 217) < 2                       # it stopped against it: when it came, not some time later
+
+
+def test_stone_lost_until_it_hits_another_is_followed_on():
+    a = P.Track("yellow", list(range(200, 212)), [(1.3, 11 - 0.3 * k) for k in range(12)])
+    b = P.Track("yellow", list(range(224, 250)), [(1.4 + 0.1 * k, 4 - 0.18 * k) for k in range(26)])
+    red = S.Stone(0.65, 2.7, "red")
+    assert P._follow(a, [a, b], 18, [red]).t[-1] == 249
+    assert P._follow(a, [a, b], 18, []).t[-1] == 211
 
 
 def test_stone_cut_off_at_the_back_line_is_found():

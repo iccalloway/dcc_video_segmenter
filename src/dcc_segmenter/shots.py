@@ -27,7 +27,7 @@ import numpy as np
 
 from .io.layout import DELIVERY_HOUSE, HACK_AT_TOP, TARGET_HOUSE, panel_box
 
-VERSION = 11
+VERSION = 12
 SIZE = (1280, 720)          # frames are analysed at this size
 HOUSE_FT = 6.0              # radius of the house (12-foot ring)
 STONE_FT = 0.475            # radius of a stone
@@ -609,7 +609,7 @@ def analyse(sheet: str | Path, throws, i: int) -> dict:
         before, after = before_after(own.result()[::shot_paths.FPS], bare, house, hog, prev.result(), nxt.result(),
                                      most_before(throws, i) == 0)
     most, frames = most_before(throws, i), own.result()
-    ts = shot_paths.tracks(frames, bare, house, 8 * shot_paths.FPS)
+    ts = shot_paths.not_clothes(shot_paths.tracks(frames, bare, house, 8 * shot_paths.FPS), frames, bare, house)
     slow, none = frames[::shot_paths.FPS], most == 0
     head, tail = slow[:BEFORE_S - 5], slow[-6:]
 

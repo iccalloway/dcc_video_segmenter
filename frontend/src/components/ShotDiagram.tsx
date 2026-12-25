@@ -45,7 +45,7 @@ function CrossedOut({ colour, thrown, plain, at }: Mark) {
   return (
     <g role="img" aria-label={`${colour} stone${thrown ? ", the one thrown," : ""} ${at.burned ? "burned" : "out of play"}`}>
       <g transform={`translate(${at.x} ${at.y}) scale(1.25)`}><Stone s={{ x: 0, y: 0, colour }} thrown={thrown} plain={plain} /></g>
-      <g transform={`translate(${at.x} ${at.y}) scale(${R / 10})`}><Cross size={8} colour={at.burned ? "#f4511e" : "#1b1b1b"} /></g>
+      <g transform={`translate(${at.x} ${at.y}) scale(${R / 10})`}><Cross size={8} colour={at.burned ? "#f4511e" : "#4a4a4a"} /></g>
     </g>
   );
 }
@@ -61,7 +61,7 @@ function OutOfFrame({ colour, thrown, plain, at, x, y }: Mark & Point) {
       <circle r={18} fill="#fff" stroke="#4a4a4a" strokeWidth={8} />
       <circle r={18} fill="none" stroke={fill} strokeWidth={6} />
       <g transform={`scale(${10 / R})`}><Stone s={{ x: 0, y: 0, colour }} thrown={thrown} plain={plain} /></g>
-      <Cross size={6.4} colour="#1b1b1b" />
+      <Cross size={6.4} colour="#4a4a4a" />
     </g>
   );
 }

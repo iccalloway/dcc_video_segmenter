@@ -489,12 +489,18 @@ positions where a stone was seen are kept, every half second, without the ones t
 curve to be the stone. Collisions are worked out from the thrown stone on: whichever moving stone was
 within reach of another when that one started to move hit it, at the moment they touched. If the thrown
 stone wasn't seen coming, it must have hit the first one that moved, on the side opposite to where that
-one went. Stones of one
+one went. A stone that comes within touching distance of one that stays put, while it's in view, grazes it: that
+also counts as a hit, since such a push is often too small to measure. Stones of one
 colour that moved are told apart by where their tracks lead; which places are nearest only decides when
 they couldn't be followed.
 Players often stop a stone that's sliding through before the back line. It counts as burned if, behind
-the tee line, something reaching out from it (a broom, a foot) stays with it for four frames, or it
-slides under a player and doesn't come out.
+the tee line, something reaching out from it (a broom, a foot) stays with it for four frames and it slows
+down sharply or turns there for good, or if it slides under a player and doesn't come out where it should.
+A skip who sweeps a stone out stays beside it too, but it carries on as before. A touch that changes
+nothing can't be told from that.
+
+Someone in red can look like a moving stone. Tracks where the red reaches well past the size of a stone
+are dropped.
 
 A stone can also come to rest out of play but still in the picture: at the hog line without having
 cleared it, or just behind the back line. `lying_out` looks for one there with the method for cut-off

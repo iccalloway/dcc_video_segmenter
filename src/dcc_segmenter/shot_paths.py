@@ -126,6 +126,32 @@ def arrived(ts: list[Track], at) -> str | None:
     return max(near, key=lambda t: t.length).colour if near else None
 
 
+def not_clothes(ts: list[Track], frames: np.ndarray, bare: np.ndarray, house: S.House) -> list[Track]:
+    """The tracks without those of someone in red, whose jacket reaches well past
+    the size of a stone. Only a track's first half counts: later on, a skip may
+    be sweeping the stone out."""
+    import cv2
+    r, scale = house.stone, house.r / S.HOUSE_FT
+    n = int(4 * r)
+
+    def spills(f: int, p) -> bool:
+        x, y = p[0] * scale + house.x, p[1] * scale + house.y
+        cut = slice(max(0, int(y) - n), int(y) + n), slice(max(0, int(x) - n), int(x) + n)
+        a, b = frames[f][cut].astype(np.int32), bare[cut].astype(np.int32)
+        red = (a[..., 2] - a[..., :2].max(axis=2) > 45) & (np.abs(a - b).max(axis=2) > 35)
+        yy, xx = np.mgrid[cut[0].start:cut[0].start + a.shape[0], cut[1].start:cut[1].start + a.shape[1]]
+        d = np.hypot(xx - x, yy - y)
+        _, part = cv2.connectedComponents(red.astype(np.uint8))
+        same = np.isin(part, np.setdiff1d(part[d < r * 0.8], [0]))
+        ring = (d > r * 1.15) & (d < r * 2.2)
+        return bool(ring.any() and same[ring].mean() > 0.12)
+
+    def person(t: Track) -> bool:
+        k = np.unique(np.linspace(0, len(t.t) // 2, 15).astype(int))
+        return t.colour == "red" and t.length > MOVED_FT / 2 and float(np.mean([spills(t.t[i], t.p[i]) for i in k])) >= 0.2
+    return [t for t in ts if not person(t)]
+
+
 def _incoming(ts: list[Track], colour: str, hog: float, before: list[S.Stone], rest=None) -> Track | None:
     """The thrown stone coming in: nearly straight down the sheet, which people
     walking or sweeping beside it aren't, unless it ends where the thrown stone
@@ -212,7 +238,8 @@ def _follow(track: Track, among: list[Track], hog: float, others: list[S.Stone])
             if id(t) in used or t.colour != out.colour or not 0 < gap <= (GAP if hit else 4 * GAP) or t.length < MOVED_FT / 2:
                 continue
             far, along, aside, turn, slower = _join(out, t)
-            if slower and hit and far < 2 and turn > 0.2 or _carries_on(out, t):
+            struck = _near(t.p[0], others, 1.8) and turn > 0.2 and 0 < along < np.hypot(*v) * gap + 1.5 and aside < 0.3 + 0.15 * along
+            if slower and (hit and far < 2 and turn > 0.2 or struck) or _carries_on(out, t):      # struck: seen again as it hits
                 nxt.append((aside + 2 * (1 - turn) + 0.02 * gap, t))
         if not nxt:
             return out
@@ -281,15 +308,29 @@ def _burned(track: Track, frames: np.ndarray, bare: np.ndarray, house: S.House, 
     close = [k >= start and p[1] < 1 and S.in_play(*p, hog) and beside(t, p)[0] > TOUCH
              for k, (t, p) in enumerate(zip(track.t, track.p))]
     for k in range(1, len(close)):
-        if len(close[k:k + TOUCHES]) == TOUCHES and all(close[k:k + TOUCHES]) and np.hypot(*(at[k + TOUCHES - 1] - at[k])) > 0.3:
+        if len(close[k:k + TOUCHES]) == TOUCHES and all(close[k:k + TOUCHES]) and np.hypot(*(at[k + TOUCHES - 1] - at[k])) > 0.3 \
+                and _disturbed(track, k):
             return k
     p, v = np.array(track.p[-1]), track.heading()
-    ahead = [(track.t[-1] + i, p + v * i) for i in range(1, FPS)]
-    ahead = [(t, q) for t, q in ahead if t < len(frames) and S.in_play(*q, hog)][:6]
+    ahead = [(track.t[-1] + i, p + v * i) for i in range(1, 2 * FPS)]
+    ahead = [(t, q) for t, q in ahead if t < len(frames) and S.in_play(*q, hog)]
     if p[1] < 0 and S.in_play(*p, hog) and np.hypot(*v) > 0.03 and len(ahead) >= 2 and \
-            np.mean([min(beside(t, q)) > 0.4 for t, q in ahead]) > 0.6:
-        return len(track.p)                      # it went under a player and didn't come out
+            np.mean([min(beside(t, q)) > 0.4 for t, q in ahead[:6]]) > 0.6 and sum(beside(t, q)[1] < 0.2 for t, q in ahead) >= 3:
+        return len(track.p)                      # it went under a player and didn't come out where it should have
     return None
+
+
+def _disturbed(track: Track, k: int) -> bool:
+    """Whether a stone slowed down or turned at about its k-th point, and stayed
+    so, more than one that's left alone does. A skip may sweep it out from right
+    beside it, without touching it."""
+    t, p = np.array(track.t), np.array(track.p)
+    way = lambda i: np.polyfit(t[i], p[i], 1)[0]
+    for j in range(max(5, k - 1), min(k + FPS, len(t) - 5)):
+        v, w = way(slice(max(0, j - 15), j + 1)), way(slice(j, None))
+        if np.hypot(*v) > 0.1 and (np.hypot(*w) < 0.65 * np.hypot(*v) or _unit(v) @ _unit(w) < 0.9):
+            return True
+    return False
 
 
 def _hit(ts: list[Track], stone: S.Stone, others: list[S.Stone]) -> list[Track]:
@@ -410,6 +451,25 @@ def _collisions(moves: list[Move], before: list[S.Stone]):
         left = [x for x in left if x is not m]
 
 
+def _grazes(moves: list[Move], before: list[S.Stone]):
+    """Adds the hits that didn't move the other stone, or too little to tell: the
+    stones came as close as touching while the one passing by was seen."""
+    still = [i for i in range(len(before)) if all(m.stone != i for m in moves)]
+    for m in moves:
+        seen = np.array(m.track.t)
+        t = np.arange(max(m.begin, seen[0]), seen[-1] + 0.1, 0.1)
+        for i in still:
+            if not len(t):
+                continue
+            lay = np.array([before[i].x, before[i].y])
+            d = np.hypot(*(m.at(t) - lay).T)
+            k = int(d.argmin())
+            away = np.nonzero(np.hypot(*(m.at(t[:k + 1]) - m.at(t[k:k + 1])).T) > 0.25)[0]
+            near, k = d[k], int(away[-1]) + 1 if len(away) else 0      # if it stopped there, when it came
+            if near < 0.95 * 2 * S.STONE_FT and np.abs(seen - t[k]).min() <= 3 and (m.stone is None or np.hypot(*(lay - [before[m.stone].x, before[m.stone].y])) > 1.3):
+                m.hits.append((float(t[k]), lay + _unit(m.at(t[k:k + 1])[0] - lay) * 2 * S.STONE_FT, i))
+
+
 def _unseen_hit(moves: list[Move], before: list[S.Stone], rest: S.Stone | None) -> dict | None:
     """Where the thrown stone hit the first one that moved, if it wasn't seen
     coming: nothing else can have. That stone left directly away from it."""
@@ -509,6 +569,7 @@ def follow(frames: np.ndarray, bare: np.ndarray, house: S.House, hog: float, bef
     elif rest is None and not gone and not moved:
         out["thrown_to"] = {"x": 0.0, "y": hog, "dx": 0.0, "dy": 1.0, "short": True}
     _collisions(moves, before)
+    _grazes(moves, before)
     if came is None and (first := _unseen_hit(moves, before, rest)):
         out["moves"].append({"stone": None, "points": [first]})
     out["moves"] += [{"stone": m.stone, "points": _points(m, None if m.stone is None else np.array([before[m.stone].x, before[m.stone].y]))}
