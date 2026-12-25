@@ -161,6 +161,23 @@ def test_exits_are_followed():
     assert r["thrown_to"] is None and r["path"][-1] == [stop.x, stop.y] and gone["x"] > 5.5 and gone["dx"] > 0.7 and gone["dy"] < -0.2
 
 
+def test_burned_stone_ends_where_it_was_touched():
+    bare = picture()
+    house = S.find_house(bare)
+    hog = house.feet(0, 348)[1]
+    frames = clip([lambda i: (110, 340 - 5 * (i - 100), YELLOW) if 100 <= i < 166 else None])
+    aside, on_it = frames.copy(), frames.copy()
+    for i in range(155, 166):                     # behind the tee a broom comes along with the stone, or stays away from it
+        y = 340 - 5 * (i - 100)
+        cv2.line(on_it[i], (112, y - 8), (165, y - 20), (40, 40, 40), 3)
+        cv2.line(aside[i], (140, y - 8), (165, y - 20), (40, 40, 40), 3)
+    r = P.follow(on_it, bare, house, hog, [], [], "yellow", None, [])
+    touched = house.feet(110, 340 - 5 * 54)
+    assert r["thrown_to"]["burned"] and abs(r["thrown_to"]["y"] - touched[1]) < 0.7
+    assert r["path"][-1] == [r["thrown_to"]["x"], r["thrown_to"]["y"]]
+    assert "burned" not in P.follow(aside, bare, house, hog, [], [], "yellow", None, [])["thrown_to"]
+
+
 def test_path_is_smooth_but_for_collisions():
     rng = np.random.default_rng(1)
     y = np.linspace(17, 2, 60)

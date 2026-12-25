@@ -83,7 +83,8 @@ computer.
 - **Shots** (experimental) draws the stones in play before and after a throw. Pick a
   game and a throw, then **Analyse this throw** or **Analyse end** (a few seconds per
   throw). The star is the thrown stone, a faded stone shows where one was before, and
-  a stone that went out of play gets a ring where it left, pointing the way it went. It says so when the stone that arrived
+  a stone that went out of play gets a ring where it left, pointing the way it went. A
+  stone a player touched while it was still sliding is crossed out where it last was. It says so when the stone that arrived
   isn't the colour in the throw list. The line is the thrown stone's path,
   and a zigzag marks each collision.
 

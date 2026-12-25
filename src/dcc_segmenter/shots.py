@@ -27,7 +27,7 @@ import numpy as np
 
 from .io.layout import DELIVERY_HOUSE, HACK_AT_TOP, TARGET_HOUSE, panel_box
 
-VERSION = 6
+VERSION = 7
 SIZE = (1280, 720)          # frames are analysed at this size
 HOUSE_FT = 6.0              # radius of the house (12-foot ring)
 STONE_FT = 0.475            # radius of a stone

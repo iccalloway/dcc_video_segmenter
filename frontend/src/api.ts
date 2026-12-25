@@ -98,7 +98,7 @@ export type LabelProgress = Record<string, { rows: number; checked: number }>;
 
 // Stones before and after a throw (src/dcc_segmenter/shots.py). In feet from the
 // button; y grows towards the hog line the stone came over.
-export type ShotExit = { x: number; y: number; dx: number; dy: number; short?: boolean }; // where, and which way
+export type ShotExit = { x: number; y: number; dx: number; dy: number; short?: boolean; burned?: boolean }; // where, and which way
 export type ShotStone = { x: number; y: number; colour: "red" | "yellow" };
 export type Shot = {
   hog: number;

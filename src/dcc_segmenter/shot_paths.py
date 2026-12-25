@@ -19,6 +19,8 @@ REACH_FT = 1.0              # how far from where it's expected a stone is looked
 CONTRAST = {"red": 12, "yellow": 25}     # how much more colour the handle has than the granite
 FAINT_RED = 4.5
 FAST_FT = 2.2               # the most a stone moves in a frame
+TOUCH = 0.02                # how much of the ring around a stone a broom at it covers, at least
+TOUCHES = 4                 # in a row; anything passing by is gone sooner
 MOVED_FT = 1.5              # a track that covers less than this stood still
 
 
@@ -145,6 +147,35 @@ def _near(p, stones: list[S.Stone], ft: float) -> bool:
     return any(np.hypot(s.x - p[0], s.y - p[1]) < ft for s in stones)
 
 
+def _join(a: Track, b: Track):
+    """How b lies as seen from the end of a: the distance to its start, along and
+    beside a's heading, the cosine of the turn, and whether it's no faster."""
+    v, w, step = a.heading(), b.heading(first=True), np.array(b.p[0]) - a.p[-1]
+    far, along = float(np.hypot(*step)), float(_unit(v) @ step)
+    aside = float(np.sqrt(max(0.0, far ** 2 - along ** 2)))
+    return far, along, aside, float(_unit(v) @ _unit(w)), np.hypot(*w) < 1.4 * np.hypot(*v) + 0.05
+
+
+def _carries_on(a: Track, b: Track) -> bool:
+    """Whether b is a's stone, seen again further on in a straight line."""
+    gap = b.t[0] - a.t[-1]
+    if b.colour != a.colour or not 0 < gap <= 4 * GAP or b.length < MOVED_FT / 2:
+        return False
+    _, along, aside, turn, slower = _join(a, b)
+    return bool(slower and turn > 0.94 and -0.3 < along < np.hypot(*a.heading()) * gap + 1.5 and aside < 0.3 + 0.15 * along)
+
+
+def _stuck(track: Track) -> int:
+    """How many of a track's last points stand still though it was moving well
+    just before; 0 if it didn't stop so suddenly."""
+    p = np.array(track.p)
+    n = int((np.cumprod((np.hypot(*(p - p[-1]).T) < 0.5)[::-1])).sum())
+    if n < 3 or len(p) - n < 5:
+        return 0
+    v = Track(track.colour, track.t[:-n], track.p[:-n]).heading()
+    return n if np.hypot(*v) * (track.t[-1] - track.t[-n]) > 1 else 0
+
+
 def _follow(track: Track, among: list[Track], hog: float, others: list[S.Stone]) -> Track:
     """The track up to where it leaves play, with the ones that carry on where
     it was lost (behind a sweeper, or over paint of its colour). A stone only
@@ -157,18 +188,17 @@ def _follow(track: Track, among: list[Track], hog: float, others: list[S.Stone])
             return Track(out.colour, out.t[:k], out.p[:k])
         v, nxt = out.heading(), []
         hit = _near(out.p[-1], others, 1.8)
+        stuck = _stuck(out)
+        if stuck and not hit:                    # on a foot or a broom, while the stone went on
+            cut = Track(out.colour, out.t[:-stuck], out.p[:-stuck])
+            if any(id(t) not in used and _carries_on(cut, t) for t in among):
+                out, v = cut, cut.heading()
         for t in among:
             gap = t.t[0] - out.t[-1]
             if id(t) in used or t.colour != out.colour or not 0 < gap <= (GAP if hit else 4 * GAP) or t.length < MOVED_FT / 2:
                 continue
-            step = np.array(t.p[0]) - out.p[-1]
-            w, far = t.heading(first=True), float(np.hypot(*step))
-            along = float(_unit(v) @ step)
-            aside = float(np.sqrt(max(0.0, far ** 2 - along ** 2)))
-            turn = float(_unit(v) @ _unit(w))
-            slower = np.hypot(*w) < 1.4 * np.hypot(*v) + 0.05
-            if slower and (hit and far < 2 and turn > 0.2 or
-                           turn > 0.94 and -0.3 < along < np.hypot(*v) * gap + 1 and aside < 0.3 + 0.15 * along):
+            far, along, aside, turn, slower = _join(out, t)
+            if slower and hit and far < 2 and turn > 0.2 or _carries_on(out, t):
                 nxt.append((aside + 2 * (1 - turn) + 0.02 * gap, t))
         if not nxt:
             return out
@@ -190,6 +220,52 @@ def _exit(track: Track, hog: float, others: list[S.Stone]) -> dict | None:
             p = p + v
     d = _unit(v) if np.hypot(*v) > 0.02 else np.array([0.0, -1.0 if p[1] < hog / 2 else 1.0])
     return {"x": round(float(p[0]), 2), "y": round(float(p[1]), 2), "dx": round(float(d[0]), 2), "dy": round(float(d[1]), 2)}
+
+
+def _burned(track: Track, frames: np.ndarray, bare: np.ndarray, house: S.House, hog: float,
+            others: list[S.Stone]) -> int | None:
+    """How many of the track's points come before a player touched the stone, or
+    None. Players often stop or brush out a stone that's sliding through the
+    house before it gets to the back line. Only looked at behind the tee line:
+    in front of it, sweepers are always this close."""
+    import cv2
+    stone, scale = house.stone, house.r / S.HOUSE_FT
+    yy, xx = np.mgrid[:bare.shape[0], :bare.shape[1]]
+    clean = np.ones(bare.shape[:2], bool)
+    for o in others:
+        clean &= np.hypot(xx - o.x * scale - house.x, yy - o.y * scale - house.y) > stone * 1.5
+    empty = cv2.GaussianBlur(bare, (3, 3), 0)
+
+    def beside(frame: int, p) -> tuple[float, float]:
+        """How much of the ring around p is covered by something that reaches
+        further out, as a broom or a player does and a blurred stone doesn't,
+        and how much of p itself isn't the bare sheet."""
+        x, y = p[0] * scale + house.x, p[1] * scale + house.y
+        x0, y0, n = max(0, int(x - 5 * stone)), max(0, int(y - 5 * stone)), int(10 * stone)
+        cut = slice(y0, y0 + n), slice(x0, x0 + n)
+        new = cv2.absdiff(cv2.GaussianBlur(frames[frame][cut], (3, 3), 0), empty[cut]).max(axis=2) > 25
+        d = np.hypot(xx[cut] - x, yy[cut] - y)
+        ring, disc, free = (d > stone * 1.3) & (d < stone * 1.9), d < stone * 0.9, clean[cut]
+        if not disc.any() or (ring & free).sum() < 30:
+            return 0.0, 0.0
+        other = (new & free & (d > stone * 1.3)).astype(np.uint8)
+        _, part = cv2.connectedComponents(cv2.dilate(other, np.ones((3, 3), np.uint8)))      # a broom's handle is thin
+        far = np.setdiff1d(part[(d > stone * 2.5) & (other > 0)], [0])
+        return float((np.isin(part, far) & (other > 0))[ring & free].mean()), float(new[disc].mean())
+    at = np.array(track.p)
+    start = 0 if at[0, 1] > hog - 6 else int((np.hypot(*(at - at[0]).T) < 2.5).sum())      # what hit it is still there
+    close = [k >= start and p[1] < 1 and S.in_play(*p, hog) and beside(t, p)[0] > TOUCH
+             for k, (t, p) in enumerate(zip(track.t, track.p))]
+    for k in range(1, len(close)):
+        if len(close[k:k + TOUCHES]) == TOUCHES and all(close[k:k + TOUCHES]) and np.hypot(*(at[k + TOUCHES - 1] - at[k])) > 0.3:
+            return k
+    p, v = np.array(track.p[-1]), track.heading()
+    ahead = [(track.t[-1] + i, p + v * i) for i in range(1, FPS)]
+    ahead = [(t, q) for t, q in ahead if t < len(frames) and S.in_play(*q, hog)][:6]
+    if p[1] < 0 and S.in_play(*p, hog) and np.hypot(*v) > 0.03 and len(ahead) >= 2 and \
+            np.mean([min(beside(t, q)) > 0.4 for t, q in ahead]) > 0.6:
+        return len(track.p)                      # it went under a player and didn't come out
+    return None
 
 
 def _hit(ts: list[Track], stone: S.Stone) -> Track | None:
@@ -256,13 +332,21 @@ def follow(frames: np.ndarray, bare: np.ndarray, house: S.House, hog: float, bef
     stones of `before` that moved or left play, so that something hit them.
     gone_to, thrown_to: where those stones left play, a position and a
       direction, or None if they weren't followed that far. thrown_to has
-      `short` if the stone never came over the hog line.
+      `short` if the stone never came over the hog line. `burned` if a player
+      touched it while it was sliding: then it's the last place before that.
     path: the thrown stone's, as points; empty if it wasn't seen coming."""
+    def leaves(track, others) -> tuple[Track, dict | None]:
+        k = _burned(track, frames, bare, house, hog, others)
+        if k is None:
+            return track, _exit(track, hog, others)
+        x, y = track.p[k - 1]
+        return Track(track.colour, track.t[:k], track.p[:k]), {
+            "x": round(float(x), 2), "y": round(float(y), 2), "dx": 0.0, "dy": 0.0, "burned": True}
     ts = tracks(frames, bare, house, 8 * FPS)
     left = []
     for i in gone:
         t, others = _hit(ts, before[i]), before[:i] + before[i + 1:]
-        left.append(_exit(_follow(t, ts, hog, others), hog, others) if t else None)
+        left.append(leaves(_follow(t, ts, hog, others), others)[1] if t else None)
     out: dict = {"thrown_to": None, "gone_to": left, "path": []}
     came = _incoming(ts, thrown, hog)
     if came is None:
@@ -271,7 +355,8 @@ def follow(frames: np.ndarray, bare: np.ndarray, house: S.House, hog: float, bef
         return out
     whole, struck = _follow(came, ts, hog, before), [before[i] for i in moved]
     if rest is None:
-        to = out["thrown_to"] = _exit(whole, hog, before)
+        whole, to = leaves(whole, before)
+        out["thrown_to"] = to
         out["path"] = _path(whole, (to["x"], to["y"]) if to else None, struck)
     else:
         end = (rest.x, rest.y)

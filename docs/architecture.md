@@ -480,6 +480,9 @@ end's last throw, it's in play if another stone moved.
 (a coloured handle in granite, or on paint just a stone-sized change from the empty sheet) are
 linked into tracks. Away from other stones a track has to carry on straight. The path drawn is a
 smooth curve through the track, with a corner only where the stone hit another.
+Players often stop a stone that's sliding through before the back line. It counts as burned if, behind
+the tee line, something reaching out from it (a broom, a foot) stays with it for four frames, or it
+slides under a player and doesn't come out.
 
 Positions are in feet from the button, so paths and collisions can be added to the same result.
 

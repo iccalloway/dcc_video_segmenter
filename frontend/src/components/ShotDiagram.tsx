@@ -37,6 +37,20 @@ function OutOfPlay({ colour, thrown, at, x, y }: Out & { at: ShotExit; x: number
   );
 }
 
+/** A stone a player touched while it was sliding: crossed out where it last was before that. */
+function Burned({ colour, thrown, at }: Out & { at: ShotExit }) {
+  const cross = "M-17 -17L17 17M17 -17L-17 17";
+  return (
+    <g role="img" aria-label={`${colour} stone${thrown ? ", the one thrown," : ""} burned`}>
+      <g transform={`translate(${at.x} ${at.y}) scale(1.25)`}><Stone s={{ x: 0, y: 0, colour }} thrown={thrown} /></g>
+      <g transform={`translate(${at.x} ${at.y}) scale(${R / 10})`} fill="none" strokeLinecap="round">
+        <path d={cross} stroke="#fff" strokeWidth={4.4} />
+        <path d={cross} stroke="#1b1b1b" strokeWidth={2.4} />
+      </g>
+    </g>
+  );
+}
+
 interface Point { x: number; y: number }
 
 /** A collision: where a stone at `from` was hit, given that it left towards `to`,
@@ -107,7 +121,8 @@ export function ShotDiagram({ shot }: { shot: Shot }) {
   ];
   const last = shot.path[shot.path.length - 1];
   const end = shot.thrown !== null ? shot.after[shot.thrown] : last ? { x: last[0], y: last[1] } : { x: 0, y: 0 };
-  const rings = place(out, shot.hog, shot.after);
+  const burned = out.flatMap((o) => (o.at?.burned ? [{ ...o, at: o.at }] : []));
+  const rings = place(out.filter((o) => !o.at?.burned), shot.hog, [...shot.after, ...burned.map((o) => ({ ...o.at, colour: o.colour }))]);
   const ring = rings.find((o) => o.thrown);         // the path ends at its ring
   const line = ring ? [...shot.path.filter(([x, y]) => y > -5.5 && Math.abs(x) < 5.9 && Math.hypot(x - ring.x, y - ring.y) > 1.3),
     [ring.x, ring.y]] : shot.path;
@@ -137,6 +152,14 @@ export function ShotDiagram({ shot }: { shot: Shot }) {
           ))}
           {shot.after.map((s, i) => <Stone key={i} s={s} thrown={i === shot.thrown} />)}
           {hits.map((h, i) => <Hit key={`h${i}`} {...h} clear={end} hog={shot.hog} />)}
+          {burned.map((o, i) => (
+            <g key={`b${i}`}>
+              {o.from && (
+                <line x1={o.from.x} y1={o.from.y} x2={o.at.x} y2={o.at.y} strokeWidth={0.1} strokeDasharray=".3 .2" stroke={ink(o.colour)} />
+              )}
+              <Burned {...o} />
+            </g>
+          ))}
           {rings.map((o, i) => (
             <g key={`o${i}`}>
               {o.from && (
@@ -166,7 +189,8 @@ function movedCount(shot: Shot): number {
 /** What the throw did, for the list. */
 export function describe(shot: Shot): string {
   const n = movedCount(shot);
-  const parts = [shot.thrown !== null ? "In play" : shot.thrown_to?.short ? "Hogged" : "Out of play"];
+  const parts = [shot.thrown !== null ? "In play" : shot.thrown_to?.short ? "Hogged"
+    : shot.thrown_to?.burned ? "Burned" : "Out of play"];
   if (n) parts.push(`${n} moved`);
   if (shot.gone.length) parts.push(`${shot.gone.length} removed`);
   return parts.join(" · ") + (shot.sure ? "" : " (?)");
@@ -174,11 +198,13 @@ export function describe(shot: Shot): string {
 
 /** The same in full sentences. */
 export function describeFully(shot: Shot): string {
-  const n = movedCount(shot), gone = shot.gone.length;
+  const n = movedCount(shot), burned = shot.gone_to.filter((t) => t?.burned).length, gone = shot.gone.length - burned;
   const first = `The thrown ${shot.colour} stone ${shot.thrown !== null ? "stayed in play"
-    : shot.thrown_to?.short ? "didn't reach the hog line" : "went out of play"}.`;
+    : shot.thrown_to?.short ? "didn't reach the hog line"
+    : shot.thrown_to?.burned ? "was burned" : "went out of play"}.`;
   if (!shot.before.length) return `${first} No other stones were in play.`;
-  if (!n && !gone) return `${first} No other stone moved.`;
-  const others = [n && `${n} other${n > 1 ? "s" : ""} moved`, gone && `${gone} other${gone > 1 ? "s" : ""} went out of play`];
+  if (!n && !gone && !burned) return `${first} No other stone moved.`;
+  const others = [n && `${n} other${n > 1 ? "s" : ""} moved`, gone && `${gone} other${gone > 1 ? "s" : ""} went out of play`,
+    burned && `${burned} other${burned > 1 ? "s were" : " was"} burned`];
   return `${first} ${others.filter(Boolean).join(", ")}.`;
 }

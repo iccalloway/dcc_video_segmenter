@@ -141,6 +141,7 @@ export function ShotView({ id }: { id: string }) {
                     </svg> Collision
                   </span>
                   <span>◎ Out of play, pointing the way it went</span>
+                  <span>✕ Burned: a player touched it while it was sliding</span>
                   <span>Faded: where a stone was before. The dashed line to where it went is simplified.</span>
                 </div>
               </div>
