@@ -1,14 +1,14 @@
 import { ReactNode } from "react";
-import { Shot, ShotExit, ShotStone } from "../api";
+import { Shot, ShotExit, ShotMove, ShotStone } from "../api";
 
 // Drawn in feet with the button at (0, 0), so the stones and rings are to scale.
 const R = 0.475;
 const STAR = "M0 -6.5L1.6 -2.3L6.2 -2L2.7 .9L3.8 5.3L0 2.8L-3.8 5.3L-2.7 .9L-6.2 -2L-1.6 -2.3Z";
 
-function Stone({ s, thrown, ghost }: { s: ShotStone; thrown?: boolean; ghost?: boolean }) {
+function Stone({ s, thrown, faded = 1 }: { s: ShotStone; thrown?: boolean; faded?: number }) {
   const red = s.colour === "red";
   return (
-    <g transform={`translate(${s.x} ${s.y}) scale(${R / 10})`} opacity={ghost ? 0.35 : 1}>
+    <g transform={`translate(${s.x} ${s.y}) scale(${R / 10})`} opacity={faded}>
       <circle r={10} fill="#4a4a4a" />
       <circle r={thrown ? 8.5 : 7.5} fill={red ? "#d0352b" : "#f5c21b"} />
       {thrown
@@ -18,7 +18,7 @@ function Stone({ s, thrown, ghost }: { s: ShotStone; thrown?: boolean; ghost?: b
   );
 }
 
-interface Out { from?: ShotStone; colour: ShotStone["colour"]; thrown: boolean; at: ShotExit | null }
+interface Out { i: number | null; from?: ShotStone; colour: ShotStone["colour"]; thrown: boolean; at: ShotExit | null }
 
 const ink = (c: ShotStone["colour"]) => (c === "red" ? "#a3241c" : "#a87900");
 
@@ -44,8 +44,8 @@ function Burned({ colour, thrown, at }: Out & { at: ShotExit }) {
     <g role="img" aria-label={`${colour} stone${thrown ? ", the one thrown," : ""} burned`}>
       <g transform={`translate(${at.x} ${at.y}) scale(1.25)`}><Stone s={{ x: 0, y: 0, colour }} thrown={thrown} /></g>
       <g transform={`translate(${at.x} ${at.y}) scale(${R / 10})`} fill="none" strokeLinecap="round">
-        <path d={cross} stroke="#fff" strokeWidth={4.4} />
-        <path d={cross} stroke="#1b1b1b" strokeWidth={2.4} />
+        <path d={cross} stroke="#fff" strokeWidth={7} />
+        <path d={cross} stroke="#f4511e" strokeWidth={4.4} />
       </g>
     </g>
   );
@@ -53,21 +53,62 @@ function Burned({ colour, thrown, at }: Out & { at: ShotExit }) {
 
 interface Point { x: number; y: number }
 
-/** A collision: where a stone at `from` was hit, given that it left towards `to`,
- *  directly away from the stone that hit it. Drawn beside it, away from `clear`. */
-function Hit({ from, to, clear, hog }: { from: Point; to: Point; clear: Point; hog: number }) {
-  const d = Math.hypot(to.x - from.x, to.y - from.y) || 1;
-  const [ux, uy] = [(to.x - from.x) / d, (to.y - from.y) / d];
-  const [x, y] = [from.x - ux * R, from.y - uy * R];
-  const side = -uy * (clear.x - x) + ux * (clear.y - y) > 0 ? -1 : 1;
-  const mid = Math.atan2(ux * side, -uy * side);
-  const zigzag = Array.from({ length: 9 }, (_, i) => {
-    const a = mid + (i / 8 - 0.5) * 2.1, r = i % 2 ? 1.85 : 1.1;
-    return [x + r * Math.cos(a), y + r * Math.sin(a)];
+/** A mark where two stones touched. */
+function Hit({ x, y }: Point) {
+  const points = Array.from({ length: 16 }, (_, i) => {
+    const a = (i * Math.PI) / 8, r = i % 2 ? 0.16 : 0.36;
+    return `${(x + r * Math.cos(a)).toFixed(2)},${(y + r * Math.sin(a)).toFixed(2)}`;
   });
-  const up = Math.max(0, Math.max(...zigzag.map((p) => p[1])) - hog + 0.1);      // not over the hog line
-  const points = zigzag.map(([px, py]) => `${px.toFixed(2)},${(py - up).toFixed(2)}`);
-  return <polyline className="hit" points={points.join(" ")} fill="none" stroke="#1b1b1b" strokeWidth={0.17} strokeLinejoin="miter" />;
+  return <polygon className="hit" points={points.join(" ")} fill="#1b1b1b" stroke="#fff" strokeWidth={0.06} />;
+}
+
+const far = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+
+const arrowRoom = (from: Point, to: Point, short: number) => far(from, to) - R - short - 0.2;
+
+/** From the edge of a stone at `from` to just short of one at `to`. */
+function Arrow({ from, to, colour, unseen, short }: { from: Point; to: Point; colour: ShotStone["colour"]; unseen?: boolean; short: number }) {
+  const length = arrowRoom(from, to, short);
+  const head = Math.min(0.5, length);
+  return (
+    <g transform={`translate(${from.x} ${from.y}) rotate(${(Math.atan2(to.y - from.y, to.x - from.x) * 180) / Math.PI}) translate(${R + 0.1} 0)`}
+      className={unseen ? "arrow unseen" : "arrow"}>
+      {length > head && <line x2={length - head} stroke={ink(colour)} strokeWidth={0.13} strokeDasharray={unseen ? ".3 .2" : undefined} />}
+      <path d={`M${length - head} -.24L${length} 0L${length - head} .24Z`} fill={ink(colour)} />
+    </g>
+  );
+}
+
+interface Step extends Point { t?: number; hit?: number; key?: boolean }
+
+/** A stone's way: faded where it was seen, clearer where it lay and where it hit
+ *  another. Arrows leave those places, and bridge stretches where it wasn't seen. */
+function Trail({ colour, move, from, to, room }: { colour: ShotStone["colour"]; move?: ShotMove; from?: Point; to?: Point; room: number }) {
+  const points: Step[] = move?.points ?? [];
+  const keys: Step[] = [...(from ? [{ ...from, key: true }] : []), ...points.filter((p) => p.hit !== undefined).map((p) => ({ ...p, key: true }))];
+  const steps: Step[] = from ? [keys[0]] : [];
+  for (const p of points) {
+    if (p.hit !== undefined) steps.push({ ...p, key: true });
+    else if (keys.every((k) => far(k, p) > 1.05) && (!to || far(to, p) > room + R + 0.1)
+      && (!steps.length || far(steps[steps.length - 1], p) > 1.05)) steps.push(p);
+  }
+  const seen = steps.length;
+  let due = true;                                  // an arrow, at the first step with room for one
+  if (to) steps.push(to);
+  return (
+    <>
+      {steps.slice(0, seen).map((p, i) => <Stone key={i} s={{ x: p.x, y: p.y, colour }} faded={p.key ? 0.55 : 0.22} />)}
+      {steps.slice(1).map((p, i) => {
+        const a = steps[i], last = i + 1 === seen;
+        const unseen = far(a, p) > 2.5 && (p.t === undefined || a.t === undefined || p.t - a.t > 1.2);
+        const short = last ? room : R;
+        due ||= !!a.key || unseen;
+        if (!due || arrowRoom(a, p, short) < 0.35) return null;
+        due = false;
+        return <Arrow key={i} from={a} to={p} colour={colour} unseen={unseen} short={short} />;
+      })}
+    </>
+  );
 }
 
 /** Keeps the rings inside the sheet, and off each other and the stones in play. */
@@ -109,23 +150,26 @@ export function ShotDiagram({ shot }: { shot: Shot }) {
     const w = shot.was[i];
     if (w === null) return [];
     const b = shot.before[w];
-    return Math.hypot(b.x - s.x, b.y - s.y) >= 0.4 ? [{ from: b, to: s }] : [];
+    return Math.hypot(b.x - s.x, b.y - s.y) >= 0.4 ? [{ i: w, from: b, to: s }] : [];
   });
   const out: Out[] = [
-    ...shot.gone.map((i, k) => ({ from: shot.before[i], colour: shot.before[i].colour, thrown: false, at: shot.gone_to[k] })),
-    ...(shot.thrown === null ? [{ colour: shot.colour, thrown: true, at: shot.thrown_to }] : []),
+    ...shot.gone.map((i, k) => ({ i, from: shot.before[i], colour: shot.before[i].colour, thrown: false, at: shot.gone_to[k] })),
+    ...(shot.thrown === null ? [{ i: null, colour: shot.colour, thrown: true, at: shot.thrown_to }] : []),
   ];
-  const hits: { from: Point; to: Point }[] = [
-    ...moved,
-    ...shot.gone.flatMap((i, k) => { const to = shot.gone_to[k]; return to ? [{ from: shot.before[i], to }] : []; }),
-  ];
-  const last = shot.path[shot.path.length - 1];
-  const end = shot.thrown !== null ? shot.after[shot.thrown] : last ? { x: last[0], y: last[1] } : { x: 0, y: 0 };
+  const move = (i: number | null) => shot.moves.find((m) => m.stone === i);
+  const hits = shot.moves.flatMap((m) => m.points.flatMap((p) => {
+    const other = p.hit === undefined ? null : shot.before[p.hit];
+    return other ? [{ x: (p.x + other.x) / 2, y: (p.y + other.y) / 2 }] : [];
+  }));
   const burned = out.flatMap((o) => (o.at?.burned ? [{ ...o, at: o.at }] : []));
   const rings = place(out.filter((o) => !o.at?.burned), shot.hog, [...shot.after, ...burned.map((o) => ({ ...o.at, colour: o.colour }))]);
-  const ring = rings.find((o) => o.thrown);         // the path ends at its ring
-  const line = ring ? [...shot.path.filter(([x, y]) => y > -5.5 && Math.abs(x) < 5.9 && Math.hypot(x - ring.x, y - ring.y) > 1.3),
-    [ring.x, ring.y]] : shot.path;
+  const trails = [
+    ...moved.map(({ from, to, i }) => ({ colour: to.colour, move: move(i), from, to, room: R })),
+    ...(shot.thrown === null ? [] : [{ colour: shot.colour, move: move(null), to: shot.after[shot.thrown], room: R }]),
+    ...rings.map((o) => ({ colour: o.colour, move: move(o.i), from: o.from, to: { x: o.x, y: o.y }, room: 0.95 })),
+    ...burned.map((o) => ({ colour: o.colour, move: move(o.i), from: o.from, to: o.at, room: 0.75 })),
+    ...out.filter((o) => !o.at).map((o) => ({ colour: o.colour, move: move(o.i), from: o.from, room: 0 })),
+  ];
   const lost = out.filter((o) => !o.at);
   return (
     <div className="shot">
@@ -138,36 +182,11 @@ export function ShotDiagram({ shot }: { shot: Shot }) {
       <figure>
         <figcaption><b>After</b> <span className="muted">{count(shot.after)}</span></figcaption>
         <Sheet hog={shot.hog} label={`After: ${count(shot.after)}`}>
-          {shot.path.length > 1 && (
-            <polyline points={line.map(([x, y]) => `${x},${Math.min(shot.hog, y)}`).join(" ")} fill="none"
-              stroke={ink(shot.colour)} strokeWidth={0.14} strokeLinejoin="round" />
-          )}
-          {shot.gone.map((i) => <Stone key={`g${i}`} s={shot.before[i]} ghost />)}
-          {moved.map(({ from, to }, i) => (
-            <g key={`m${i}`}>
-              <Stone s={from} ghost />
-              <line x1={from.x} y1={from.y} x2={to.x} y2={to.y} strokeWidth={0.1} strokeDasharray=".3 .2"
-                stroke={ink(to.colour)} />
-            </g>
-          ))}
+          {trails.map((t, i) => <Trail key={`t${i}`} {...t} />)}
           {shot.after.map((s, i) => <Stone key={i} s={s} thrown={i === shot.thrown} />)}
-          {hits.map((h, i) => <Hit key={`h${i}`} {...h} clear={end} hog={shot.hog} />)}
-          {burned.map((o, i) => (
-            <g key={`b${i}`}>
-              {o.from && (
-                <line x1={o.from.x} y1={o.from.y} x2={o.at.x} y2={o.at.y} strokeWidth={0.1} strokeDasharray=".3 .2" stroke={ink(o.colour)} />
-              )}
-              <Burned {...o} />
-            </g>
-          ))}
-          {rings.map((o, i) => (
-            <g key={`o${i}`}>
-              {o.from && (
-                <line x1={o.from.x} y1={o.from.y} x2={o.x} y2={o.y} strokeWidth={0.1} strokeDasharray=".3 .2" stroke={ink(o.colour)} />
-              )}
-              <OutOfPlay {...o} />
-            </g>
-          ))}
+          {burned.map((o, i) => <Burned key={`b${i}`} {...o} />)}
+          {rings.map((o, i) => <OutOfPlay key={`o${i}`} {...o} />)}
+          {hits.map((h, i) => <Hit key={`h${i}`} {...h} />)}
         </Sheet>
         {lost.length > 0 && (
           <p className="muted small">

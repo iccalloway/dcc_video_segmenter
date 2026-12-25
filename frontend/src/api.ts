@@ -99,6 +99,10 @@ export type LabelProgress = Record<string, { rows: number; checked: number }>;
 // Stones before and after a throw (src/dcc_segmenter/shots.py). In feet from the
 // button; y grows towards the hog line the stone came over.
 export type ShotExit = { x: number; y: number; dx: number; dy: number; short?: boolean; burned?: boolean }; // where, and which way
+export type ShotMove = {
+  stone: number | null; // its index in `before`; null for the thrown one
+  points: { x: number; y: number; t: number; hit?: number }[]; // where it was seen; `hit`: it touched that stone here
+};
 export type ShotStone = { x: number; y: number; colour: "red" | "yellow" };
 export type Shot = {
   hog: number;
@@ -107,7 +111,7 @@ export type Shot = {
   before: ShotStone[];
   after: ShotStone[];
   was: (number | null)[]; // for each stone after: the same stone's index before
-  path: [number, number][]; // the thrown stone's; empty if it wasn't seen coming
+  moves: ShotMove[]; // of the stones that were seen moving
   thrown_to: ShotExit | null; // where the thrown stone left play
   gone_to: (ShotExit | null)[]; // and those in `gone`
   gone: number[]; // stones before that are now out of play

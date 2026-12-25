@@ -134,15 +134,17 @@ export function ShotView({ id }: { id: string }) {
                 </p>
                 <ShotDiagram shot={shot} />
                 <div className="legend shot-legend">
-                  <span>★ Thrown stone, and its path</span>
+                  <span>★ Thrown stone</span>
                   <span>
-                    <svg viewBox="0 0 26 12" width="26" height="12" aria-hidden="true">
-                      <polyline points="1,10 6,2 9,9 14,1 17,9 22,3 25,10" fill="none" stroke="currentColor" strokeWidth="1.8" />
+                    <svg viewBox="-.5 -.5 1 1" width="14" height="14" aria-hidden="true">
+                      <polygon fill="currentColor" points={Array.from({ length: 16 }, (_, i) =>
+                        [Math.cos, Math.sin].map((f) => f((i * Math.PI) / 8) * (i % 2 ? 0.2 : 0.46)).join()).join(" ")} />
                     </svg> Collision
                   </span>
                   <span>◎ Out of play, pointing the way it went</span>
-                  <span>✕ Burned: a player touched it while it was sliding</span>
-                  <span>Faded: where a stone was before. The dashed line to where it went is simplified.</span>
+                  <span><b className="burn">✕</b> Burned: a player touched it while it was sliding</span>
+                  <span>Faded: where a stone was seen, at most every half second. Clearer where it lay or hit another.</span>
+                  <span>Dashed: it wasn't seen on the way.</span>
                 </div>
               </div>
             ) : (

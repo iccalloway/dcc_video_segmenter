@@ -27,7 +27,7 @@ import numpy as np
 
 from .io.layout import DELIVERY_HOUSE, HACK_AT_TOP, TARGET_HOUSE, panel_box
 
-VERSION = 8
+VERSION = 9
 SIZE = (1280, 720)          # frames are analysed at this size
 HOUSE_FT = 6.0              # radius of the house (12-foot ring)
 STONE_FT = 0.475            # radius of a stone
@@ -383,6 +383,42 @@ def explain(before: list[Stone], after: list[Stone], listed: str) -> dict:
     return {**out, "colour": colour, "listed": listed}
 
 
+def retrace(result: dict, before: list[Stone], after: list[Stone], ends: dict) -> dict:
+    """explain's result, with stones of one colour that moved told apart by where
+    they were seen going, not by which places are nearest. ends: where each
+    stone of `before`, or the thrown one (None), may have gone."""
+    was, thrown, sure = list(result["was"]), result["thrown"], result["sure"]
+    for c in COLOURS:
+        still = {w for a, w in zip(after, was) if w is not None and np.hypot(a.x - before[w].x, a.y - before[w].y) < SAME_FT}
+        to = [j for j, a in enumerate(after) if a.colour == c and was[j] not in still and (was[j] is not None or j == thrown)]
+        of = [i for i, b in enumerate(before) if b.colour == c and i not in still] + [None] * (c == result["colour"])
+        if len(of) < 2 or not to:
+            continue
+        pairs = sorted((float(np.hypot(after[j].x - e[0], after[j].y - e[1])), n, j)
+                       for n, i in enumerate(of) for e in ends.get(i, []) for j in to)
+        now: dict = {}                           # place after: index in `of`
+        for d, n, j in pairs:
+            if d < 0.7 and j not in now and n not in now.values():
+                now[j] = n
+        if not now:
+            continue
+        seen = len(now) == len(to)
+        for j in to:                             # the others stay as they were, if they can
+            n = of.index(was[j])
+            if j not in now and n not in now.values():
+                now[j] = n
+        for j in to:
+            free = [n for n in range(len(of)) if n not in now.values()]
+            if j not in now and free:
+                now[j] = min(free, key=lambda n: 99 if of[n] is None else np.hypot(before[of[n]].x - after[j].x, before[of[n]].y - after[j].y))
+        for j in to:
+            was[j] = of[now[j]]
+        if None in of:
+            thrown = next((j for j in to if was[j] is None), None)
+            sure = sure or seen and not result["extra"]
+    return {**result, "was": was, "thrown": thrown, "sure": sure, "gone": [i for i in range(len(before)) if i not in was]}
+
+
 # ---------------------------------------------------------------- a game
 # The overhead picture ends just behind the back line, so of a stone that bites
 # the line from behind only part shows, sometimes without any of its handle.
@@ -553,9 +589,10 @@ def analyse(sheet: str | Path, throws, i: int) -> dict:
         stayed = [s.colour for s in before if np.hypot(s.x - x, s.y - y) < SAME_FT]
         after.append(Stone(x, y, c or (stayed[0] if stayed else shot_paths.arrived(ts, (x, y)) or t.colour)))
     result = explain(before, after, t.colour)
+    result = retrace(result, before, after, {i: shot_paths.went(ts, before, i, result["colour"], hog) for i in [None, *range(len(before))]})
     rest = None if result["thrown"] is None else after[result["thrown"]]
-    moved = result["gone"] + [w for a, w in zip(after, result["was"])
-                              if w is not None and np.hypot(a.x - before[w].x, a.y - before[w].y) >= SAME_FT]
+    moved = {w: a for a, w in zip(after, result["was"])
+             if w is not None and np.hypot(a.x - before[w].x, a.y - before[w].y) >= SAME_FT}
     moves = shot_paths.follow(frames, bare, house, hog, before, result["gone"], result["colour"], rest, moved, ts)
     too_many = most is not None and (len(before) > most or len(after) > most + 1)
     return {"hog": hog, "too_many": too_many, "before": [asdict(s) for s in before],

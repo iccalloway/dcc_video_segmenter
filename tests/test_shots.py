@@ -147,18 +147,23 @@ def test_exits_are_followed():
     house = S.find_house(bare)
     hog = house.feet(0, 348)[1]
     through = clip([lambda i: (110, 340 - 5 * (i - 100), YELLOW) if 100 <= i < 166 else None])
-    r = P.follow(through, bare, house, hog, [], [], "yellow", None, [])
+    r = P.follow(through, bare, house, hog, [], [], "yellow", None, {})
     out = r["thrown_to"]
-    assert r["path"][0][1] > 14 and np.ptp([x for x, _ in r["path"]]) < 0.2       # straight from the hog line
+    seen = r["moves"][0]["points"]
+    assert r["moves"][0]["stone"] is None and seen[0]["y"] > 14 and np.ptp([p["x"] for p in seen]) < 0.2       # straight from the hog line
+    assert {round(b["t"] - a["t"], 1) for a, b in zip(seen, seen[1:])} <= {0.4, 0.5, 0.6}
     assert out["y"] < -5 and abs(out["x"] - house.feet(110, 0)[0]) < 0.5 and out["dy"] < -0.9 and not out.get("short")
     # a red stone at (100, 220) is hit and leaves to the right; the yellow one stays where it hit
     hit = clip([lambda i: (100, 340 - 5 * min(i - 100, 21), YELLOW) if i >= 100 else None,
                 lambda i: (100, 220, RED) if i < 121 else (100 + 4 * (i - 121), 220 - 2 * (i - 121), RED) if i < 141 else None])
     lay = S.Stone(*house.feet(100, 220), "red")
     stop = S.Stone(*house.feet(100, 235), "yellow")
-    r = P.follow(hit, bare, house, hog, [lay], [0], "yellow", stop, [0])
+    r = P.follow(hit, bare, house, hog, [lay], [0], "yellow", stop, {})
     gone = r["gone_to"][0]
-    assert r["thrown_to"] is None and r["path"][-1] == [stop.x, stop.y] and gone["x"] > 5.5 and gone["dx"] > 0.7 and gone["dy"] < -0.2
+    assert r["thrown_to"] is None and gone["x"] > 5.5 and gone["dx"] > 0.7 and gone["dy"] < -0.2
+    touch = [(m["stone"], p) for m in r["moves"] for p in m["points"] if "hit" in p]
+    assert len(touch) == 1 and touch[0][0] is None and touch[0][1]["hit"] == 0 and abs(touch[0][1]["t"] - 12.1) < 0.4
+    assert abs(np.hypot(touch[0][1]["x"] - lay.x, touch[0][1]["y"] - lay.y) - 2 * S.STONE_FT) < 0.05
 
 
 def test_burned_stone_ends_where_it_was_touched():
@@ -171,11 +176,11 @@ def test_burned_stone_ends_where_it_was_touched():
         y = 340 - 5 * (i - 100)
         cv2.line(on_it[i], (112, y - 8), (165, y - 20), (40, 40, 40), 3)
         cv2.line(aside[i], (140, y - 8), (165, y - 20), (40, 40, 40), 3)
-    r = P.follow(on_it, bare, house, hog, [], [], "yellow", None, [])
+    r = P.follow(on_it, bare, house, hog, [], [], "yellow", None, {})
     touched = house.feet(110, 340 - 5 * 54)
     assert r["thrown_to"]["burned"] and abs(r["thrown_to"]["y"] - touched[1]) < 0.7
-    assert r["path"][-1] == [r["thrown_to"]["x"], r["thrown_to"]["y"]]
-    assert "burned" not in P.follow(aside, bare, house, hog, [], [], "yellow", None, [])["thrown_to"]
+    assert min(p["y"] for p in r["moves"][0]["points"]) >= r["thrown_to"]["y"]
+    assert "burned" not in P.follow(aside, bare, house, hog, [], [], "yellow", None, {})["thrown_to"]
 
 
 def test_stone_cut_off_at_the_back_line_is_found():
@@ -198,34 +203,68 @@ def test_stone_cut_off_at_the_back_line_is_found():
     assert S.on_back_line(np.stack([shoe] * 6), np.stack([shoe] * 6), b, h, []) is None
 
 
-def test_path_is_smooth_but_for_collisions():
+def test_strays_are_left_out():
     rng = np.random.default_rng(1)
     y = np.linspace(17, 2, 60)
     curl = np.stack([1 + 0.008 * (17 - y) ** 2, y], axis=1)
-    seen = curl + rng.normal(0, 0.12, curl.shape)
-    seen[20:24, 0] += 1                           # a broom beside it
-    end = tuple(curl[-1])
-    path = np.array(P._path(P.Track("red", list(range(60)), [tuple(p) for p in seen]), end, []))
-    assert np.abs(path[:, 0] - (1 + 0.008 * (17 - path[:, 1]) ** 2)).max() < 0.2
-    turns = np.diff(np.unwrap(np.arctan2(*np.diff(path, axis=0).T)))
-    assert np.abs(turns).max() < 0.1
-    # the same stone hits one at the end of its curve, and rolls to the right
-    roll = curl[-1] + np.linspace(0, 1, 20)[1:, None] * [4, -1]
-    t = P.Track("red", list(range(79)), [tuple(p) for p in np.concatenate([seen, roll + rng.normal(0, 0.05, roll.shape)])])
-    path = np.array(P._path(t, tuple(roll[-1]), [S.Stone(curl[-1][0] - 0.5, 1.2, "yellow")]))
-    turns = np.abs(np.diff(np.unwrap(np.arctan2(*np.diff(path, axis=0).T))))
-    k = int(turns.argmax())
-    assert turns[k] > 0.7 and np.hypot(*(path[k + 1] - curl[-1])) < 0.6 and np.delete(turns, k).max() < 0.2
+    seen = curl + rng.normal(0, 0.1, curl.shape)
+    seen[20:24, 0] += 1.2                         # a broom beside it
+    assert np.nonzero(P._strays(seen, None, curl[-1]))[0].tolist() == [20, 21, 22, 23]
+
+
+def test_who_hit_whom():
+    # the thrown stone hits stone 0, which goes on to hit stone 1; stone 2 isn't in the way
+    line = lambda a, b, t0, t1: ([*range(t0, t1 + 1)], [tuple(p) for p in np.linspace(a, b, t1 - t0 + 1)])
+    before = [S.Stone(0, 6, "red"), S.Stone(0, 1, "red"), S.Stone(3, 3, "yellow")]
+    moves = [P.Move(None, P.Track("yellow", *line((0, 17), (0, 7), 100, 120)), 99, None),
+             P.Move(1, P.Track("red", *line((0, 1), (0, -5), 129, 150)), 129, None),
+             P.Move(0, P.Track("red", *line((0, 6), (0, 2), 120, 130)), 120, None)]
+    P._collisions(moves, before)
+    assert [[h[2] for h in m.hits] for m in moves] == [[0], [], [1]]
+    assert abs(moves[2].hits[0][1][1] - 1.95) < 0.05
+
+
+def test_touching_stones_pass_a_hit_on():
+    line = lambda a, b, t0, t1: ([*range(t0, t1 + 1)], [tuple(p) for p in np.linspace(a, b, t1 - t0 + 1)])
+    before = [S.Stone(0.9, 1.9, "yellow"), S.Stone(0.4, 2.9, "yellow")]
+    moves = [P.Move(0, P.Track("yellow", *line((0.9, 1.9), (5, -6), 120, 140)), 120, None),
+             P.Move(1, P.Track("yellow", *line((0.4, 2.9), (-0.7, 1.7), 120, 140)), 120, None),
+             P.Move(None, P.Track("red", *line((0.1, 14), (0.1, 3.7), 100, 120)), 99, None)]
+    P._collisions(moves, before)
+    assert [[h[2] for h in m.hits] for m in moves] == [[], [0], [1]]
+
+
+def test_a_gentle_tap_is_a_hit():
+    bare = picture()
+    house = S.find_house(bare)
+    hog = house.feet(0, 348)[1]
+    # the yellow stone creeps up to a red one at (100, 220) and pushes it back by 10 pixels
+    frames = clip([lambda i: (100, 340 - 2 * min(i - 100, 58), YELLOW) if i >= 100 else None,
+                   lambda i: (100, 220 - min(10, max(0, i - 153) * 2), RED)])
+    lay, end, stop = (S.Stone(*house.feet(100, y), c) for y, c in ((220, "red"), (210, "red"), (224, "yellow")))
+    r = P.follow(frames, bare, house, hog, [lay], [], "yellow", stop, {0: end})
+    assert [(m["stone"], p["hit"]) for m in r["moves"] for p in m["points"] if "hit" in p] == [(None, 0)]
+
+
+def test_stones_of_one_colour_are_told_apart_by_their_tracks():
+    before = [S.Stone(0, 5.6, "red"), S.Stone(1, 1, "red")]
+    after = [S.Stone(3, 1.2, "red"), S.Stone(0.3, -3, "red"), S.Stone(-1, 6, "yellow")]
+    near = S.explain(before, after, "yellow")
+    assert near["was"] == [1, 0, None]            # by distance alone
+    seen = {0: [np.array([3.1, 1.3])], 1: [np.array([0.3, -3.1])], None: [np.array([-1, 6])]}
+    r = S.retrace(near, before, after, seen)
+    assert r["was"] == [0, 1, None] and r["thrown"] == 2 and r["gone"] == [] and r["sure"]
+    assert S.retrace(near, before, after, {}) == near
 
 
 def test_stone_that_never_arrives_was_hogged():
     bare = picture()
-    r = P.follow(clip([]), bare, S.find_house(bare), 18.0, [], [], "red", None, [])
+    r = P.follow(clip([]), bare, S.find_house(bare), 18.0, [], [], "red", None, {})
     out = r["thrown_to"]
-    assert r["path"] == []
+    assert r["moves"] == []
     assert out["short"] and (out["y"], out["dy"]) == (18.0, 1.0)
     lay = [S.Stone(0, 0, "yellow")]               # but not if another stone was knocked out
-    assert P.follow(clip([]), bare, S.find_house(bare), 18.0, lay, [0], "red", None, [0])["thrown_to"] is None
+    assert P.follow(clip([]), bare, S.find_house(bare), 18.0, lay, [0], "red", None, {})["thrown_to"] is None
 
 
 def test_last_stone_on_the_hog_line_counts_if_it_hit_another():

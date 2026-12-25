@@ -484,13 +484,17 @@ seen going there.
 
 `shot_paths.py` follows stones that went out, at ten frames a second: discs that look like a stone
 (a coloured handle in granite, or on paint just a stone-sized change from the empty sheet) are
-linked into tracks. Away from other stones a track has to carry on straight. The path drawn is a
-smooth curve through the track, with a corner only where the stone hit another.
+linked into tracks. Away from other stones a track has to carry on straight. Only
+positions where a stone was seen are kept, every half second, without the ones too far off a smooth
+curve to be the stone. Collisions are worked out from the thrown stone on: whichever moving stone was
+within reach of another when that one started to move hit it, at the moment they touched. Stones of one
+colour that moved are told apart by where their tracks lead; which places are nearest only decides when
+they couldn't be followed.
 Players often stop a stone that's sliding through before the back line. It counts as burned if, behind
 the tee line, something reaching out from it (a broom, a foot) stays with it for four frames, or it
 slides under a player and doesn't come out.
 
-Positions are in feet from the button, so paths and collisions can be added to the same result.
+Positions are in feet from the button, in the throw's result as well as in the tracks.
 
 ## Decisions
 
