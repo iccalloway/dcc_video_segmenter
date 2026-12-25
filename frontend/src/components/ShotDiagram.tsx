@@ -39,9 +39,18 @@ function Cross({ size, colour }: { size: number; colour: string }) {
   );
 }
 
-/** Instead of the X: the throw wasn't allowed to take this stone out. */
-function Shield() {
-  return <path d="M0 -5.4L4.3 -3.7V-.2C4.3 2.8 2.3 4.7 0 5.7C-2.3 4.7 -4.3 2.8 -4.3 -.2V-3.7Z" fill="#fff" stroke="#4a4a4a" strokeWidth={1.5} strokeLinejoin="round" />;
+const SHIELD = "M0 -10L7.6 -8V-1.5C7.6 4.5 4.5 7 0 10C-4.5 7 -7.6 4.5 -7.6 -1.5V-8Z";
+
+/** Instead of a crossed-out stone: one the throw wasn't allowed to take out. Never the thrown one, so it has the line. */
+function Shield({ colour }: { colour: Colour }) {
+  return (
+    <>
+      <path d={SHIELD} fill="#4a4a4a" />
+      <path d={SHIELD} transform="scale(.82)" fill="#fff" />
+      <path d={SHIELD} transform="scale(.66)" fill={FILL[colour]} />
+      <rect x={-1.2} y={-4} width={2.4} height={7.6} rx={1.2} fill={colour === "yellow" ? "#4a4a4a" : "#fff"} />
+    </>
+  );
 }
 
 const outLabel = ({ colour, thrown, guarded }: Mark, how: string) =>
@@ -53,9 +62,9 @@ function CrossedOut(mark: Mark) {
   const { colour, thrown, plain, guarded, at } = mark;
   return (
     <g role="img" aria-label={outLabel(mark, at.burned ? "burned" : "out of play")}>
-      <Stone s={{ x: at.x, y: at.y, colour }} thrown={thrown} plain={plain || guarded} />
+      {!guarded && <Stone s={{ x: at.x, y: at.y, colour }} thrown={thrown} plain={plain} />}
       <g transform={`translate(${at.x} ${at.y}) scale(${R / 10})`}>
-        {guarded ? <Shield /> : <Cross size={5.3} colour={at.burned ? "#f4511e" : "#4a4a4a"} />}
+        {guarded ? <Shield colour={colour} /> : <Cross size={5.3} colour={at.burned ? "#f4511e" : "#4a4a4a"} />}
       </g>
     </g>
   );
@@ -72,8 +81,12 @@ function OutOfFrame({ x, y, ...mark }: Mark & Point) {
         fill={fill} stroke="#4a4a4a" strokeWidth={1} />
       <circle r={18} fill="#fff" stroke="#4a4a4a" strokeWidth={8} />
       <circle r={18} fill="none" stroke={fill} strokeWidth={6} />
-      <g transform={`scale(${10 / R})`}><Stone s={{ x: 0, y: 0, colour }} thrown={thrown} plain={plain || guarded} /></g>
-      {guarded ? <Shield /> : <Cross size={6.4} colour="#4a4a4a" />}
+      {guarded ? <Shield colour={colour} /> : (
+        <>
+          <g transform={`scale(${10 / R})`}><Stone s={{ x: 0, y: 0, colour }} thrown={thrown} plain={plain} /></g>
+          <Cross size={6.4} colour="#4a4a4a" />
+        </>
+      )}
     </g>
   );
 }
