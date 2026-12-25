@@ -472,11 +472,14 @@ training labels come from the clips themselves: a disc seen both after one throw
 next is a stone. For the same reason each state is read from both clips around it.
 
 A stone can't vanish before the next throw arrives, so a spot where the empty sheet shows a moment
-later was a person.
+later was a person. A stone on the hog line is out unless it hit
+another stone. Players take a hogged one off, so one still there at the next throw is in play; after an
+end's last throw, it's in play if another stone moved.
 
 `shot_paths.py` follows stones that went out, at ten frames a second: discs that look like a stone
 (a coloured handle in granite, or on paint just a stone-sized change from the empty sheet) are
-linked into tracks. Away from other stones a track has to carry on straight.
+linked into tracks. Away from other stones a track has to carry on straight. The path drawn is a
+smooth curve through the track, with a corner only where the stone hit another.
 
 Positions are in feet from the button, so paths and collisions can be added to the same result.
 

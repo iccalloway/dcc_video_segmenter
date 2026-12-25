@@ -27,7 +27,7 @@ import numpy as np
 
 from .io.layout import DELIVERY_HOUSE, HACK_AT_TOP, TARGET_HOUSE, panel_box
 
-VERSION = 5
+VERSION = 6
 SIZE = (1280, 720)          # frames are analysed at this size
 HOUSE_FT = 6.0              # radius of the house (12-foot ring)
 STONE_FT = 0.475            # radius of a stone
@@ -248,11 +248,15 @@ def in_play(x: float, y: float, hog: float) -> bool:
     return BACK_FT - STONE_FT < y < hog - STONE_FT and abs(x) < SIDE_FT - STONE_FT
 
 
-def _stones(spots: list[Spot], house: House, hog: float) -> list[Stone]:
+def _stones(spots: list[Spot], house: House, hog: float, left: list[Spot] = ()) -> list[Stone]:
+    """The spots that are in play. left: those still there when the next throw
+    starts. A stone that doesn't clear the hog line is out unless it hit a stone
+    in play. Players take a hogged one off, so one left there is in play."""
     out: list[Stone] = []
     for s in sorted(spots, key=lambda s: -len(s.frames)):
         x, y = house.feet(s.x, s.y)
-        if in_play(x, y, hog) and all(np.hypot(x - o.x, y - o.y) > 1.5 * STONE_FT for o in out):
+        on_line = hog - STONE_FT <= y < hog + 2 * STONE_FT and any(s is o for o in left)
+        if (in_play(x, y, hog) or on_line and in_play(x, 0, hog)) and all(np.hypot(x - o.x, y - o.y) > 1.5 * STONE_FT for o in out):
             out.append(Stone(x, y, s.colour))
     return out
 
@@ -313,7 +317,7 @@ def before_after(frames: np.ndarray, bare: np.ndarray, house: House, hog: float,
         before = _between(stones(tail), before, (tail, head), bare, house)
     if following is not None:
         tail, nxt = frames[-AFTER_S:], following[:BEFORE_S]
-        after = _between(stones(tail), stones(nxt, still=True), (tail, nxt), bare, house)
+        after = left = _between(stones(tail), stones(nxt, still=True), (tail, nxt), bare, house)
     else:
         spots = [s for s in find_spots(late, bare, house) if is_stone(s)]
         t = settled(spots, len(late))
@@ -321,7 +325,10 @@ def before_after(frames: np.ndarray, bare: np.ndarray, house: House, hog: float,
         view = late[max(0, t - 6):t + 3]
         after += [s for s in before if all(np.hypot(s.x - o.x, s.y - o.y) > house.stone * 1.5 for o in after)
                   and _hidden(view, s, bare, house)]
-    return _stones(before, house, hog), _stones(after, house, hog)
+        # no next throw to tell a hogged stone by: it's in play if it was there before, or if it hit another
+        still = lambda s, among: any(np.hypot(s.x - o.x, s.y - o.y) < SAME_FT * house.r / HOUSE_FT for o in among)
+        left = after if not all(still(s, after) for s in before) else [s for s in after if still(s, before)]
+    return _stones(before, house, hog, before), _stones(after, house, hog, left)
 
 
 def compare(before: list[Stone], after: list[Stone], thrown: str) -> dict:
@@ -442,9 +449,9 @@ def analyse(sheet: str | Path, throws, i: int) -> dict:
     most = most_before(throws, i)
     result = explain(before, after, t.colour)
     rest = None if result["thrown"] is None else after[result["thrown"]]
-    hit = bool(result["gone"]) or any(w is not None and np.hypot(a.x - before[w].x, a.y - before[w].y) >= SAME_FT
-                                      for a, w in zip(after, result["was"]))
-    moves = shot_paths.follow(own.result(), bare, house, hog, before, result["gone"], result["colour"], rest, hit)
+    moved = result["gone"] + [w for a, w in zip(after, result["was"])
+                              if w is not None and np.hypot(a.x - before[w].x, a.y - before[w].y) >= SAME_FT]
+    moves = shot_paths.follow(own.result(), bare, house, hog, before, result["gone"], result["colour"], rest, moved)
     too_many = most is not None and (len(before) > most or len(after) > most + 1)
     return {"hog": hog, "too_many": too_many, "before": [asdict(s) for s in before],
             "after": [asdict(s) for s in after], **moves, **result}

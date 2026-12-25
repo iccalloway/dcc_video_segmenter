@@ -203,31 +203,57 @@ def _hit(ts: list[Track], stone: S.Stone) -> Track | None:
     return max(here, key=lambda t: t.length, default=None)
 
 
-def _simple(p: np.ndarray, tol: float = 0.15) -> np.ndarray:
-    """A path with only the points needed to draw it (Douglas-Peucker)."""
-    if len(p) < 3:
-        return p
-    a, along = p[0], _unit(p[-1] - p[0])
-    q = p - a
-    off = np.abs(q[:, 0] * along[1] - q[:, 1] * along[0]) if along.any() else np.hypot(*q.T)
-    k = int(off.argmax())
-    return p[[0, -1]] if off[k] < tol else np.concatenate([_simple(p[:k + 1], tol)[:-1], _simple(p[k:], tol)])
+def _leg(p: np.ndarray, start: np.ndarray | None, end: np.ndarray | None) -> tuple[np.ndarray, np.ndarray]:
+    """The smooth curve a stone took through the points p, which wobble by a few
+    inches and may include some that were a broom or a foot, and how far each
+    point is from it. start, end: where it has to begin and finish, if known."""
+    a, b = p[0] if start is None else start, p[-1] if end is None else end
+    along = _unit(b - a)
+    if not along.any():
+        return np.array([a, b]), np.zeros(len(p))
+    across, size = np.array([-along[1], along[0]]), float(np.hypot(*(b - a)))
+    u, v = (p - a) @ along / size, (p - a) @ across
+    # a straight line plus a bend: a stone curls one way, a little more as it slows
+    basis = lambda u: np.stack([1 - u, u, u * (1 - u), u * (1 - u) * (2 * u - 1)], axis=1)
+    known = np.array([1e3 * (start is not None), 1e3 * (end is not None), 0.02, 0.1])
+    m, w = basis(u), np.ones(len(p))
+    for reach in np.geomspace(1.5, 0.2, 15):     # points far from the curve count for less and less
+        c = np.linalg.solve(m.T @ (m * w[:, None]) + np.diag(known + 1e-6), m.T @ (w * v))
+        off = np.abs(m @ c - v)
+        w = 1 / (1 + (off / reach) ** 2)
+    x = np.linspace(0, 1, max(2, int(size) + 2))
+    return a + x[:, None] * size * along + (basis(x) @ c)[:, None] * across, off
 
 
-def _path(track: Track, end: tuple[float, float] | None) -> list[list[float]]:
-    """A track to draw, finished at `end`, where the stone is known to have gone."""
-    p = np.array(track.p)
-    if end is not None:
-        p = np.concatenate([p[:int(np.hypot(*(p - end).T).argmin()) + 1], [end]])
-    return [[round(float(x), 2), round(float(y), 2)] for x, y in _simple(p)]
+def _path(track: Track, end: tuple[float, float] | None, moved: list[S.Stone]) -> list[list[float]]:
+    """A track to draw, finished at `end`, where the stone is known to have gone.
+    It's smooth, but for a corner where it hit one of the `moved` stones."""
+    p, stop = np.array(track.p), None if end is None else np.array(end)
+    if stop is not None:
+        p = p[:int(np.hypot(*(p - stop).T).argmin()) + 1]
+    cost = lambda off: float(np.minimum(off, 0.6).sum())
+    line, off = _leg(p, None, stop)
+    best = cost(off) - 0.6                       # a corner has to explain more than the odd stray point
+    for k in range(3, len(p)):
+        if not _near(p[k], moved, 1.8):
+            continue
+        first, off1 = _leg(p[:k + 1], None, None)
+        rest = p[k:] if stop is None else np.concatenate([p[k:], [stop]])
+        if len(rest) < 2:
+            continue
+        second, off2 = _leg(rest, first[-1], stop)
+        c = cost(off1) + cost(off2[1:])
+        if c < best:
+            best, line = c, np.concatenate([first, second[1:]])
+    return [[round(float(x), 2), round(float(y), 2)] for x, y in line]
 
 
 def follow(frames: np.ndarray, bare: np.ndarray, house: S.House, hog: float, before: list[S.Stone],
-           gone: list[int], thrown: str, rest: S.Stone | None, hit: bool) -> dict:
+           gone: list[int], thrown: str, rest: S.Stone | None, moved: list[int]) -> dict:
     """What happened to the stones that moved. frames: the clip at FPS frames a
     second; gone: the stones of `before` that left play; thrown: the thrown
-    stone's colour; rest: where it came to rest, None if it left play; hit:
-    whether any other stone moved, so that it must have got that far.
+    stone's colour; rest: where it came to rest, None if it left play; moved: the
+    stones of `before` that moved or left play, so that something hit them.
     gone_to, thrown_to: where those stones left play, a position and a
       direction, or None if they weren't followed that far. thrown_to has
       `short` if the stone never came over the hog line.
@@ -240,14 +266,14 @@ def follow(frames: np.ndarray, bare: np.ndarray, house: S.House, hog: float, bef
     out: dict = {"thrown_to": None, "gone_to": left, "path": []}
     came = _incoming(ts, thrown, hog)
     if came is None:
-        if rest is None and not hit:
+        if rest is None and not moved:
             out["thrown_to"] = {"x": 0.0, "y": hog, "dx": 0.0, "dy": 1.0, "short": True}
         return out
-    whole = _follow(came, ts, hog, before)
+    whole, struck = _follow(came, ts, hog, before), [before[i] for i in moved]
     if rest is None:
         to = out["thrown_to"] = _exit(whole, hog, before)
-        out["path"] = _path(whole, (to["x"], to["y"]) if to else None)
+        out["path"] = _path(whole, (to["x"], to["y"]) if to else None, struck)
     else:
         end = (rest.x, rest.y)
-        out["path"] = _path(min((whole, came), key=lambda t: float(np.hypot(*(np.array(t.p) - end).T).min())), end)
+        out["path"] = _path(min((whole, came), key=lambda t: float(np.hypot(*(np.array(t.p) - end).T).min())), end, struck)
     return out

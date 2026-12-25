@@ -41,16 +41,18 @@ interface Point { x: number; y: number }
 
 /** A collision: where a stone at `from` was hit, given that it left towards `to`,
  *  directly away from the stone that hit it. Drawn beside it, away from `clear`. */
-function Hit({ from, to, clear }: { from: Point; to: Point; clear: Point }) {
+function Hit({ from, to, clear, hog }: { from: Point; to: Point; clear: Point; hog: number }) {
   const d = Math.hypot(to.x - from.x, to.y - from.y) || 1;
   const [ux, uy] = [(to.x - from.x) / d, (to.y - from.y) / d];
   const [x, y] = [from.x - ux * R, from.y - uy * R];
   const side = -uy * (clear.x - x) + ux * (clear.y - y) > 0 ? -1 : 1;
   const mid = Math.atan2(ux * side, -uy * side);
-  const points = Array.from({ length: 9 }, (_, i) => {
+  const zigzag = Array.from({ length: 9 }, (_, i) => {
     const a = mid + (i / 8 - 0.5) * 2.1, r = i % 2 ? 1.85 : 1.1;
-    return `${(x + r * Math.cos(a)).toFixed(2)},${(y + r * Math.sin(a)).toFixed(2)}`;
+    return [x + r * Math.cos(a), y + r * Math.sin(a)];
   });
+  const up = Math.max(0, Math.max(...zigzag.map((p) => p[1])) - hog + 0.1);      // not over the hog line
+  const points = zigzag.map(([px, py]) => `${px.toFixed(2)},${(py - up).toFixed(2)}`);
   return <polyline className="hit" points={points.join(" ")} fill="none" stroke="#1b1b1b" strokeWidth={0.17} strokeLinejoin="miter" />;
 }
 
@@ -107,7 +109,8 @@ export function ShotDiagram({ shot }: { shot: Shot }) {
   const end = shot.thrown !== null ? shot.after[shot.thrown] : last ? { x: last[0], y: last[1] } : { x: 0, y: 0 };
   const rings = place(out, shot.hog, shot.after);
   const ring = rings.find((o) => o.thrown);         // the path ends at its ring
-  const line = ring ? [...shot.path.slice(0, -1), [ring.x, ring.y]] : shot.path;
+  const line = ring ? [...shot.path.filter(([x, y]) => y > -5.5 && Math.abs(x) < 5.9 && Math.hypot(x - ring.x, y - ring.y) > 1.3),
+    [ring.x, ring.y]] : shot.path;
   const lost = out.filter((o) => !o.at);
   return (
     <div className="shot">
@@ -133,7 +136,7 @@ export function ShotDiagram({ shot }: { shot: Shot }) {
             </g>
           ))}
           {shot.after.map((s, i) => <Stone key={i} s={s} thrown={i === shot.thrown} />)}
-          {hits.map((h, i) => <Hit key={`h${i}`} {...h} clear={end} />)}
+          {hits.map((h, i) => <Hit key={`h${i}`} {...h} clear={end} hog={shot.hog} />)}
           {rings.map((o, i) => (
             <g key={`o${i}`}>
               {o.from && (

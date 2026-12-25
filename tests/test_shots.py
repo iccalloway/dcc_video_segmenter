@@ -54,6 +54,11 @@ def test_only_stones_between_the_lines_are_in_play():
     assert not S.in_play(0, 18.8, 19) and not S.in_play(7.3, 0, 19)
 
 
+def test_stone_left_touching_the_hog_line_is_in_play():
+    house, spot = S.House(96, 90, 87), S.Spot(96, 90 + 18.7 * 87 / 6, [0], "red", [])
+    assert S._stones([spot], house, 19) == [] and len(S._stones([spot], house, 19, [spot])) == 1
+
+
 def picture(stones=()):
     """A 192x356 overhead with a house, a hog line and stones (px)."""
     rng = np.random.default_rng(len(stones))
@@ -142,28 +147,61 @@ def test_exits_are_followed():
     house = S.find_house(bare)
     hog = house.feet(0, 348)[1]
     through = clip([lambda i: (110, 340 - 5 * (i - 100), YELLOW) if 100 <= i < 166 else None])
-    r = P.follow(through, bare, house, hog, [], [], "yellow", None, False)
+    r = P.follow(through, bare, house, hog, [], [], "yellow", None, [])
     out = r["thrown_to"]
-    assert len(r["path"]) <= 4 and r["path"][0][1] > 14          # one straight line from the hog line
+    assert r["path"][0][1] > 14 and np.ptp([x for x, _ in r["path"]]) < 0.2       # straight from the hog line
     assert out["y"] < -5 and abs(out["x"] - house.feet(110, 0)[0]) < 0.5 and out["dy"] < -0.9 and not out.get("short")
     # a red stone at (100, 220) is hit and leaves to the right; the yellow one stays where it hit
     hit = clip([lambda i: (100, 340 - 5 * min(i - 100, 21), YELLOW) if i >= 100 else None,
                 lambda i: (100, 220, RED) if i < 121 else (100 + 4 * (i - 121), 220 - 2 * (i - 121), RED) if i < 141 else None])
     lay = S.Stone(*house.feet(100, 220), "red")
     stop = S.Stone(*house.feet(100, 235), "yellow")
-    r = P.follow(hit, bare, house, hog, [lay], [0], "yellow", stop, True)
+    r = P.follow(hit, bare, house, hog, [lay], [0], "yellow", stop, [0])
     gone = r["gone_to"][0]
     assert r["thrown_to"] is None and r["path"][-1] == [stop.x, stop.y] and gone["x"] > 5.5 and gone["dx"] > 0.7 and gone["dy"] < -0.2
 
 
+def test_path_is_smooth_but_for_collisions():
+    rng = np.random.default_rng(1)
+    y = np.linspace(17, 2, 60)
+    curl = np.stack([1 + 0.008 * (17 - y) ** 2, y], axis=1)
+    seen = curl + rng.normal(0, 0.12, curl.shape)
+    seen[20:24, 0] += 1                           # a broom beside it
+    end = tuple(curl[-1])
+    path = np.array(P._path(P.Track("red", list(range(60)), [tuple(p) for p in seen]), end, []))
+    assert np.abs(path[:, 0] - (1 + 0.008 * (17 - path[:, 1]) ** 2)).max() < 0.2
+    turns = np.diff(np.unwrap(np.arctan2(*np.diff(path, axis=0).T)))
+    assert np.abs(turns).max() < 0.1
+    # the same stone hits one at the end of its curve, and rolls to the right
+    roll = curl[-1] + np.linspace(0, 1, 20)[1:, None] * [4, -1]
+    t = P.Track("red", list(range(79)), [tuple(p) for p in np.concatenate([seen, roll + rng.normal(0, 0.05, roll.shape)])])
+    path = np.array(P._path(t, tuple(roll[-1]), [S.Stone(curl[-1][0] - 0.5, 1.2, "yellow")]))
+    turns = np.abs(np.diff(np.unwrap(np.arctan2(*np.diff(path, axis=0).T))))
+    k = int(turns.argmax())
+    assert turns[k] > 0.7 and np.hypot(*(path[k + 1] - curl[-1])) < 0.6 and np.delete(turns, k).max() < 0.2
+
+
 def test_stone_that_never_arrives_was_hogged():
     bare = picture()
-    r = P.follow(clip([]), bare, S.find_house(bare), 18.0, [], [], "red", None, False)
+    r = P.follow(clip([]), bare, S.find_house(bare), 18.0, [], [], "red", None, [])
     out = r["thrown_to"]
     assert r["path"] == []
     assert out["short"] and (out["y"], out["dy"]) == (18.0, 1.0)
     lay = [S.Stone(0, 0, "yellow")]               # but not if another stone was knocked out
-    assert P.follow(clip([]), bare, S.find_house(bare), 18.0, lay, [0], "red", None, True)["thrown_to"] is None
+    assert P.follow(clip([]), bare, S.find_house(bare), 18.0, lay, [0], "red", None, [0])["thrown_to"] is None
+
+
+def test_last_stone_on_the_hog_line_counts_if_it_hit_another():
+    bare = picture()
+    house = S.find_house(bare)
+    hog = house.feet(0, S.find_hog(bare))[1]
+    x, y = 100, int(S.find_hog(bare)) - 5
+    guard, bumped, short = (100, y - 16, YELLOW), (104, y - 40, YELLOW), (x, y, RED)
+    def after(lay, end):
+        frames = np.concatenate([np.stack([picture([lay])] * 11), np.stack([picture(end)] * 20)])
+        return [s.colour for s in S.before_after(frames, bare, house, hog)[1]]
+    assert sorted(after(guard, [bumped, short])) == ["red", "yellow"]
+    assert after(bumped, [bumped, short]) == ["yellow"]
 
 
 def test_result_is_tied_to_the_neighbouring_throws():
