@@ -209,18 +209,38 @@ def test_shots_are_analysed_once_and_dropped_when_corrected(client, tmp_path, mo
 
     def analyse(sheet, throws, i):
         (sheet / "shots").mkdir(exist_ok=True)
-        return {"thrown": throws[i].clip}
+        return {"thrown": throws[i].clip, "gone": []}
+    result = {"thrown": clip, "gone": [], "protected": [], "protected_close": False}
     monkeypatch.setattr(shots, "analyse", analyse)
-    assert client.get(game).json() == {}
-    assert client.post(f"{game}/{clip}").json() == {"thrown": clip}
-    assert client.get(game).json() == {clip: {"thrown": clip}}
+    assert client.get(game).json()["shots"] == {}
+    assert client.post(f"{game}/{clip}").json() == result
+    assert client.get(game).json()["shots"] == {clip: result}
     assert client.post(f"{game}/nope.mp4").status_code == 404
     f = folder / "throws.csv"
     f.write_text(f.read_text().replace("1,2,red,60.0", "1,2,red,58.0"))
-    assert client.get(game).json() == {}
+    assert client.get(game).json()["shots"] == {}
 
     def fail(*a):
         raise ValueError("this clip is too short")
     monkeypatch.setattr(shots, "analyse", fail)
     r = client.post(f"{game}/{clip}")
     assert r.status_code == 422 and r.json()["detail"] == "this clip is too short"
+
+
+def test_free_guard_rule_is_kept_per_game(client, tmp_path, monkeypatch):
+    from dcc_segmenter import shots
+    game, clip = "/api/shots/2026-12-03_1900_Test-Game/sheet2", "E01_S02_red.mp4"
+    guard = {"x": 0, "y": 10, "colour": "yellow"}
+    monkeypatch.setattr(shots, "analyse", lambda *a: {"colour": "red", "before": [guard], "gone": [0]})
+    assert client.get(game).json()["rule"] == "doubles"      # no stone above 10
+    assert client.post(f"{game}/{clip}").json()["protected"] == [0]
+    r = client.put(f"{game}/rule", json={"rule": "off"}).json()
+    assert r["rule"] == "off" and r["shots"][clip]["protected"] == []
+    assert client.get(game).json() == r
+    assert client.put(f"{game}/rule", json={"rule": "six"}).status_code == 422
+    f = tmp_path / "2026-12-03_1900_Test-Game" / "sheet2" / "throws.csv"
+    client.put(f"{game}/rule", json={"rule": "five"})
+    f.write_text(f.read_text() + "1,16,red,960.0,16:00.0,to_scoreboard_end,E01_S02_red.mp4,,\n")
+    assert client.get(game).json()["rule"] == "five"
+    (f.parent / "shots" / "rule.json").unlink()
+    assert client.get(game).json()["rule"] == "four"

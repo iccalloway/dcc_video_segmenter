@@ -88,11 +88,16 @@ computer.
   another, with a mark where the two touched. A dotted rim shows where a moved stone lay
   before. Arrows lead from each place to the next: solid for the thrown stone, dotted for
   the others. The thrown stone's first one starts below the hog line, where it came from,
-  and a note says when the stone wasn't seen on its way. A black X marks a
+  and a note says when the stone wasn't seen on its way. A gray X marks a
   stone that's out of play. If it went out of the picture, the X is in a ring where it left,
   pointing the way it went. A stone a player touched while it was still sliding has an
   orange-red X where it last was. The text says how the thrown stone ended: in the house, as a
   guard, hogged, past the back line, over the side line or burned. It says so when the stone that arrived isn't the colour in the throw list.
+  A shield instead of the X marks a stone that the throw wasn't allowed to take out yet. Pick
+  the game's **Free guard zone** rule at the top: four rock (the other team's guards are
+  protected through stone 4), five rock (through stone 5), doubles (every stone, through
+  stone 3) or no check. Games start with four rock, doubles games with doubles. After
+  always shows how the throw left the stones, not where players put them back.
 
 The web app and the commands below share the same `games/` folder, so games
 processed either way show up in both. To read settings such as `output_dir`

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, GameSummary, media, Shot, Throw } from "../api";
+import { api, FreeGuardRule, GameSummary, media, Shot, Throw } from "../api";
 import { describe, describeFully, ShotDiagram, ShotLegend, When } from "../components/ShotDiagram";
 import { fmtDraw, usePoll } from "../util";
 
@@ -34,6 +34,8 @@ export function ShotView({ id }: { id: string }) {
   const { data: game, error } = usePoll(() => api.game(id), 0);
   const saved = usePoll(() => api.shots(id), 0);
   const [fresh, setFresh] = useState<Record<string, Shot>>({});
+  const [rule, setRule] = useState<FreeGuardRule | null>(null);
+  const [ruleError, setRuleError] = useState("");
   const [failed, setFailed] = useState<Record<string, string>>({});
   const [clip, setClip] = useState("");
   const [when, setWhen] = useState<When>("after");
@@ -41,7 +43,7 @@ export function ShotView({ id }: { id: string }) {
   const [queue, setQueue] = useState<string[]>([]);
   const total = useRef(0);
 
-  const shots: Record<string, Shot> = { ...saved.data, ...fresh };
+  const shots: Record<string, Shot> = { ...saved.data?.shots, ...fresh };
   const rows = useMemo(() => (game?.rows ?? []).filter((r) => r.clip && !r.flag.startsWith("suspect")), [game]);
   const ends = useMemo(() => {
     const m = new Map<string, Throw[]>();
@@ -67,6 +69,13 @@ export function ShotView({ id }: { id: string }) {
   const analyse = (clips: string[]) => {
     total.current = clips.length;
     setQueue(clips);
+  };
+  const chooseRule = (to: FreeGuardRule) => {
+    const was = rule;
+    setRule(to);
+    setRuleError("");
+    api.setShotRule(id, to).then((r) => setFresh((f) => ({ ...f, ...r.shots })),
+      (e: Error) => { setRule(was); setRuleError(`The rule wasn't saved: ${e.message}`); });
   };
   const step = (d: number) => {
     const i = rows.findIndex((r) => r.clip === current?.clip);
@@ -96,7 +105,18 @@ export function ShotView({ id }: { id: string }) {
         <h1>{game.name}</h1>
         <span className="muted">Sheet {game.sheet} · {fmtDraw(game.draw)}</span>
         <span className="status">Experimental</span>
+        <span className="grow" />
+        <label className="rule" title="Which stones can't be taken out early in an end. Four rock: the other team's guards, until stone 5. Five rock: until stone 6. Doubles (modified free guard zone): any stone, until stone 4.">
+          Free guard zone
+          <select value={rule ?? saved.data.rule} disabled={busy} onChange={(e) => chooseRule(e.target.value as FreeGuardRule)}>
+            <option value="four">Four rock</option>
+            <option value="five">Five rock</option>
+            <option value="doubles">Doubles</option>
+            <option value="off">Don't check</option>
+          </select>
+        </label>
       </div>
+      {ruleError && <div className="notice error" role="alert">{ruleError}</div>}
       <div className="layout-game shot-view">
         <div>
           <div className="player-bar">
@@ -135,7 +155,7 @@ export function ShotView({ id }: { id: string }) {
                 </p>
                 <div className="shot-main">
                   <ShotDiagram shot={shot} when={when} onWhen={setWhen} />
-                  <ShotLegend />
+                  <ShotLegend guards={(rule ?? saved.data.rule) !== "off"} />
                 </div>
               </div>
             ) : (

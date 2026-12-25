@@ -508,6 +508,12 @@ stones, since the picture ends close to both lines. It isn't used at the side li
 before them, or so close that a stone past one can't be made out. For the others, which line a stone
 went out over comes from where it was last seen and its direction.
 
+`shots.protected` checks the free guard zone rule for the stones a throw took out. It's applied when
+results are sent, not stored with them, so changing a game's rule (`<sheet>/shots/rule.json`) needs no new
+analysis. It goes by the stone number in the throw list, so a missed throw shifts it. A guard within 0.15 ft
+of touching the house is marked as too close to tell. Only the throw itself counts: whether players
+put the stones back isn't looked at.
+
 Positions are in feet from the button, in the throw's result as well as in the tracks.
 
 ## Decisions

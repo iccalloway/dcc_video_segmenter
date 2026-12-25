@@ -25,8 +25,8 @@ function Stone({ s, thrown, faded = 1, origin, plain }: { s: Point & { colour: C
 }
 
 interface Point { x: number; y: number }
-interface Mark { colour: Colour; thrown?: boolean; plain?: boolean; at: ShotExit }
-interface Out { i: number | null; from?: ShotStone; colour: ShotStone["colour"]; thrown: boolean; at: ShotExit | null }
+interface Mark { colour: Colour; thrown?: boolean; plain?: boolean; guarded?: boolean; at: ShotExit }
+interface Out { i: number | null; from?: ShotStone; colour: ShotStone["colour"]; thrown: boolean; guarded?: boolean; at: ShotExit | null }
 
 /** An X over a stone, no wider than the stone. */
 function Cross({ size, colour }: { size: number; colour: string }) {
@@ -39,29 +39,41 @@ function Cross({ size, colour }: { size: number; colour: string }) {
   );
 }
 
+/** Instead of the X: the throw wasn't allowed to take this stone out. */
+function Shield() {
+  return <path d="M0 -5.4L4.3 -3.7V-.2C4.3 2.8 2.3 4.7 0 5.7C-2.3 4.7 -4.3 2.8 -4.3 -.2V-3.7Z" fill="#fff" stroke="#4a4a4a" strokeWidth={1.5} strokeLinejoin="round" />;
+}
+
+const outLabel = ({ colour, thrown, guarded }: Mark, how: string) =>
+  `${guarded ? "protected " : ""}${colour} stone${thrown ? ", the one thrown," : ""} ${how}`;
+
 /** A stone out of play, crossed out where it lies: gray, or orange-red if a
  *  player touched it while it was sliding, where it last was before that. */
-function CrossedOut({ colour, thrown, plain, at }: Mark) {
+function CrossedOut(mark: Mark) {
+  const { colour, thrown, plain, guarded, at } = mark;
   return (
-    <g role="img" aria-label={`${colour} stone${thrown ? ", the one thrown," : ""} ${at.burned ? "burned" : "out of play"}`}>
-      <Stone s={{ x: at.x, y: at.y, colour }} thrown={thrown} plain={plain} />
-      <g transform={`translate(${at.x} ${at.y}) scale(${R / 10})`}><Cross size={5.3} colour={at.burned ? "#f4511e" : "#4a4a4a"} /></g>
+    <g role="img" aria-label={outLabel(mark, at.burned ? "burned" : "out of play")}>
+      <Stone s={{ x: at.x, y: at.y, colour }} thrown={thrown} plain={plain || guarded} />
+      <g transform={`translate(${at.x} ${at.y}) scale(${R / 10})`}>
+        {guarded ? <Shield /> : <Cross size={5.3} colour={at.burned ? "#f4511e" : "#4a4a4a"} />}
+      </g>
     </g>
   );
 }
 
 /** A stone that's out of play and out of the picture: a ring where it left, pointing the way it went. */
-function OutOfFrame({ colour, thrown, plain, at, x, y }: Mark & Point) {
+function OutOfFrame({ x, y, ...mark }: Mark & Point) {
+  const { colour, thrown, plain, guarded, at } = mark;
   const fill = FILL[colour];
   return (
     <g transform={`translate(${x} ${y}) scale(${R / 10})`} role="img"
-      aria-label={`${colour} stone${thrown ? ", the one thrown," : ""} out of play, out of the picture`}>
+      aria-label={outLabel(mark, "out of play, out of the picture")}>
       <path d="M20 -9L32 0L20 9Z" transform={`rotate(${(Math.atan2(at.dy, at.dx) * 180) / Math.PI})`}
         fill={fill} stroke="#4a4a4a" strokeWidth={1} />
       <circle r={18} fill="#fff" stroke="#4a4a4a" strokeWidth={8} />
       <circle r={18} fill="none" stroke={fill} strokeWidth={6} />
-      <g transform={`scale(${10 / R})`}><Stone s={{ x: 0, y: 0, colour }} thrown={thrown} plain={plain} /></g>
-      <Cross size={6.4} colour="#4a4a4a" />
+      <g transform={`scale(${10 / R})`}><Stone s={{ x: 0, y: 0, colour }} thrown={thrown} plain={plain || guarded} /></g>
+      {guarded ? <Shield /> : <Cross size={6.4} colour="#4a4a4a" />}
     </g>
   );
 }
@@ -179,7 +191,7 @@ export function ShotDiagram({ shot, when, onWhen }: { shot: Shot; when: When; on
     return Math.hypot(b.x - s.x, b.y - s.y) >= 0.4 ? [{ i: w, from: b, to: s }] : [];
   });
   const out: Out[] = [
-    ...shot.gone.map((i, k) => ({ i, from: shot.before[i], colour: shot.before[i].colour, thrown: false, at: shot.gone_to[k] })),
+    ...shot.gone.map((i, k) => ({ i, from: shot.before[i], colour: shot.before[i].colour, thrown: false, guarded: shot.protected.includes(i), at: shot.gone_to[k] })),
     ...(shot.thrown === null ? [{ i: null, colour: shot.colour, thrown: true, at: shot.thrown_to }] : []),
   ];
   const move = (i: number | null) => shot.moves.find((m) => m.stone === i);
@@ -245,7 +257,7 @@ function Item({ w = 1.2, h = 1.2, scale = 20, text, children }: { w?: number; h?
 }
 
 /** What the drawing's marks mean. Grey stands for either colour. */
-export function ShotLegend() {
+export function ShotLegend({ guards }: { guards: boolean }) {
   const at = { x: 0, y: 0, colour: "grey" as const };
   const arrow = { from: { x: -1.3 - R, y: 0 }, to: { x: 1.3 + R, y: 0 }, colour: "grey" as const, short: R };
   return (
@@ -274,6 +286,7 @@ export function ShotLegend() {
           <Item text="Burned"><CrossedOut colour="grey" plain at={{ ...STILL, burned: true }} /></Item>
           <Item text="Out of play"><CrossedOut colour="grey" plain at={STILL} /></Item>
           <Item w={3} h={2.4} scale={11} text="Out of play, out of frame"><OutOfFrame colour="grey" plain at={{ ...STILL, dx: 0.8, dy: -0.6 }} x={-0.2} y={0.1} /></Item>
+          {guards && <Item text="Protected stone taken out"><CrossedOut colour="grey" guarded at={STILL} /></Item>}
         </ul>
       </div>
     </section>
@@ -314,6 +327,7 @@ export function describe(shot: Shot): string {
   const parts = [outcome(shot)[0]];
   if (n) parts.push(`${n} moved`);
   if (shot.gone.length) parts.push(`${shot.gone.length} removed`);
+  if (shot.protected.length) parts.push("protected stone out");
   return parts.join(" · ") + (shot.sure ? "" : " (?)");
 }
 
@@ -330,5 +344,8 @@ export function describeFully(shot: Shot): string {
       return `${k} other${k > 1 ? "s" : ""} went out of play${over}`;
     }),
     burned && `${burned} other${burned > 1 ? "s were" : " was"} burned`];
-  return `${first} ${others.filter(Boolean).join("; ")}.`;
+  const k = shot.protected.length;
+  const early = !k ? "" : ` The throw took out ${k > 1 ? `${k} protected stones` : "a protected stone"} (free guard zone rule)${
+    shot.protected_close ? `, unless ${k > 1 ? "one" : "it"} was touching the house: too close to tell` : ""}.`;
+  return `${first} ${others.filter(Boolean).join("; ")}.${early}`;
 }

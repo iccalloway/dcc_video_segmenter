@@ -372,3 +372,19 @@ def test_result_is_tied_to_the_neighbouring_throws():
     assert S.key(t, 1) == k
     t[2].t = 21.0
     assert S.key(t, 1) != k
+
+
+def test_stones_a_throw_may_not_take_out_yet():
+    def out(stone, rule, x=0.0, y=10.0, colour="yellow", gone=(0,)):
+        shot = {"colour": "red", "before": [{"x": x, "y": y, "colour": colour}], "gone": list(gone)}
+        r = S.protected(shot, stone, rule)
+        return "close" if r["protected_close"] else r["protected"] == [0]
+    assert out(4, "four") and not out(5, "four")
+    assert out(5, "five") and not out(6, "five")
+    assert not out(2, "four", gone=())            # moved, but still in play
+    assert not out(2, "four", colour="red")       # its own guard
+    assert not out(2, "four", y=5) and not out(2, "four", x=7, y=-2)      # in the house; behind the tee line
+    assert out(2, "four", x=6.6, y=1)             # beside the house, before the tee line
+    assert not out(2, "four", y=6.4) and out(2, "four", y=6.55) == "close"
+    assert out(3, "doubles", y=0, colour="red") and not out(4, "doubles")
+    assert not out(1, "off") and not out(None, "four")

@@ -560,6 +560,29 @@ def key(throws, i) -> str:
     return f"{t.t:.1f} {t.colour} {p.t if p else 0:.1f} {n.t if n else 0:.1f}"
 
 
+RULES = {"four": 4, "five": 5, "doubles": 3, "off": 0}      # through which stone of an end others are protected
+CLOSE_FT = 0.15                                  # how far off a position can be
+
+
+def protected(shot: dict, stone: int | None, rule: str) -> dict:
+    """Which of the stones a throw took out it wasn't allowed to: their indices in
+    `before`, and whether one lay so close to the house that it may have been in it.
+    Four and five rock protect the other team's guards, between the tee line and the
+    hog line and not touching the house; doubles every stone, also the team's own."""
+    if not stone or stone > RULES[rule]:
+        return {"protected": [], "protected_close": False}
+    out, close = [], False
+    for i in shot["gone"]:
+        s = shot["before"][i]
+        gap = float(np.hypot(s["x"], s["y"])) - HOUSE_FT - STONE_FT
+        if rule == "doubles":
+            out.append(i)
+        elif s["colour"] != shot["colour"] and s["y"] > 0 and gap > 0:
+            out.append(i)
+            close |= gap < CLOSE_FT
+    return {"protected": out, "protected_close": close}
+
+
 def placed(throws) -> int:
     """Stones put in place before each end: two in doubles, where a team throws five."""
     return 2 if max((t.stone or 0 for t in throws), default=0) <= 10 else 0

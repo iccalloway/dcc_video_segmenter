@@ -123,9 +123,14 @@ export type Shot = {
   gone: number[]; // stones before that are now out of play
   thrown: number | null; // the thrown stone's index after
   too_many: boolean; // more stones than have been thrown
+  protected: number[]; // stones in `gone` that a throw this early may not take out
+  protected_close: boolean; // one of them may have been touching the house, so not protected
   extra: number; // stones after that nothing explains
   sure: boolean;
 };
+
+export type FreeGuardRule = "four" | "five" | "doubles" | "off";
+export type Shots = { rule: FreeGuardRule; shots: Record<string, Shot> };
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
   const r = await fetch(url, init);
@@ -157,7 +162,13 @@ export const api = {
     call<{ state: string }>(`api/games/${id}/corrections/apply`, { method: "POST" }),
   rerun: (id: string) => call<Job>(`api/games/${id}/rerun`, { method: "POST" }),
   game: (id: string) => call<Game>(`api/games/${id}`),
-  shots: (id: string) => call<Record<string, Shot>>(`api/shots/${id}`),
+  shots: (id: string) => call<Shots>(`api/shots/${id}`),
+  setShotRule: (id: string, rule: FreeGuardRule) =>
+    call<Shots>(`api/shots/${id}/rule`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ rule }),
+    }),
   analyseShot: (id: string, clip: string) =>
     call<Shot>(`api/shots/${id}/${encodeURIComponent(clip)}`, { method: "POST" }),
   labelProgress: () => call<LabelProgress>("api/labels"),
