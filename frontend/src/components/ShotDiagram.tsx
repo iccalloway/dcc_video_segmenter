@@ -5,29 +5,32 @@ import { Shot, ShotExit, ShotMove, ShotStone } from "../api";
 const R = 0.475;
 const STAR = "M0 -6.5L1.6 -2.3L6.2 -2L2.7 .9L3.8 5.3L0 2.8L-3.8 5.3L-2.7 .9L-6.2 -2L-1.6 -2.3Z";
 
-/** origin: where a stone lay before it was moved, with a dotted rim. */
-function Stone({ s, thrown, faded = 1, origin }: { s: ShotStone; thrown?: boolean; faded?: number; origin?: boolean }) {
-  const red = s.colour === "red";
+type Colour = ShotStone["colour"] | "grey";        // grey: in the legend, for either
+const FILL = { red: "#d0352b", yellow: "#f5c21b", grey: "#9aa5af" };
+const INK = { red: "#a3241c", yellow: "#a87900", grey: "#5b6670" };
+
+/** origin: where a stone lay before it was moved, with a dotted rim. plain: without a mark. */
+function Stone({ s, thrown, faded = 1, origin, plain }: { s: Point & { colour: Colour }; thrown?: boolean; faded?: number; origin?: boolean; plain?: boolean }) {
   return (
     <g transform={`translate(${s.x} ${s.y}) scale(${R / 10})`} opacity={faded}>
       {origin
         ? <circle r={9.6} fill="none" stroke="#1b1b1b" strokeWidth={2} strokeDasharray="3 3.03" />
         : <circle r={10} fill="#4a4a4a" />}
-      <circle r={thrown ? 8.5 : 7.5} fill={red ? "#d0352b" : "#f5c21b"} />
-      {thrown
-        ? <path d={STAR} fill={red ? "#fff" : "#2c2c2c"} />
-        : <rect x={-1.5} y={-5} width={3} height={10} rx={1.5} fill={red ? "#fff" : "#4a4a4a"} />}
+      <circle r={thrown ? 8.5 : 7.5} fill={FILL[s.colour]} />
+      {!plain && (thrown
+        ? <path d={STAR} fill={s.colour === "yellow" ? "#2c2c2c" : "#fff"} />
+        : <rect x={-1.5} y={-5} width={3} height={10} rx={1.5} fill={s.colour === "yellow" ? "#4a4a4a" : "#fff"} />)}
     </g>
   );
 }
 
+interface Point { x: number; y: number }
+interface Mark { colour: Colour; thrown: boolean; at: ShotExit }
 interface Out { i: number | null; from?: ShotStone; colour: ShotStone["colour"]; thrown: boolean; at: ShotExit | null }
 
-const ink = (c: ShotStone["colour"]) => (c === "red" ? "#a3241c" : "#a87900");
-
 /** A stone that left play: a ring just inside the sheet where it went, pointing the way it left. */
-function OutOfPlay({ colour, thrown, at, x, y }: Out & { at: ShotExit; x: number; y: number }) {
-  const fill = colour === "red" ? "#d0352b" : "#f5c21b";
+function OutOfPlay({ colour, thrown, at, x, y }: Mark & Point) {
+  const fill = FILL[colour];
   return (
     <g transform={`translate(${x} ${y}) scale(${R / 10})`} role="img"
       aria-label={`${colour} stone${thrown ? ", the one thrown," : ""} out of play`}>
@@ -41,7 +44,7 @@ function OutOfPlay({ colour, thrown, at, x, y }: Out & { at: ShotExit; x: number
 }
 
 /** A stone a player touched while it was sliding: crossed out where it last was before that. */
-function Burned({ colour, thrown, at }: Out & { at: ShotExit }) {
+function Burned({ colour, thrown, at }: Mark) {
   const cross = "M-17 -17L17 17M17 -17L-17 17";
   return (
     <g role="img" aria-label={`${colour} stone${thrown ? ", the one thrown," : ""} burned`}>
@@ -53,8 +56,6 @@ function Burned({ colour, thrown, at }: Out & { at: ShotExit }) {
     </g>
   );
 }
-
-interface Point { x: number; y: number }
 
 /** A mark where two stones touched. */
 function Hit({ x, y }: Point) {
@@ -68,7 +69,7 @@ function Hit({ x, y }: Point) {
 const far = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 
 /** From the edge of a stone at `from` to just short of one at `to`: solid for the thrown stone, dotted for others. */
-function Arrow({ from, to, colour, thrown, short }: { from: Point; to: Point; colour: ShotStone["colour"]; thrown: boolean; short: number }) {
+function Arrow({ from, to, colour, thrown, short }: { from: Point; to: Point; colour: Colour; thrown: boolean; short: number }) {
   const gap = 0.04, length = far(from, to) - R - short - 2 * gap;
   if (length < 0.05) return null;                  // they touch
   const head = Math.min(0.5, length), half = Math.max(0.14, head * 0.48);
@@ -76,22 +77,30 @@ function Arrow({ from, to, colour, thrown, short }: { from: Point; to: Point; co
     <g transform={`translate(${from.x} ${from.y}) rotate(${(Math.atan2(to.y - from.y, to.x - from.x) * 180) / Math.PI}) translate(${R + gap} 0)`}
       className={thrown ? "arrow" : "arrow dotted"}>
       {length > head + 0.1 && (
-        <line x1={0.08} x2={length - head} stroke={ink(colour)} strokeWidth={thrown ? 0.13 : 0.16}
+        <line x1={0.08} x2={length - head} stroke={INK[colour]} strokeWidth={thrown ? 0.13 : 0.16}
           strokeLinecap={thrown ? "butt" : "round"} strokeDasharray={thrown ? undefined : ".001 .3"} />
       )}
-      <path d={`M${length - head} ${-half}L${length} 0L${length - head} ${half}Z`} fill={ink(colour)} />
+      <path d={`M${length - head} ${-half}L${length} 0L${length - head} ${half}Z`} fill={INK[colour]} />
     </g>
   );
 }
 
 const ROOM = 0.5;                                  // for an arrow; a ghost that leaves less isn't drawn
+const BELOW = 1.9;                                 // how much ice is drawn before the hog line
 const EVERY_S = 1.5;                               // between ghosts; hits are always shown
 
 interface Step extends Point { t?: number; hit?: number; origin?: boolean }
 
+/** Where the thrown stone comes into the picture on its way to `steps`. */
+function entry([a, b]: Point[], hog: number): Point {
+  const y = hog + BELOW + R - 0.15;
+  const turn = b && a.y - b.y > 2 ? Math.max(-0.3, Math.min(0.3, (a.x - b.x) / (a.y - b.y))) : 0;
+  return { x: a.x + turn * (y - a.y), y };
+}
+
 /** A stone's way: faded where it was seen, clearer where it lay and where it
  *  hit another, with an arrow from each place to the next. */
-function Trail({ colour, thrown, move, from, to, room }: { colour: ShotStone["colour"]; thrown: boolean; move?: ShotMove; from?: Point; to?: Point; room: number }) {
+function Trail({ colour, thrown, move, from, to, room, hog }: { colour: ShotStone["colour"]; thrown: boolean; hog: number; move?: ShotMove; from?: Point; to?: Point; room: number }) {
   const points: Step[] = move?.points ?? [];
   const origin: Step | null = from ? { ...from, t: points.length ? points[0].t! - 0.5 : 0, origin: true } : null;
   const keys = [...(origin ? [origin] : []), ...points.filter((p) => p.hit !== undefined)];
@@ -102,7 +111,8 @@ function Trail({ colour, thrown, move, from, to, room }: { colour: ShotStone["co
       || ((!before || p.t! - before.t! > EVERY_S - 0.15) && [...keys, ...(before ? [before] : [])].every((k) => far(k, p) > 2 * R + ROOM)
         && (!to || far(to, p) > room + R + ROOM))) steps.push(p);
   }
-  const stops: Point[] = to ? [...steps, to] : steps;
+  const seen: Point[] = to ? [...steps, to] : steps;
+  const stops = thrown && seen.length ? [entry(steps[0]?.hit === undefined ? seen : [seen[0]], hog), ...seen] : seen;
   return (
     <>
       {steps.map((p, i) => (
@@ -135,11 +145,11 @@ function place(out: Out[], hog: number, stones: ShotStone[]) {
 
 function Sheet({ hog, label, children }: { hog: number; label: string; children: ReactNode }) {
   return (
-    <svg className="sheet" viewBox={`-7.6 -7.2 15.2 ${hog + 7.9}`} role="img" aria-label={label}>
-      <rect x={-7.5} y={-7.1} width={15} height={hog + 7.7} rx={0.2} fill="#eef3f6" stroke="#8496a5" strokeWidth={0.05} />
+    <svg className="sheet" viewBox={`-7.6 -7.2 15.2 ${hog + BELOW + 7.3}`} role="img" aria-label={label}>
+      <rect x={-7.5} y={-7.1} width={15} height={hog + BELOW + 7.1} rx={0.2} fill="#eef3f6" stroke="#8496a5" strokeWidth={0.05} />
       <circle r={6} fill="#bccbd8" /><circle r={4} fill="#f8fafb" />
       <circle r={2} fill="#bccbd8" /><circle r={0.5} fill="#f8fafb" />
-      <path d={`M0 -7.1V${hog}M-7.5 0H7.5M-7.5 -6H7.5`} stroke="#8496a5" strokeWidth={0.04} />
+      <path d={`M0 -7.1V${hog + BELOW}M-7.5 0H7.5M-7.5 -6H7.5`} stroke="#8496a5" strokeWidth={0.04} />
       <rect x={-7.5} y={hog} width={15} height={0.33} fill="#5f7282" />
       {children}
     </svg>
@@ -170,11 +180,12 @@ export function ShotDiagram({ shot }: { shot: Shot }) {
   const trails = [
     ...moved.map(({ from, to, i }) => ({ colour: to.colour, thrown: false, move: move(i), from, to, room: R })),
     ...(shot.thrown === null ? [] : [{ colour: shot.colour, thrown: true, move: move(null), to: shot.after[shot.thrown], room: R }]),
-    ...rings.map((o) => ({ colour: o.colour, thrown: o.thrown, move: move(o.i), from: o.from, to: { x: o.x, y: o.y }, room: 0.95 })),
+    ...rings.filter((o) => !o.at.short).map((o) => ({ colour: o.colour, thrown: o.thrown, move: move(o.i), from: o.from, to: { x: o.x, y: o.y }, room: 0.95 })),
     ...burned.map((o) => ({ colour: o.colour, thrown: o.thrown, move: move(o.i), from: o.from, to: o.at, room: 0.75 })),
     ...out.filter((o) => !o.at).map((o) => ({ colour: o.colour, thrown: o.thrown, move: move(o.i), from: o.from, room: 0 })),
   ];
   const lost = out.filter((o) => !o.at);
+  const unseen = !shot.thrown_to?.short && !move(null)?.points.some((p) => p.hit === undefined);
   return (
     <div className="shot">
       <figure>
@@ -186,12 +197,13 @@ export function ShotDiagram({ shot }: { shot: Shot }) {
       <figure>
         <figcaption><b>After</b> <span className="muted">{count(shot.after)}</span></figcaption>
         <Sheet hog={shot.hog} label={`After: ${count(shot.after)}`}>
-          {trails.map((t, i) => <Trail key={`t${i}`} {...t} />)}
+          {trails.map((t, i) => <Trail key={`t${i}`} {...t} hog={shot.hog} />)}
           {shot.after.map((s, i) => <Stone key={i} s={s} thrown={i === shot.thrown} />)}
           {burned.map((o, i) => <Burned key={`b${i}`} {...o} />)}
           {rings.map((o, i) => <OutOfPlay key={`o${i}`} {...o} />)}
           {hits.map((h, i) => <Hit key={`h${i}`} {...h} />)}
         </Sheet>
+        {unseen && <p className="muted small">The thrown stone wasn't seen on its way, so its path is a guess.</p>}
         {lost.length > 0 && (
           <p className="muted small">
             Went out, but not seen where: {lost.map((o) => (o.thrown ? `the thrown ${o.colour} stone` : `a ${o.colour} stone`)).join(", ")}
@@ -199,6 +211,54 @@ export function ShotDiagram({ shot }: { shot: Shot }) {
         )}
       </figure>
     </div>
+  );
+}
+
+const STILL: ShotExit = { x: 0, y: 0, dx: 0.8, dy: -0.6 };
+
+function Item({ w = 1.2, h = 1.2, scale = 20, text, children }: { w?: number; h?: number; scale?: number; text: string; children: ReactNode }) {
+  return (
+    <li>
+      <span className="icon">
+        <svg viewBox={`${-w / 2} ${-h / 2} ${w} ${h}`} width={w * scale} height={h * scale} aria-hidden="true">{children}</svg>
+      </span>
+      {text}
+    </li>
+  );
+}
+
+/** What the drawing's marks mean. Grey stands for either colour. */
+export function ShotLegend() {
+  const at = { x: 0, y: 0, colour: "grey" as const };
+  const arrow = { from: { x: -1.3 - R, y: 0 }, to: { x: 1.3 + R, y: 0 }, colour: "grey" as const, short: R };
+  return (
+    <section className="shot-key" aria-label="Legend">
+      <div>
+        <h3>Stones</h3>
+        <ul>
+          <Item text="Thrown stone"><Stone s={at} thrown /></Item>
+          <Item text="Other stone"><Stone s={at} /></Item>
+          <Item text="Where it was before it moved"><Stone s={at} origin faded={0.7} /></Item>
+          <Item text="On its way, about every 1.5 s"><Stone s={at} plain faded={0.35} /></Item>
+          <Item text="Final position"><Stone s={at} plain /></Item>
+        </ul>
+      </div>
+      <div>
+        <h3>Movement</h3>
+        <ul>
+          <Item w={2.6} h={0.7} scale={17} text="Thrown stone"><Arrow {...arrow} thrown /></Item>
+          <Item w={2.6} h={0.7} scale={17} text="Other stone"><Arrow {...arrow} thrown={false} /></Item>
+          <Item text="Collision"><Hit x={0} y={0} /></Item>
+        </ul>
+      </div>
+      <div>
+        <h3>Out of play</h3>
+        <ul>
+          <Item w={3} h={2.4} scale={11} text="Left play, pointing the way it went"><OutOfPlay colour="grey" thrown={false} at={STILL} x={-0.2} y={0.1} /></Item>
+          <Item w={1.9} h={1.9} scale={13} text="Burned: a player touched it"><Burned colour="grey" thrown={false} at={{ ...STILL }} /></Item>
+        </ul>
+      </div>
+    </section>
   );
 }
 

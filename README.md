@@ -86,7 +86,8 @@ computer.
   moved were seen on their way, about every 1.5 seconds, and more clearly where they hit
   another, with a mark where the two touched. A dotted rim shows where a moved stone lay
   before. Arrows lead from each place to the next: solid for the thrown stone, dotted for
-  the others. A stone that went out of play gets a ring where it left, pointing the way it went. A
+  the others. The thrown stone's first one starts below the hog line, where it came from,
+  and a note says when the stone wasn't seen on its way. A stone that went out of play gets a ring where it left, pointing the way it went. A
   stone a player touched while it was still sliding is crossed out in orange-red where it last
   was. It says so when the stone that arrived isn't the colour in the throw list.
 

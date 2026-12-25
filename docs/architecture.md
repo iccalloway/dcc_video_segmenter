@@ -487,7 +487,9 @@ seen going there.
 linked into tracks. Away from other stones a track has to carry on straight. Only
 positions where a stone was seen are kept, every half second, without the ones too far off a smooth
 curve to be the stone. Collisions are worked out from the thrown stone on: whichever moving stone was
-within reach of another when that one started to move hit it, at the moment they touched. Stones of one
+within reach of another when that one started to move hit it, at the moment they touched. If the thrown
+stone wasn't seen coming, it must have hit the first one that moved, on the side opposite to where that
+one went. Stones of one
 colour that moved are told apart by where their tracks lead; which places are nearest only decides when
 they couldn't be followed.
 Players often stop a stone that's sliding through before the back line. It counts as burned if, behind

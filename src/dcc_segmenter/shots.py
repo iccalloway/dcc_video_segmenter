@@ -27,7 +27,7 @@ import numpy as np
 
 from .io.layout import DELIVERY_HOUSE, HACK_AT_TOP, TARGET_HOUSE, panel_box
 
-VERSION = 9
+VERSION = 10
 SIZE = (1280, 720)          # frames are analysed at this size
 HOUSE_FT = 6.0              # radius of the house (12-foot ring)
 STONE_FT = 0.475            # radius of a stone
@@ -386,7 +386,16 @@ def explain(before: list[Stone], after: list[Stone], listed: str) -> dict:
 def retrace(result: dict, before: list[Stone], after: list[Stone], ends: dict) -> dict:
     """explain's result, with stones of one colour that moved told apart by where
     they were seen going, not by which places are nearest. ends: where each
-    stone of `before`, or the thrown one (None), may have gone."""
+    stone of `before`, or the thrown one (None), may have gone, and how it was
+    moving when it was last seen."""
+    def fit(e, a: Stone) -> float:
+        """How badly a place fits: how far it is, or, if the stone was lost while moving, whether it's ahead."""
+        step, speed = np.array([a.x - e[0][0], a.y - e[0][1]]), float(np.hypot(*e[1]))
+        far = float(np.hypot(*step))
+        if far < 0.7 or speed < 0.05:
+            return far if far < 0.7 else np.inf
+        along = float(step @ e[1]) / speed
+        return 0.7 + far / 10 if 0 < along < 6 and np.sqrt(max(0.0, far ** 2 - along ** 2)) < 0.3 + 0.35 * along else np.inf
     was, thrown, sure = list(result["was"]), result["thrown"], result["sure"]
     for c in COLOURS:
         still = {w for a, w in zip(after, was) if w is not None and np.hypot(a.x - before[w].x, a.y - before[w].y) < SAME_FT}
@@ -394,15 +403,15 @@ def retrace(result: dict, before: list[Stone], after: list[Stone], ends: dict) -
         of = [i for i, b in enumerate(before) if b.colour == c and i not in still] + [None] * (c == result["colour"])
         if len(of) < 2 or not to:
             continue
-        pairs = sorted((float(np.hypot(after[j].x - e[0], after[j].y - e[1])), n, j)
+        pairs = sorted((fit(e, after[j]), n, j)
                        for n, i in enumerate(of) for e in ends.get(i, []) for j in to)
         now: dict = {}                           # place after: index in `of`
         for d, n, j in pairs:
-            if d < 0.7 and j not in now and n not in now.values():
+            if d < np.inf and j not in now and n not in now.values():
                 now[j] = n
         if not now:
             continue
-        seen = len(now) == len(to)
+        seen = len(now) == len(to) or len(now) == len(to) - 1 == len(of) - 1      # the last one is what's left
         for j in to:                             # the others stay as they were, if they can
             n = of.index(was[j])
             if j not in now and n not in now.values():

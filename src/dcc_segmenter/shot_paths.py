@@ -126,10 +126,13 @@ def arrived(ts: list[Track], at) -> str | None:
     return max(near, key=lambda t: t.length).colour if near else None
 
 
-def _incoming(ts: list[Track], colour: str, hog: float) -> Track | None:
+def _incoming(ts: list[Track], colour: str, hog: float, before: list[S.Stone], rest=None) -> Track | None:
     """The thrown stone coming in: nearly straight down the sheet, which people
-    walking or sweeping beside it aren't."""
+    walking or sweeping beside it aren't, unless it ends where the thrown stone
+    came to rest (`rest`, if known). What starts where a stone of its colour lay
+    is that stone: a guard near the hog line that was hit."""
     best = None
+    ts = [t for t in ts if not any(s.colour == colour and np.hypot(s.x - t.p[0][0], s.y - t.p[0][1]) < 0.6 for s in before)]
     for t in ts:
         p = np.array(t.p)
         if t.colour != colour or p[0, 1] < hog - 6 or p[0, 1] - p[:, 1].min() < 2:
@@ -142,6 +145,10 @@ def _incoming(ts: list[Track], colour: str, hog: float) -> Track | None:
         if abs(slope) < 0.25 and rough < 0.12:
             score = (p[0, 1] - p[:, 1].min()) / (0.05 + rough)
             best = max(best or (0, None), (score, t), key=lambda x: x[0])
+    if best is None and rest is not None:        # a slow stone that curls a lot
+        slow = [t for t in ts if t.colour == colour and t.p[0][1] > hog - 3 and t.length > MOVED_FT
+                and np.hypot(rest.x - t.p[-1][0], rest.y - t.p[-1][1]) < 0.5]
+        return max(slow, key=lambda t: len(t.t), default=None)
     return best[1] if best else None
 
 
@@ -300,11 +307,14 @@ def _but(ts: list[Track], one: Track | None) -> list[Track]:
     return [t for t in ts if t is not one]
 
 
-def went(ts: list[Track], before: list[S.Stone], i: int | None, colour: str, hog: float) -> list[np.ndarray]:
-    """Where stone i of `before`, or the thrown one (None), may have been last seen if it moved."""
+def went(ts: list[Track], before: list[S.Stone], i: int | None, colour: str, hog: float) -> list[tuple]:
+    """Where stone i of `before`, or the thrown one (None), may have been last
+    seen if it moved, and how it was moving then, in feet per frame."""
     others = [s for k, s in enumerate(before) if k != i]
-    found = [t for t in [_incoming(ts, colour, hog)] if t] if i is None else _hit(_but(ts, _incoming(ts, colour, hog)), before[i], others)
-    return [np.array(_follow(t, ts, hog, others).p[-1]) for t in found]
+    came = _incoming(ts, colour, hog, before)
+    found = [t for t in [came] if t] if i is None else _hit(_but(ts, came), before[i], others)
+    found = [_follow(t, ts, hog, others) for t in found]
+    return [(np.array(t.p[-1]), t.heading()) for t in found]
 
 
 def _strays(p: np.ndarray, start: np.ndarray | None, end: np.ndarray | None) -> np.ndarray:
@@ -390,6 +400,22 @@ def _collisions(moves: list[Move], before: list[S.Stone]):
         left = [x for x in left if x is not m]
 
 
+def _unseen_hit(moves: list[Move], before: list[S.Stone], rest: S.Stone | None) -> dict | None:
+    """Where the thrown stone hit the first one that moved, if it wasn't seen
+    coming: nothing else can have. That stone left directly away from it."""
+    m = min(moves, key=lambda m: m.begin, default=None)
+    if m is None or m.track.length < MOVED_FT:
+        return None
+    lay = np.array([before[m.stone].x, before[m.stone].y])
+    away = [p - lay for p in np.array(m.track.p) if np.hypot(*(p - lay)) > 1]
+    if not away or _unit(away[0])[1] > -0.3:     # it can't have been pushed that way
+        return None
+    x, y = lay - _unit(away[0]) * 2 * S.STONE_FT
+    if rest is not None and rest.y > y + 1.5:
+        return None                              # nor does it come back that far
+    return {"x": round(float(x), 2), "y": round(float(y), 2), "t": round(m.begin / FPS, 2), "hit": m.stone}
+
+
 def _points(m: Move, lay: np.ndarray | None) -> list[dict]:
     """Where a stone was seen every half second on its way, and where it was when it hit others."""
     t, p = np.array(m.track.t), np.array(m.track.p)
@@ -441,7 +467,7 @@ def follow(frames: np.ndarray, bare: np.ndarray, house: S.House, hog: float, bef
     ts = tracks(frames, bare, house, 8 * FPS) if ts is None else ts
     out: dict = {"thrown_to": None, "gone_to": [], "moves": []}
     moves: list[Move] = []
-    came = _incoming(ts, thrown, hog)
+    came = _incoming(ts, thrown, hog, before, rest)
     for i in [*gone, *moved]:
         others, to = before[:i] + before[i + 1:], None
         found = [_follow(t, ts, hog, others) for t in _hit(_but(ts, came), before[i], others)]
@@ -458,6 +484,8 @@ def follow(frames: np.ndarray, bare: np.ndarray, house: S.House, hog: float, bef
             moves.append(Move(i, t, _began(t, np.array([before[i].x, before[i].y])), end))
         if i in gone:
             out["gone_to"].append(to)
+    if came is not None and any(m.begin < came.t[0] - FPS / 2 for m in moves):
+        came = None                              # someone walking by, after the stone had hit another
     if came is not None:
         whole = _follow(came, ts, hog, before)
         if rest is None:
@@ -470,6 +498,8 @@ def follow(frames: np.ndarray, bare: np.ndarray, house: S.House, hog: float, bef
     elif rest is None and not gone and not moved:
         out["thrown_to"] = {"x": 0.0, "y": hog, "dx": 0.0, "dy": 1.0, "short": True}
     _collisions(moves, before)
-    out["moves"] = [{"stone": m.stone, "points": _points(m, None if m.stone is None else np.array([before[m.stone].x, before[m.stone].y]))}
+    if came is None and (first := _unseen_hit(moves, before, rest)):
+        out["moves"].append({"stone": None, "points": [first]})
+    out["moves"] += [{"stone": m.stone, "points": _points(m, None if m.stone is None else np.array([before[m.stone].x, before[m.stone].y]))}
                     for m in moves]
     return out

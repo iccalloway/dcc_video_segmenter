@@ -234,6 +234,31 @@ def test_touching_stones_pass_a_hit_on():
     assert [[h[2] for h in m.hits] for m in moves] == [[], [0], [1]]
 
 
+def test_thrown_stone_that_hits_a_guard_on_the_hog_line():
+    # a red guard at the hog line goes to the house; the red stone that hit it stays, and wasn't seen
+    bare = picture()
+    house = S.find_house(bare)
+    hog = house.feet(0, 348)[1]
+    frames = clip([lambda i: (100, 338 - 4 * max(0, min(i - 100, 60)), RED),
+                   lambda i: (40, 338 - 6 * (i - 165), RED) if i >= 165 else None])        # and later, someone in red walks by
+    lay, end, stop = (S.Stone(*house.feet(100, y), "red") for y in (338, 98, 345))
+    r = P.follow(frames, bare, house, hog, [lay], [], "red", stop, {0: end})
+    came = next(m for m in r["moves"] if m["stone"] is None)["points"]
+    assert len(came) == 1 and came[0]["hit"] == 0 and abs(came[0]["y"] - lay.y - 2 * S.STONE_FT) < 0.1
+    # lost on its way, it still leads to the place ahead of it, so that's not where the thrown one went
+    near = {"was": [None, 0], "gone": [], "thrown": 0, "sure": False, "extra": 0, "colour": "red"}
+    seen = {0: [((-2.9, 5.0), (-0.05, -0.15))], None: []}
+    out = S.retrace(near, [S.Stone(0.2, 17.4, "red")], [S.Stone(-3.9, 2.3, "red"), S.Stone(1.3, 17.7, "red")], seen)
+    assert out["was"] == [0, None] and out["thrown"] == 1 and out["sure"]
+
+
+def test_slow_stone_that_curls_a_lot_is_the_thrown_one():
+    y = np.linspace(17.8, 13, 50)
+    t = P.Track("yellow", list(range(200, 250)), [(-1.7 + (17.8 - v) * 0.35, v) for v in y])
+    assert P._incoming([t], "yellow", 18, []) is None
+    assert P._incoming([t], "yellow", 18, [], S.Stone(0, 13, "yellow")) is t
+
+
 def test_a_gentle_tap_is_a_hit():
     bare = picture()
     house = S.find_house(bare)
@@ -251,7 +276,7 @@ def test_stones_of_one_colour_are_told_apart_by_their_tracks():
     after = [S.Stone(3, 1.2, "red"), S.Stone(0.3, -3, "red"), S.Stone(-1, 6, "yellow")]
     near = S.explain(before, after, "yellow")
     assert near["was"] == [1, 0, None]            # by distance alone
-    seen = {0: [np.array([3.1, 1.3])], 1: [np.array([0.3, -3.1])], None: [np.array([-1, 6])]}
+    seen = {0: [((3.1, 1.3), (0, 0))], 1: [((0.3, -3.1), (0, 0))], None: [((-1, 6), (0, 0))]}
     r = S.retrace(near, before, after, seen)
     assert r["was"] == [0, 1, None] and r["thrown"] == 2 and r["gone"] == [] and r["sure"]
     assert S.retrace(near, before, after, {}) == near
