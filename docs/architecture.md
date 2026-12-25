@@ -452,6 +452,14 @@ When a change improves the results, raise `METHOD` in `pipeline.py`. Each sheet'
 `analysis.json` records the method that made it, and the web app offers to re-run the ones
 made with an older method.
 
+### Manual corrections
+
+`detected.csv` is what the pipeline found; `throws.csv` is the result, with the labels file
+applied (`corrections.py`). Accuracy is measured on `detected.csv`, so correcting a game
+can't make the detection look better. After a new detection, `corrections.merge` compares
+the labels file with the old detection to tell which rows a person touched, and replaces
+only the others.
+
 ## Decisions
 
 - **Live recordings: end-level batching.** There is no true incremental detection.

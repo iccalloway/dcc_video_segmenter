@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, media, Throw } from "../api";
+import { CorrectionsNote } from "../components/CorrectionsNote";
 import { isActive, RerunButton, RerunStatus, useGameJobs } from "../components/Rerun";
 import { fmtDraw, usePoll } from "../util";
 
@@ -36,12 +37,20 @@ export function GameView({ id }: { id: string }) {
     setCurrent(null);
   }, [id]);
 
+  // corrections were applied: the clip being watched may have a new name or be gone
+  const names = (game?.rows ?? []).map((r) => r.clip).join();
+  useEffect(() => {
+    setSelected((s) => new Set([...s].filter((c) => names.split(",").includes(c))));
+    setCurrent((c) => (c && !names.split(",").includes(c.clip) ? null : c));
+  }, [names]);
+
   // load the chosen throw into the player
   useEffect(() => {
     const v = video.current;
     if (!v || !current || !game) return;
     if (source === "clip") {
-      v.src = media.clip(game.id, current.clip);
+      // the time tells apart clips that swapped names in a correction
+      v.src = `${media.clip(game.id, current.clip)}?t=${current.time_s}`;
       v.play().catch(() => {});
     } else {
       const at = Math.max(0, parseFloat(current.time_s) - 5);
@@ -99,6 +108,7 @@ export function GameView({ id }: { id: string }) {
           </a>
         )}
         <a className="small" href={`#corrections/${game.id}`}>Correct these throws</a>
+        <CorrectionsNote game={game} reload={reload} />
         <RerunStatus job={job} />
         {game.has_game_video && !isActive(job) && (
           <RerunButton games={[game]} text={game.outdated ? "Re-run with improved detection" : "Re-run"} onQueued={jobs.reload} />

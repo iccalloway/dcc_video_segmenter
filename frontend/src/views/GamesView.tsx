@@ -32,6 +32,10 @@ export function GamesView({ games, error, reload }: { games: GameSummary[] | nul
               <span><b>{g.ends}</b> ends</span>
               <span><b>{g.throws}</b> throws</span>
               <span><b>{g.clips}</b> clips</span>
+              {g.corrections?.state === "applied" && g.corrections.rows > 0 && <span className="ok-text">Corrected</span>}
+              {(g.corrections?.state === "waiting" || g.corrections?.state === "failed") && (
+                <span className="warn-text">Corrections not applied</span>
+              )}
               {g.checks > 0 && <span className="warn-text">{g.checks} end{g.checks > 1 ? "s" : ""} to check</span>}
             </div>
           </a>

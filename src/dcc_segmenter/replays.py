@@ -20,6 +20,7 @@ import sys
 from pathlib import Path
 
 from . import config, pipeline, upload
+from .eval.labels import file_for as labels_file
 
 log = logging.getLogger(__name__)
 
@@ -181,7 +182,8 @@ def process_game(g: config.Game, settings: config.Settings, streams, cache: dict
                 {"video": vid, "name": g.name, "draw": g.start.isoformat(timespec="minutes"),
                  "sheet": sheet, "stones_per_end": g.stones_per_end,
                  "cut_start": max(t0, info["start"]), **info}, indent=1))
-            pipeline.analyse(out / "game.mp4", out, g.stones_per_end, clips=settings.clips)
+            pipeline.analyse(out / "game.mp4", out, g.stones_per_end, clips=settings.clips,
+                             labels=labels_file(settings.labels_dir, out))
             log.info("  sheet %s: done -> %s", sheet, out / "throws.csv")
             if settings.upload:
                 upload.upload_sheet(out, settings)

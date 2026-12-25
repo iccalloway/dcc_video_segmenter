@@ -86,7 +86,7 @@ def main(argv=None):
     p.add_argument("--detector", action="append", choices=("motion_bursts", "slides", "delivery_colour"),
                    help="detector(s) to check (default: all)")
     p.add_argument("--existing", action="store_true",
-                   help="pipeline: score the sheet's existing throws.csv instead of running the pipeline")
+                   help="pipeline: score the sheet's last detection instead of running the pipeline")
     p.add_argument("--baseline", default="labels/baseline.json",
                    help="pipeline: scores to compare with (default: labels/baseline.json)")
     p.add_argument("--save-baseline", action="store_true", help="pipeline: save these scores as the baseline")
@@ -141,7 +141,10 @@ def main(argv=None):
         replays.process(a.config, dry_run=a.dry_run, only=a.game, redo=a.redo)
     elif a.cmd in ("analyse", "analyze"):
         from . import pipeline
-        pipeline.analyse(a.video, a.out_dir, a.stones_per_end, clips=not a.no_clips)
+        from .config import Settings
+        from .eval.labels import file_for
+        pipeline.analyse(a.video, a.out_dir, a.stones_per_end, clips=not a.no_clips,
+                         labels=file_for(Settings().labels_dir, a.out_dir))
     elif a.cmd == "upload":
         from . import config, upload
         settings, _ = config.load(a.config)

@@ -46,6 +46,11 @@ def key(sheet_dir: str | Path) -> str:
     return f"{p.parent.name}__{p.name}"
 
 
+def file_for(labels_dir: str | Path, sheet_dir: str | Path) -> Path:
+    """The labels file of a sheet's results folder (it may not exist)."""
+    return Path(labels_dir) / f"{key(Path(sheet_dir).resolve())}.csv"
+
+
 def sheet_dir(games_dir: str | Path, label_key: str) -> Path:
     game, sheet = label_key.split("__", 1)
     return Path(games_dir) / game / sheet
