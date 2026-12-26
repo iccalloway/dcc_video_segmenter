@@ -9,39 +9,40 @@ type Colour = ShotStone["colour"] | "grey";        // grey: in the legend, for e
 const FILL = { red: "#d0352b", yellow: "#f5c21b", grey: "#9aa5af" };
 const INK = { red: "#a3241c", yellow: "#a87900", grey: "#5b6670" };
 
-/** origin: where a stone lay before it was moved, with a dotted rim. plain: without a mark. */
-function Stone({ s, thrown, faded = 1, origin, plain }: { s: Point & { colour: Colour }; thrown?: boolean; faded?: number; origin?: boolean; plain?: boolean }) {
+/** origin: where a stone lay before it was moved, with a dotted rim. */
+function Stone({ s, thrown, faded = 1, origin }: { s: Point & { colour: Colour }; thrown?: boolean; faded?: number; origin?: boolean }) {
   return (
     <g transform={`translate(${s.x} ${s.y}) scale(${R / 10})`} opacity={faded}>
       {origin
         ? <circle r={9.6} fill="none" stroke="#1b1b1b" strokeWidth={2} strokeDasharray="3 3.03" />
         : <circle r={10} fill="#4a4a4a" />}
       <circle r={thrown ? 8.5 : 7.5} fill={FILL[s.colour]} />
-      {!plain && (thrown
+      {thrown
         ? <path d={STAR} fill={s.colour === "yellow" ? "#2c2c2c" : "#fff"} />
-        : <rect x={-1.5} y={-5} width={3} height={10} rx={1.5} fill={s.colour === "yellow" ? "#4a4a4a" : "#fff"} />)}
+        : <rect x={-1.5} y={-5} width={3} height={10} rx={1.5} fill={s.colour === "yellow" ? "#4a4a4a" : "#fff"} />}
     </g>
   );
 }
 
 interface Point { x: number; y: number }
-interface Mark { colour: Colour; thrown?: boolean; plain?: boolean; guarded?: boolean; at: ShotExit }
+interface Mark { colour: Colour; thrown?: boolean; guarded?: boolean; at: ShotExit }
 interface Out { i: number | null; from?: ShotStone; colour: ShotStone["colour"]; thrown: boolean; guarded?: boolean; at: ShotExit | null }
 
-/** An X over a stone, no wider than the stone. */
-function Cross({ size, colour }: { size: number; colour: string }) {
-  const d = `M${-size} ${-size}L${size} ${size}M${size} ${-size}L${-size} ${size}`;
+const CROSS = "M-5.8 -5.8L5.8 5.8M5.8 -5.8L-5.8 5.8";
+
+/** An X in place of a stone, no wider than the stone. Its arrow or ring has the stone's colour. */
+function Cross({ colour }: { colour: string }) {
   return (
     <g fill="none" strokeLinecap="round">
-      <path d={d} stroke="#fff" strokeWidth={5} />
-      <path d={d} stroke={colour} strokeWidth={3} />
+      <path d={CROSS} stroke="#fff" strokeWidth={6} />
+      <path d={CROSS} stroke={colour} strokeWidth={3.8} />
     </g>
   );
 }
 
 const SHIELD = "M0 -10L7.6 -8V-1.5C7.6 4.5 4.5 7 0 10C-4.5 7 -7.6 4.5 -7.6 -1.5V-8Z";
 
-/** Instead of a crossed-out stone: one the throw wasn't allowed to take out. Never the thrown one, so it has the line. */
+/** Instead of an X: a stone the throw wasn't allowed to take out. Never the thrown one, so it has the line. */
 function Shield({ colour }: { colour: Colour }) {
   return (
     <>
@@ -56,23 +57,22 @@ function Shield({ colour }: { colour: Colour }) {
 const outLabel = ({ colour, thrown, guarded }: Mark, how: string) =>
   `${guarded ? "protected " : ""}${colour} stone${thrown ? ", the one thrown," : ""} ${how}`;
 
-/** A stone out of play, crossed out where it lies: gray, or orange-red if a
+/** An X where a stone out of play lies: gray, or orange-red if a
  *  player touched it while it was sliding, where it last was before that. */
 function CrossedOut(mark: Mark) {
-  const { colour, thrown, plain, guarded, at } = mark;
+  const { colour, guarded, at } = mark;
   return (
-    <g role="img" aria-label={outLabel(mark, at.burned ? "burned" : "out of play")}>
-      {!guarded && <Stone s={{ x: at.x, y: at.y, colour }} thrown={thrown} plain={plain} />}
-      <g transform={`translate(${at.x} ${at.y}) scale(${R / 10})`}>
-        {guarded ? <Shield colour={colour} /> : <Cross size={5.3} colour={at.burned ? "#f4511e" : "#4a4a4a"} />}
-      </g>
+    <g transform={`translate(${at.x} ${at.y}) scale(${R / 10})`} role="img"
+      aria-label={outLabel(mark, at.burned ? "burned" : "out of play")}>
+      {guarded ? <Shield colour={colour} /> : <Cross colour={at.burned ? "#f4511e" : "#4a4a4a"} />}
     </g>
   );
 }
 
-/** A stone that's out of play and out of the picture: a ring where it left, pointing the way it went. */
-function OutOfFrame({ x, y, ...mark }: Mark & Point) {
-  const { colour, thrown, plain, guarded, at } = mark;
+/** A stone that's out of play and out of the picture: a ring where it left, pointing the way it went.
+ *  empty: for the legend, as either mark can be in it. */
+function OutOfFrame({ x, y, empty, ...mark }: Mark & Point & { empty?: boolean }) {
+  const { colour, guarded, at } = mark;
   const fill = FILL[colour];
   return (
     <g transform={`translate(${x} ${y}) scale(${R / 10})`} role="img"
@@ -81,12 +81,7 @@ function OutOfFrame({ x, y, ...mark }: Mark & Point) {
         fill={fill} stroke="#4a4a4a" strokeWidth={1} />
       <circle r={18} fill="#fff" stroke="#4a4a4a" strokeWidth={8} />
       <circle r={18} fill="none" stroke={fill} strokeWidth={6} />
-      {guarded ? <Shield colour={colour} /> : (
-        <>
-          <g transform={`scale(${10 / R})`}><Stone s={{ x: 0, y: 0, colour }} thrown={thrown} plain={plain} /></g>
-          <Cross size={6.4} colour="#4a4a4a" />
-        </>
-      )}
+      {!empty && (guarded ? <Shield colour={colour} /> : <Cross colour="#4a4a4a" />)}
     </g>
   );
 }
@@ -296,10 +291,10 @@ export function ShotLegend({ guards }: { guards: boolean }) {
         <h3>Outcome</h3>
         <ul>
           <Item text="Collision"><Hit x={0} y={0} /></Item>
-          <Item text="Burned"><CrossedOut colour="grey" plain at={{ ...STILL, burned: true }} /></Item>
-          <Item text="Out of play"><CrossedOut colour="grey" plain at={STILL} /></Item>
-          <Item w={3} h={2.4} scale={11} text="Out of play, out of frame"><OutOfFrame colour="grey" plain at={{ ...STILL, dx: 0.8, dy: -0.6 }} x={-0.2} y={0.1} /></Item>
+          <Item text="Burned"><CrossedOut colour="grey" at={{ ...STILL, burned: true }} /></Item>
+          <Item text="Out of play"><CrossedOut colour="grey" at={STILL} /></Item>
           {guards && <Item text="Protected stone taken out"><CrossedOut colour="grey" guarded at={STILL} /></Item>}
+          <Item w={3} h={2.4} scale={11} text="Out of frame"><OutOfFrame colour="grey" empty at={{ ...STILL, dx: 0.8, dy: -0.6 }} x={-0.2} y={0.1} /></Item>
         </ul>
       </div>
     </section>
