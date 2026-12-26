@@ -6,7 +6,7 @@ import { HammerIcon } from "../components/HammerIcon";
 import { lines, sides } from "../components/hammer";
 import { describeFully, summary } from "../components/ShotDiagram";
 import { PopOut } from "../components/PopOut";
-import { ShotNotes, ShotPanel } from "../components/ShotPanel";
+import { GuardRule, ShotNotes, ShotPanel } from "../components/ShotPanel";
 import { useShots } from "../components/shots";
 import { fmtDraw, usePoll } from "../util";
 
@@ -96,7 +96,8 @@ export function GameView({ id }: { id: string }) {
 
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).tagName === "INPUT" || (e.target as HTMLElement).tagName === "SELECT") return;
+      const at = e.target as HTMLInputElement;          // the arrows do nothing on a checkbox or the switch, so they still step
+      if ((at.tagName === "INPUT" && at.type !== "checkbox") || at.tagName === "SELECT") return;
       if (e.key === "ArrowRight" || e.key === "j") step(1);
       if (e.key === "ArrowLeft" || e.key === "k") step(-1);
     };
@@ -242,11 +243,21 @@ export function GameView({ id }: { id: string }) {
           <dl>
             <dt>Ends</dt><dd>{game.ends}</dd>
             <dt>Throws</dt><dd>{game.throws}</dd>
+            {shots.rule && (
+              <>
+                <dt>Free guard zone</dt>
+                <dd><GuardRule shots={shots} />{shots.error && <div className="err-text" role="alert">{shots.error}</div>}</dd>
+              </>
+            )}
             {corrected && <><dt>Corrections</dt><dd><CorrectionsNote game={game} reload={reload} /></dd></>}
             {game.uploaded && <><dt>Saved to</dt><dd title="Uploaded with rclone">{game.uploaded}</dd></>}
           </dl>
           {game.video && (
             <a href={`https://youtu.be/${game.video}`} target="_blank" rel="noreferrer">YouTube replay ↗</a>
+          )}
+          {game.has_review && (
+            <a href={media.review(game.id)} download={`${game.name} review sheet.jpg`}
+              title="One picture with the delivery and result of every throw">Download review sheet ↓</a>
           )}
           <a href={`#corrections/${game.id}`}>Correct these throws</a>
           {game.has_game_video && !isActive(job) && (
@@ -277,18 +288,14 @@ export function GameView({ id }: { id: string }) {
             <button className="btn" onClick={() => step(1)} title="Next throw (→)">→</button>
             <a className="btn" aria-disabled={!current}
               href={current ? media.clipDownload(game.id, current.clip) : undefined}>Download clip</a>
-            {!stones && <button className="btn" onClick={() => showStones(true)}>Show stones</button>}
+            <label className="switch" title="Show the stones in play beside the video">
+              <input type="checkbox" role="switch" checked={stones} onChange={(e) => showStones(e.target.checked)} /> Stones
+            </label>
           </div>
           {stones && shot && <ShotNotes shot={shot} gameId={game.id} />}
-          {game.has_review && (
-            <details className="review">
-              <summary>Review sheet: the delivery and result of every throw</summary>
-              <img src={media.review(game.id)} alt="Review sheet" loading="lazy" />
-            </details>
-          )}
         </div>
 
-        {stones && <ShotPanel shots={shots} clip={current?.clip ?? ""} onHide={() => showStones(false)} />}
+        {stones && <ShotPanel shots={shots} clip={current?.clip ?? ""} />}
       </div>
       </div>
     </div>

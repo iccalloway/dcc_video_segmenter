@@ -133,7 +133,6 @@ form .btn.primary { width: 100%; justify-content: center; padding: 9px; margin-t
 .player-bar .seg { margin: 0; }
 .now { font-weight: 600; margin-right: auto; }
 .now .at { font-weight: 400; margin-left: 10px; font-variant-numeric: tabular-nums; }
-.review img { width: 100%; border-radius: 6px; border: 1px solid var(--line); }
 
 .throws { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
   max-height: calc(100vh - 190px); overflow: auto; }
@@ -168,7 +167,7 @@ button.swatch { padding: 0; width: 16px; height: 16px; cursor: pointer; }
 button.link { border: 0; background: none; padding: 0; font: inherit; color: var(--accent); cursor: pointer; }
 button.link:disabled { opacity: .45; cursor: default; }
 .empty.pad { padding: 24px 12px; margin: 0; }
-.player-bar select, .rule select, .editor select, .editor input:not([type=radio]) {
+.player-bar select, .more select, .editor select, .editor input:not([type=radio]) {
   padding: 6px 8px; font: inherit; color: var(--ink); border: 1px solid var(--line); border-radius: 6px; background: #fff;
 }
 .editor { margin-bottom: 8px; }
@@ -207,7 +206,12 @@ kbd { font: inherit; font-size: 11.5px; padding: 0 5px; border: 1px solid var(--
 .ok-text { color: var(--ok); }
 
 /* the stones beside the video */
-.rule { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12.5px; }
+.switch { display: inline-flex; align-items: center; gap: 7px; margin-left: 4px; cursor: pointer; white-space: nowrap; }
+.switch input { appearance: none; position: relative; width: 32px; height: 18px; margin: 0; border-radius: 9px; background: #aab1bc; cursor: pointer; transition: background .15s; }
+.switch input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: left .15s; }
+.switch input:checked { background: var(--accent); }
+.switch input:checked::after { left: 16px; }
+.switch input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* the game page: the throws in a bar down the left side, the rest beside it */
 main:has(> .game-page) { max-width: none; padding: 0; }
 .game-page { display: grid; grid-template-columns: 456px minmax(0, 1fr); align-items: start; }
@@ -231,7 +235,7 @@ main:has(> .game-page) { max-width: none; padding: 0; }
 .shot-panel { position: relative; }
 .legend-out { position: static; }
 .legend-out .popout-panel { top: 0; right: calc(100% + 8px); padding: 10px 14px; }
-.more dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0; }
+.more dl { align-items: center; display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0; }
 .more dt { color: var(--muted); }
 .more dd { margin: 0; overflow-wrap: anywhere; }
 .shot-tabs { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 30px; margin-bottom: 8px; white-space: nowrap; }
@@ -242,8 +246,6 @@ main:has(> .game-page) { max-width: none; padding: 0; }
 .sheet { width: 100%; display: block; }
 .shot-empty { display: grid; place-items: center; height: calc(var(--drawing) * 1.7761 + 38px); padding: 16px; text-align: center; color: var(--muted);
   border: 1px dashed var(--line); border-radius: var(--radius); }
-.shot-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
-.shot-text { margin: 0 0 10px; }
 /* two throws to a line: without the hammer on the left, with it on the right */
 .end-top { position: sticky; top: 0; z-index: 1; }
 .end-top .end-head { position: static; }
@@ -263,7 +265,7 @@ main:has(> .game-page) { max-width: none; padding: 0; }
 .num.word { font-style: italic; font-size: 11.5px; }
 .num i { color: #b3bac4; font-style: normal; }
 .throw .marks { display: flex; align-items: center; gap: 5px; }
-.shot-notes { margin-bottom: 14px; }
+.shot-notes { margin: 0 0 14px; padding: 0; list-style: none; }
 .did { grid-column: 5 / -1; font-size: 12px; text-align: center; }
 /* less room: the list without the times, which are also under the video */
 @media (max-width: 1599px) {

@@ -58,13 +58,14 @@ computer.
   - download one clip, a selection, or all clips plus `throws.csv` as a zip;
   - **re-run** the detection on the video already downloaded. This replaces
     the clips and `throws.csv` (and the uploaded copy, if `upload` is set).
-    Your manual corrections are kept. This and the YouTube link are under **More info**.
+    Your manual corrections are kept. This, the YouTube link and the review sheet
+    (one picture of every throw's delivery and result, to download) are under **More info**.
 
   **Stones** (experimental), beside the video, shows the stones in play before and after
   the chosen throw. Press **Analyse this throw**, or **Analyse end** in the list (a few
   seconds per throw; keep the page open). The list then shows, for each throw, the zone it
-  stopped in (or how it went out), and how many other stones moved and went out. **Hide** gives the video the
-  full width. Point at **Legend**, or click it to keep it open, for what the marks mean.
+  stopped in (or how it went out), and how many other stones moved and went out. Turn the **Stones** switch
+  under the video off to give the video the full width. Point at **Legend**, or click it to keep it open, for what the marks mean.
 
   **Before** and **After** switch the same drawing, so you can
   flip between them. The star is the thrown stone. Faded stones show where the ones that
@@ -75,13 +76,14 @@ computer.
   and a note says when the stone wasn't seen on its way. A gray X marks where a
   stone went out of play. If it went out of the picture, the X is in a ring where it left,
   pointing the way it went. An orange-red X marks where a stone last was
-  before a player touched it while it was still sliding. The text says how the thrown stone ended: the zone
+  before a player touched it while it was still sliding. The list says how the thrown stone ended: the zone
   it stopped in, hogged, past the back line, over the side line or burned. Zones 1 to 3 run from
   the hog line to the house and 4 to 10 from the front of the house to the back line, with 7 level
   with the button; they're numbered down the side of the drawing. They say how far a stone came,
-  not how wide. It says so when the stone that arrived isn't the colour in the throw list.
+  not how wide. A note under the video says when something needs
+  a look, such as a stone that isn't the colour in the throw list.
   A shield instead of an X marks a stone that the throw wasn't allowed to take out yet. Pick
-  the game's **Free guard zone** rule under the drawing: four rock (the other team's guards are
+  the game's **Free guard zone** rule under **More info**: four rock (the other team's guards are
   protected through stone 4), five rock (through stone 5), doubles (every stone, through
   stone 3) or no check. Games start with four rock, doubles games with doubles. After
   always shows how the throw left the stones, not where players put them back.

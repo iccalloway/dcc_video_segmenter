@@ -362,8 +362,12 @@ export function describeFully(shot: Shot): string {
       return `${k} other${k > 1 ? "s" : ""} went out of play${over}`;
     }),
     burned && `${burned} other${burned > 1 ? "s were" : " was"} burned`];
+  return `${first} ${others.filter(Boolean).join("; ")}. ${protectedOut(shot)}`.trim();
+}
+
+/** Says so if the throw took out stones it wasn't allowed to yet. */
+export function protectedOut(shot: Shot): string {
   const k = shot.protected.length;
-  const early = !k ? "" : ` The throw took out ${k > 1 ? `${k} protected stones` : "a protected stone"} (free guard zone rule)${
+  return !k ? "" : `The throw took out ${k > 1 ? `${k} protected stones` : "a protected stone"} (free guard zone rule)${
     shot.protected_close ? `, unless ${k > 1 ? "one" : "it"} was touching the house: too close to tell` : ""}.`;
-  return `${first} ${others.filter(Boolean).join("; ")}.${early}`;
 }
