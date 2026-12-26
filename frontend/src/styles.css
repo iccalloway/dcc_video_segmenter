@@ -132,6 +132,7 @@ form .btn.primary { width: 100%; justify-content: center; padding: 9px; margin-t
 .player-bar { display: flex; align-items: center; gap: 8px; margin: 10px 0; flex-wrap: wrap; }
 .player-bar .seg { margin: 0; }
 .now { font-weight: 600; margin-right: auto; }
+.now .at { font-weight: 400; margin-left: 10px; font-variant-numeric: tabular-nums; }
 .review img { width: 100%; border-radius: 6px; border: 1px solid var(--line); }
 
 .throws { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
@@ -207,7 +208,31 @@ kbd { font: inherit; font-size: 11.5px; padding: 0 5px; border: 1px solid var(--
 
 /* the stones beside the video */
 .rule { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12.5px; }
-.with-stones { grid-template-columns: minmax(0, 1fr) clamp(230px, 22vw, 310px) clamp(444px, 31vw, 470px); }
+/* the game page: the throws in a bar down the left side, the rest beside it */
+main:has(> .game-page) { max-width: none; padding: 0; }
+.game-page { display: grid; grid-template-columns: 456px minmax(0, 1fr); align-items: start; }
+.side { position: sticky; top: 52px; height: calc(100vh - 52px); display: flex; flex-direction: column;
+  background: var(--panel); border-right: 1px solid var(--line); }
+.side > .bar { margin: 0; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.side .btn { padding: 4px 9px; font-size: 12.5px; }
+.side .throws { flex: 1; min-height: 0; max-height: none; border: 0; border-radius: 0; }
+.stage { padding: 16px 24px 48px; max-width: 1700px; }
+.watch { display: grid; gap: 20px; align-items: start; }
+/* the video gets the room; at these widths the drawing is about as tall as it */
+.with-stones { grid-template-columns: minmax(0, 1fr) clamp(205px, 17vw, 330px); }
+.popout { position: relative; }
+.popout-panel { position: absolute; z-index: 4; top: calc(100% + 6px); right: 0; width: max-content; min-width: 230px; max-width: min(340px, 90vw);
+  padding: 14px 16px; font-size: 13px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 6px 24px rgba(20, 30, 50, .14); }
+.more { margin-left: auto; }
+.more .popout-panel { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+/* the legend opens beside the drawing, so both can be read */
+.shot-panel { position: relative; }
+.legend-out { position: static; }
+.legend-out .popout-panel { top: 0; right: calc(100% + 8px); padding: 10px 14px; }
+.more dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0; }
+.more dt { color: var(--muted); }
+.more dd { margin: 0; overflow-wrap: anywhere; }
 .shot-tabs { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
 .shot-tabs .seg { margin: 0; }
 .sheet { width: 100%; display: block; }
@@ -231,27 +256,36 @@ kbd { font: inherit; font-size: 11.5px; padding: 0 5px; border: 1px solid var(--
 .side-head .team { grid-column: 1 / 5; display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--ink); }
 .side-head .team > * { flex: none; }
 .num { text-align: center; font-variant-numeric: tabular-nums; }
+.num.word { font-style: italic; font-size: 11.5px; }
 .num i { color: #b3bac4; font-style: normal; }
 .throw .marks { display: flex; align-items: center; gap: 5px; }
-@media (min-width: 1251px) { .with-stones aside .bar .grow { flex-basis: 100%; } } /* the downloads on a line of their own */
 .shot-notes { margin-bottom: 14px; }
 .did { grid-column: 5 / -1; font-size: 12px; text-align: center; }
-/* the list goes below first, then the stones */
-@media (max-width: 1250px) {
-  .with-stones { grid-template-columns: minmax(0, 1fr) clamp(200px, 27vw, 290px); }
-  .with-stones aside { grid-column: 1 / -1; }
-}
-@media (max-width: 680px) {
-  .with-stones { grid-template-columns: minmax(0, 1fr); }
-  .shot-empty { aspect-ratio: auto; }
+/* less room: the list without the times, which are also under the video */
+@media (max-width: 1599px) {
+  .game-page { grid-template-columns: 350px minmax(0, 1fr); }
+  .side .bar .grow { flex-basis: 100%; }
   .game-view .throw, .side-head { grid-template-columns: 13px 16px 13px minmax(41px, 1fr) 35px 20px; gap: 3px; }
   .side-head .name { display: none; } /* the colour says it */
   .game-view .throw .t { display: none; }
   .side-head .team { grid-column: 1 / 4; }
   .did { grid-column: 4 / -1; }
 }
-.shot-key { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 10px 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); font-size: 13px; }
-.shot-key h3 { margin: 0 0 6px; font-size: 13px; }
+@media (min-width: 681px) and (max-width: 1350px) { .shot-panel .bar .status { display: none; } } /* no room beside the links */
+/* the list goes below the video and the stones */
+@media (max-width: 960px) {
+  .game-page { grid-template-columns: minmax(0, 1fr); }
+  .side { order: 2; position: static; height: auto; margin: 0 16px 24px; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+  .side .throws { max-height: calc(100vh - 190px); }
+  .stage { padding: 16px; }
+}
+@media (max-width: 680px) {
+  .with-stones { grid-template-columns: minmax(0, 1fr); }
+  .shot-empty { aspect-ratio: auto; }
+  .legend-out .popout-panel { top: 34px; right: 0; }
+}
+.shot-key { display: grid; gap: 10px; font-size: 12.5px; }
+.shot-key h3 { margin: 0 0 2px; font-size: 12.5px; }
 .shot-key ul { margin: 0; padding: 0; list-style: none; }
-.shot-key li { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 3px 0; line-height: 1.25; }
+.shot-key li { display: flex; align-items: center; gap: 8px; min-height: 26px; line-height: 1.2; }
 .shot-key .icon { flex: 0 0 44px; display: flex; justify-content: center; }

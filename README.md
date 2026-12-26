@@ -58,13 +58,13 @@ computer.
   - download one clip, a selection, or all clips plus `throws.csv` as a zip;
   - **re-run** the detection on the video already downloaded. This replaces
     the clips and `throws.csv` (and the uploaded copy, if `upload` is set).
-    Your manual corrections are kept.
+    Your manual corrections are kept. This and the YouTube link are under **More info**.
 
   **Stones** (experimental), beside the video, shows the stones in play before and after
   the chosen throw. Press **Analyse this throw**, or **Analyse end** in the list (a few
   seconds per throw; keep the page open). The list then shows, for each throw, the zone it
   stopped in (or how it went out), and how many other stones moved and went out. **Hide** gives the video the
-  full width.
+  full width. Point at **Legend**, or click it to keep it open, for what the marks mean.
 
   **Before** and **After** switch the same drawing, so you can
   flip between them. The star is the thrown stone. Faded stones show where the ones that

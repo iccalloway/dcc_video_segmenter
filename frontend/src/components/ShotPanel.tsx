@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { FreeGuardRule, Shot } from "../api";
+import { PopOut } from "./PopOut";
 import { describeFully, ShotDiagram, ShotLegend, When } from "./ShotDiagram";
 import { ShotResults } from "./shots";
 
@@ -18,6 +19,9 @@ export function ShotPanel({ shots, clip, onHide }: { shots: ShotResults; clip: s
         <b>Stones</b>
         <span className="status">Experimental</span>
         <span className="grow" />
+        {shot && (
+          <PopOut label="Legend" className="legend-out" link hover><ShotLegend guards={shots.rule !== "off"} /></PopOut>
+        )}
         <button className="link small" onClick={onHide}>Hide</button>
       </div>
       {shots.error && <div className="notice error" role="alert">{shots.error}</div>}
@@ -48,9 +52,8 @@ export function ShotPanel({ shots, clip, onHide }: { shots: ShotResults; clip: s
   );
 }
 
-/** What the throw did in words, and what the drawing's marks mean, under the video. */
-export function ShotNotes({ shot, gameId, guards, legend, onLegend }:
-  { shot: Shot; gameId: string; guards: boolean; legend: boolean; onLegend: (open: boolean) => void }) {
+/** What the throw did in words, under the video. */
+export function ShotNotes({ shot, gameId }: { shot: Shot; gameId: string }) {
   return (
     <div className="shot-notes">
       <p className="shot-text">
@@ -69,10 +72,6 @@ export function ShotNotes({ shot, gameId, guards, legend, onLegend }:
             : "Another stone of the same colour moved too, so which is which isn't certain."}</span>
         )}
       </p>
-      <details open={legend} onToggle={(e) => onLegend(e.currentTarget.open)}>
-        <summary>Legend</summary>
-        <ShotLegend guards={guards} />
-      </details>
     </div>
   );
 }
