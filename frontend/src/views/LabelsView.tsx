@@ -11,7 +11,7 @@ export function LabelsView({ games, error }: { games: GameSummary[] | null; erro
     <>
       <div className="bar">
         <h1>Manual corrections</h1>
-        <span className="muted">Watch and correct the detected throws. Checked games measure how accurate the detection is.</span>
+        <span className="muted">Watch and correct the detected throws. Corrections change the game's throw list, clips and downloads.</span>
       </div>
       {(error || progress.error) && <div className="notice error">{error || progress.error}</div>}
       {games && !games.length && (

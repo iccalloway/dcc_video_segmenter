@@ -47,16 +47,46 @@ computer.
 - **Streams** shows every recent sheet stream on the club's channel as a
   timeline per day. Click a sheet's bar at roughly the time your game started
   to fill in the form, choose fours or doubles, and press **Process game**.
+  Opening the page updates the list if it's more than 15 minutes old.
   Jobs run one at a time, and their progress shows in the Jobs panel. Games
   already processed are outlined in green.
-- **Games** lists processed games. Open one to:
+- **Games** lists processed games. Open one to see each end's throws, with the team that has the
+  hammer on the right and the other on the left, and to:
   - watch each throw's clip, or jump to that moment in the full game;
   - step through throws with ← / →;
   - filter by colour;
   - download one clip, a selection, or all clips plus `throws.csv` as a zip;
   - **re-run** the detection on the video already downloaded. This replaces
     the clips and `throws.csv` (and the uploaded copy, if `upload` is set).
-    Your manual corrections are kept.
+    Your manual corrections are kept. This, the YouTube link and the review sheet
+    (one picture of every throw's delivery and result, to download) are under **More info**.
+
+  **Throw analysis** (experimental), beside the video, shows the stones in play before and after
+  the chosen throw. Press **Analyze this throw**, or **Analyze throws** in the list (a few
+  seconds per throw; keep the page open). The list then shows, for each throw, the zone it
+  stopped in (or how it went out), and how many other stones moved and went out. The **Throw Analysis** switch
+  under the video hides the drawing. Point at **Legend**, or click it to keep it open, for what the marks mean.
+
+  **Before** and **After** switch the same drawing, so you can
+  flip between them. The star is the thrown stone. Faded stones show where the ones that
+  moved were seen on their way, about every 1.5 seconds, and more clearly where they hit
+  another, with a mark where the two touched. A dotted rim shows where a moved stone lay
+  before. Arrows lead from each place to the next: solid for the thrown stone, dotted for
+  the others. The thrown stone's first one starts below the hog line, where it came from,
+  and a note says when the stone wasn't seen on its way. A gray X marks where a
+  stone went out of play. If it went out of the picture, the X is in a ring where it left,
+  pointing the way it went. An orange-red X marks where a stone last was
+  before a player touched it while it was still sliding. The list says how the thrown stone ended: the zone
+  it stopped in, hogged, past the back line, over the side line or burned. Zones 1 to 3 run from
+  the hog line to the house and 4 to 10 from the front of the house to the back line, with 7 level
+  with the button; they're numbered down the side of the drawing. They say how far a stone came,
+  not how wide. A note under the video says when something needs
+  a look, such as a stone that isn't the colour in the throw list.
+  A shield instead of an X marks a stone that the throw wasn't allowed to take out yet. Pick
+  the game's **Free guard zone** rule under **More info**: four rock (the other team's guards are
+  protected through stone 4), five rock (through stone 5), doubles (every stone, through
+  stone 3) or no check. Games start with four rock, doubles games with doubles. After
+  always shows how the throw left the stones, not where players put them back.
 
   When the detection has improved since a game was processed, the game is
   marked **Older detection**, and one button re-runs all of those.
@@ -71,7 +101,14 @@ computer.
   - Keyboard shortcuts are listed under the video; `Enter` confirms a row and
     goes to the next.
   - Changes save automatically to `labels/` (change it with `--labels` or the
-    `labels_dir` setting). `throws.csv` and the clips aren't changed.
+    `labels_dir` setting). A few seconds after your last change they're
+    applied to the game: its throw list, clips, review sheet and downloads.
+    A clip is only cut again if its stretch of video changed.
+  - A re-run keeps every row you checked, changed or added, and doesn't bring
+    back rows you deleted. Rows you never touched take the new detection. A
+    game with every row checked isn't changed.
+  - With `upload` set, a corrected game is uploaded again on the next
+    `dcc-segment run` or `upload`.
 
 The web app and the commands below share the same `games/` folder, so games
 processed either way show up in both. To read settings such as `output_dir`
@@ -331,6 +368,9 @@ For each game and sheet: `games/<date>_<time>_<name>/sheet<N>/`
   and `features/` (cached analysis; delete it to recompute). Sheets analysed
   before this layout have `motion.npy` and `occupancy.npy` instead; they are
   picked up automatically.
+- `detected.csv`: what was detected, before manual corrections. `throws.csv`
+  includes them.
+- `shots/`: what throws did to the stones, for throws analysed on the game's page.
 - `analysis.json`: which version of the detection made the results, and when.
 - `upload.json`: where and when the sheet was uploaded (only with `upload`).
 
@@ -348,6 +388,8 @@ views.
    comes from motion instead: the two end cameras face each other, so a
    throw sets off movement at the delivery end first and the far end a few
    seconds later.
+   If throws keep going to a house after it seemed cleared, the end is taken
+   to finish when the house next empties.
 2. **Possible throws.** Movement at the delivery end, followed by movement in
    the target house 8–30 s later; or the thrower sliding out from the hack,
    seen from above. This also catches people walking down the sheet or
@@ -377,6 +419,8 @@ Code: [`src/dcc_segmenter/`](src/dcc_segmenter/) (Python) and
 - `infer/`: turns evidence into throws, ends, stone numbers and colours. What counts for or against a labelling is in `infer/terms.py`.
 - `handle.py`: finds the delivered stone and reads its colour.
 - `output.py`: clips and the review sheet.
+- `shots.py`: stones before and after a throw, for the game page. `eval/shots.py` trains and checks its stone classifier (`shots_model.json`).
+- `corrections.py`: applies manual corrections to a game's results, and keeps them through a re-run.
 - `scheduler.py`: the hourly job (launchd, cron, or a foreground loop).
 - `upload.py`: uploads with rclone.
 - `web/app.py`: the web app's API (FastAPI).
@@ -400,9 +444,8 @@ checked by hand, throw by throw:
 | Stone number and colour right, of throws found | 96 of 96 | 60 of 60 |
 
 - The settings were chosen with these two games in view, so expect somewhat
-  less on others. In five more fours games without labels, 33 of 35 ends
-  have all 16 throws, one has 15 and one has 12 (the switch to the next end
-  was placed too early).
+  less on others. In five more fours games without labels, all 35 ends
+  have all 16 throws.
 - If a throw isn't found, the `check` column names it, and the numbering
   skips it.
 
@@ -426,7 +469,7 @@ checked by hand, throw by throw:
 ```bash
 pip install -e ".[dev]"
 pytest                              # unit tests (no video needed)
-dcc-segment eval counts             # throws per end in every throws.csv in games/
+dcc-segment eval counts             # throws per end on every analysed sheet in games/
 dcc-segment eval pipeline -v        # the pipeline vs hand-checked labels (labels/)
 dcc-segment eval detectors          # each detector vs the labels
 ```

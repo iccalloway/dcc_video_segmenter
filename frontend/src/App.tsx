@@ -8,7 +8,8 @@ import { LabelView } from "./views/LabelView";
 
 export default function App() {
   const [route, ...rest] = useHashRoute();
-  const view = route === "label" ? "corrections" : route; // the tab's old address
+  // tabs' old addresses
+  const view = route === "label" ? "corrections" : route !== "shots" ? route : rest.length ? "game" : "games";
   const games = usePoll(api.games, 10000);
   const tab = view === "game" ? "games" : view;
 

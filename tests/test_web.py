@@ -104,7 +104,7 @@ def rerun_client(client, tmp_path, monkeypatch):
     (d / "game.mp4").write_bytes(b"\0")
     go, calls = threading.Event(), []
 
-    def analyse(video, out, n, clips):
+    def analyse(video, out, n, clips, labels):
         go.wait(5)
         calls.append((video.name, out, n))
         (out / pipeline.ANALYSIS).write_text('{"method": %d}' % pipeline.METHOD)
@@ -134,3 +134,113 @@ def test_rerun_needs_the_video(client):
     r = client.post("/api/games/2026-12-03_1900_Test-Game/sheet2/rerun")
     assert r.status_code == 400 and "video is missing" in r.json()["detail"]
     assert client.post("/api/games/nope/sheet2/rerun").status_code == 404
+
+
+def test_old_stream_list_is_refreshed_once(client, tmp_path, monkeypatch):
+    import json
+    import time
+    state, calls = client.app.state.dcc, []
+    monkeypatch.setattr(state, "_refresh", lambda: (calls.append(1), setattr(state, "refreshing", False)))
+    live = {"id": "x", "sheet": 1, "start": 1, "duration": None, "status": "is_live"}
+    state.list_path.parent.mkdir(parents=True, exist_ok=True)
+    state.list_path.write_text(json.dumps({"updated": time.time(), "streams": [live]}))
+    client.get("/api/streams")
+    assert calls == []                                    # up to date
+    state.list_path.write_text(json.dumps({"updated": time.time() - 9 * 86400, "streams": [live]}))
+    assert client.get("/api/streams").json()["refreshing"]
+    client.get("/api/streams")
+    assert calls == [1]                                   # not again straight away, even if it failed
+
+
+def test_failed_refresh_keeps_the_old_list(client, monkeypatch):
+    import json
+    from dcc_segmenter import replays
+    state = client.app.state.dcc
+    old = json.dumps({"updated": 1, "streams": [{"id": "x"}]})
+    state.list_path.parent.mkdir(parents=True, exist_ok=True)
+    state.list_path.write_text(old)
+    monkeypatch.setattr(replays, "list_streams", lambda *a, **k: [])
+    state._refresh()
+    assert state.list_path.read_text() == old and "last list" in state.refresh_error
+
+
+def test_saved_corrections_reach_the_game(label_client, tmp_path, monkeypatch):
+    import subprocess
+    import time
+    from dcc_segmenter.web import app as web
+    monkeypatch.setattr(subprocess, "run", lambda cmd, check: open(cmd[-1], "wb").close())
+    c, url = label_client, "/api/games/2026-12-03_1900_Test-Game/sheet2"
+    assert c.get(url).json()["corrections"] is None
+
+    def wait():
+        for _ in range(100):
+            g = c.get(url).json()
+            if g["corrections"]["state"] != "updating":
+                return g
+            time.sleep(0.02)
+
+    d = c.get(GAME).json()
+    d["rows"][0]["colour"] = "red"
+    c.put(GAME, json={"version": "", "rows": d["rows"]})
+    assert c.get(url).json()["corrections"]["state"] == "updating" and web.APPLY_AFTER > 1
+    c.post(url + "/corrections/apply")                   # now rather than in a few seconds
+    g = wait()
+    assert g["corrections"]["state"] == "applied"
+    assert [r["clip"] for r in g["rows"]] == ["E01_S01_red.mp4", "E01_S02_red.mp4", ""]
+    assert c.get(GAME).json()["rows"][0]["colour"] == "red"
+
+    def fail(*a, **k):
+        raise OSError("disk full")
+    from dcc_segmenter import pipeline
+    monkeypatch.setattr(pipeline, "apply_corrections", fail)
+    d = c.get(GAME).json()
+    d["rows"][0]["colour"] = "yellow"
+    c.put(GAME, json={"version": d["version"], "rows": d["rows"]})
+    c.post(url + "/corrections/apply")
+    g = wait()
+    assert g["corrections"]["state"] == "failed" and g["corrections"]["error"] == "disk full"
+    assert g["rows"][0]["team"] == "red"                 # the last good result is still there
+
+
+def test_shots_are_analysed_once_and_dropped_when_corrected(client, tmp_path, monkeypatch):
+    from dcc_segmenter import shots
+    game, clip = "/api/shots/2026-12-03_1900_Test-Game/sheet2", "E01_S01_yellow.mp4"
+    folder = tmp_path / "2026-12-03_1900_Test-Game" / "sheet2"
+
+    def analyse(sheet, throws, i):
+        (sheet / "shots").mkdir(exist_ok=True)
+        return {"thrown": throws[i].clip, "gone": []}
+    result = {"thrown": clip, "gone": [], "protected": [], "protected_close": False}
+    monkeypatch.setattr(shots, "analyse", analyse)
+    assert client.get(game).json()["shots"] == {}
+    assert client.post(f"{game}/{clip}").json() == result
+    assert client.get(game).json()["shots"] == {clip: result}
+    assert client.post(f"{game}/nope.mp4").status_code == 404
+    f = folder / "throws.csv"
+    f.write_text(f.read_text().replace("1,2,red,60.0", "1,2,red,58.0"))
+    assert client.get(game).json()["shots"] == {}
+
+    def fail(*a):
+        raise ValueError("this clip is too short")
+    monkeypatch.setattr(shots, "analyse", fail)
+    r = client.post(f"{game}/{clip}")
+    assert r.status_code == 422 and r.json()["detail"] == "this clip is too short"
+
+
+def test_free_guard_rule_is_kept_per_game(client, tmp_path, monkeypatch):
+    from dcc_segmenter import shots
+    game, clip = "/api/shots/2026-12-03_1900_Test-Game/sheet2", "E01_S02_red.mp4"
+    guard = {"x": 0, "y": 10, "colour": "yellow"}
+    monkeypatch.setattr(shots, "analyse", lambda *a: {"colour": "red", "before": [guard], "gone": [0]})
+    assert client.get(game).json()["rule"] == "doubles"      # no stone above 10
+    assert client.post(f"{game}/{clip}").json()["protected"] == [0]
+    r = client.put(f"{game}/rule", json={"rule": "off"}).json()
+    assert r["rule"] == "off" and r["shots"][clip]["protected"] == []
+    assert client.get(game).json() == r
+    assert client.put(f"{game}/rule", json={"rule": "six"}).status_code == 422
+    f = tmp_path / "2026-12-03_1900_Test-Game" / "sheet2" / "throws.csv"
+    client.put(f"{game}/rule", json={"rule": "five"})
+    f.write_text(f.read_text() + "1,16,red,960.0,16:00.0,to_scoreboard_end,E01_S02_red.mp4,,\n")
+    assert client.get(game).json()["rule"] == "five"
+    (f.parent / "shots" / "rule.json").unlink()
+    assert client.get(game).json()["rule"] == "four"

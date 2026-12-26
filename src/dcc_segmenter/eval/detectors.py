@@ -91,16 +91,16 @@ def evaluate(labels_dir: Path, games_dir: Path, which: list[str], only: str | No
 
 
 def end_counts(games_dir: Path, only: str | None = None) -> list[str]:
-    """Throws per end in every sheet's throws.csv (no labels needed): a quick
+    """Throws per end as detected on every sheet (no labels needed): a quick
     check that every complete end has 16 (fours) or 10 (doubles) throws."""
-    from ..pipeline import read_csv
+    from ..pipeline import detected
     out = []
     for f in sorted(Path(games_dir).glob("*/*/throws.csv")):
         name = f"{f.parent.parent.name}/{f.parent.name}"
         if only and only not in name:
             continue
         n = 10 if "oubles" in name else 16
-        th = [t for t in read_csv(f) if not t.suspect]
+        th = [t for t in detected(f.parent) if not t.suspect]
         counts = [sum(1 for t in th if t.end == e) for e in sorted({t.end for t in th})]
         out.append(f"{name:<62} {n} per end: {counts}  ({sum(c != n for c in counts)} ends off)")
     return out

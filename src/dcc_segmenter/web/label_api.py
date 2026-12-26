@@ -1,15 +1,14 @@
 """API behind the Manual corrections tab: read and save hand-checked throws (eval/labels.py).
 
-A sheet with no labels file yet is served a draft made from its throws.csv;
-the file is only created on the first save. Each reply carries a `version`,
+A sheet with no labels file yet is served a draft made from what was detected;
+the file is only created on the first save. Each save calls `changed`, which
+applies the corrections to the sheet's throws.csv and clips. Each reply carries a `version`,
 which a save must send back: if the file changed in between (another tab, or
 an editor), the save is refused instead of overwriting it.
 """
 from __future__ import annotations
 
-import hashlib
 import logging
-import threading
 from pathlib import Path
 from typing import Callable, Literal
 
@@ -17,6 +16,7 @@ from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
 from .. import pipeline
+from ..corrections import LOCK, version as _version
 from ..eval import labels as L
 
 log = logging.getLogger(__name__)
@@ -49,25 +49,18 @@ def _row(x: L.Label) -> dict:
             "stone": x.stone, "colour": x.colour, "checked": x.checked, "note": x.note}
 
 
-def _version(path: Path) -> str:
-    """Hash of the labels file; "" when there is none yet."""
-    return hashlib.sha1(path.read_bytes()).hexdigest()[:16] if path.exists() else ""
-
-
 def add_label_routes(app: FastAPI, labels_dir: Path, games_dir: Path,
-                     sheet_dir: Callable[[str, str], Path]) -> None:
-    lock = threading.Lock()
-
+                     sheet_dir: Callable[[str, str], Path], changed: Callable[[Path], None]) -> None:
     def path_for(d: Path) -> Path:
-        return Path(labels_dir) / f"{L.key(d)}.csv"
+        return L.file_for(labels_dir, d)
 
     def load(d: Path) -> dict:
         f = path_for(d)
         try:
             version = _version(f)
-            rows = L.load(f) if version else L.draft(pipeline.read_csv(d / "throws.csv"))
+            rows = L.load(f) if version else L.draft(pipeline.detected(d))
         except (ValueError, KeyError) as e:
-            raise HTTPException(500, f"can't read {f.name if f.exists() else 'throws.csv'}: {e}")
+            raise HTTPException(500, f"can't read {f.name if f.exists() else 'the detected throws'}: {e}")
         return {"version": version, "saved": bool(version), "rows": [_row(x) for x in rows]}
 
     @app.get("/api/labels")
@@ -90,12 +83,15 @@ def add_label_routes(app: FastAPI, labels_dir: Path, games_dir: Path,
 
     @app.put("/api/labels/{folder}/{sheet}")
     def write(folder: str, sheet: str, body: Save):
-        f = path_for(sheet_dir(folder, sheet))
-        with lock:
+        d = sheet_dir(folder, sheet)
+        f = path_for(d)
+        with LOCK:
             if _version(f) != body.version:
                 raise HTTPException(409, "These labels were changed somewhere else. Reload to get the latest.")
             try:
                 L.save(f, [r.label() for r in body.rows])
             except OSError as e:
                 raise HTTPException(500, f"can't save to {labels_dir}: {e.strerror}")
-            return {"version": _version(f)}
+            saved = _version(f)
+        changed(d)
+        return {"version": saved}

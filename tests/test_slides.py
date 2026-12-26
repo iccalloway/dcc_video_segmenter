@@ -78,3 +78,27 @@ def test_local_lag_near_the_end_of_the_video():
     b, r = np.zeros(300), np.zeros(300)
     b[245:255] = r[265:275] = 1.0                 # the red camera moves 4 s later
     assert local_lag(b, r, 49.0) == 4.0           # 11 s before the end
+
+
+def _occupancy(counts_red):
+    """5 s samples: nothing in the blue house, the given counts in the red one."""
+    n = len(counts_red)
+    return np.column_stack([np.arange(n) * 5.0, np.zeros(n), counts_red])
+
+
+def test_slides_overrule_a_clear_found_too_early():
+    from dcc_segmenter.infer.ends import move_early_clears
+
+    def slide(t, toward):
+        return Slide(t_start=t, t_end=t + 2, toward=toward, source="s")
+
+    occ = _occupancy([0] * 40 + [3] * 60 + [1] * 60 + [0] * 140)       # emptied at 800 s
+    segs = [[-1, 100.0, 500.0], [1, 500.0, 1400.0]]
+    after = [slide(900 + 60 * i, "to_scoreboard_end") for i in range(5)]
+    still = [slide(560, "to_window_end"), slide(580, "to_scoreboard_end"),    # the stone arriving
+             slide(700, "to_window_end")]
+    assert move_early_clears(segs, occ, still + after) == [[-1, 100.0, 800.0], [1, 800.0, 1400.0]]
+    # no throws the old way: the clear stands
+    other = [slide(560, "to_scoreboard_end"), slide(700, "to_scoreboard_end")]
+    assert move_early_clears(segs, occ, other + after) == segs
+    assert move_early_clears([], None, after) == []

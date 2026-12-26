@@ -2,8 +2,9 @@
 (throws.csv is written in pipeline.py.)"""
 from __future__ import annotations
 
-import os
+import shutil
 import subprocess
+from pathlib import Path
 
 import numpy as np
 
@@ -51,18 +52,61 @@ def review_sheet(game, out_png):
 CLIP_PRE, CLIP_MAX, CLIP_MIN = 5.0, 40.0, 20.0   # s before delivery / max / min length
 
 
-def export_clips(game, clip_dir):
-    """One clip per throw of the game: E<end>_S<stone>_<team>.mp4 (stream copy,
-    so the start snaps to the previous keyframe: a second or two early at
-    most). Sets each throw's `clip`."""
-    os.makedirs(clip_dir, exist_ok=True)
+def clip_windows(throws) -> list[tuple[float, float]]:
+    """(start, stop) in the game video of each throw's clip."""
+    out = []
+    for i, th in enumerate(throws):
+        t = round(th.t, 1)                          # as in throws.csv, so windows can be compared
+        nxt = round(throws[i + 1].t, 1) if i + 1 < len(throws) else t + CLIP_MAX
+        out.append((max(0.0, t - CLIP_PRE), t + max(CLIP_MIN, min(CLIP_MAX, nxt - CLIP_PRE - t))))
+    return out
+
+
+def clip_names(throws) -> list[str]:
+    """E<end>_S<stone>_<team>.mp4, with _2 and so on when that is taken; ""
+    for a throw without an end or stone number."""
+    out: list[str] = []
+    for th in throws:
+        if th.end is None or th.stone is None:
+            out.append("")
+            continue
+        base = f"E{th.end:02d}_S{th.stone:02d}_{th.colour or 'unknown'}"
+        name, k = f"{base}.mp4", 2
+        while name in out:
+            name, k = f"{base}_{k}.mp4", k + 1
+        out.append(name)
+    return out
+
+
+def export_clips(game, clip_dir, before=()):
+    """One clip per throw of the game (stream copy, so the start snaps to the
+    previous keyframe: a second or two early at most). Sets each throw's
+    `clip`. before: the throws the clips now in clip_dir were made for; one
+    covering the same stretch of video is renamed instead of cut again. The
+    old clips stay until all new ones are ready."""
+    clip_dir = Path(clip_dir)
+    clip_dir.mkdir(parents=True, exist_ok=True)
+    fresh = clip_dir.with_name(clip_dir.name + ".new")
+    shutil.rmtree(fresh, ignore_errors=True)
+    fresh.mkdir()
+    old = [t for t in before if not t.suspect]
+    have = {w: t.clip for w, t in zip(clip_windows(old), old) if t.clip and (clip_dir / t.clip).exists()}
     real = [t for t in game.throws if not t.suspect]
-    for i, th in enumerate(real):
-        nxt = real[i + 1].t if i + 1 < len(real) else th.t + CLIP_MAX
-        start = max(0.0, th.t - CLIP_PRE)
-        stop = th.t + max(CLIP_MIN, min(CLIP_MAX, nxt - CLIP_PRE - th.t))
-        name = f"E{th.end:02d}_S{th.stone:02d}_{th.colour or 'unknown'}.mp4"
+    keep = {}                                       # old clip -> new name
+    for th, (start, stop), name in zip(real, clip_windows(real), clip_names(real)):
+        th.clip = name
+        if not name:
+            continue
+        if (start, stop) in have:
+            keep[have.pop((start, stop))] = name
+            continue
         subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-ss", f"{start:.2f}",
                         "-i", str(game.video), "-t", f"{stop - start:.2f}", "-c", "copy", "-an",
-                        os.path.join(clip_dir, name)], check=True)
-        th.clip = name
+                        str(fresh / name)], check=True)
+    for o, name in keep.items():
+        (clip_dir / o).rename(fresh / name)
+    for o in clip_dir.glob("*.mp4"):
+        o.unlink()
+    for f in fresh.iterdir():
+        f.rename(clip_dir / f.name)
+    fresh.rmdir()

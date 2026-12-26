@@ -25,6 +25,7 @@ dcc-segment = "dcc_segmenter.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
+"dcc_segmenter" = ["shots_model.json"]
 # the built React app (frontend/ -> npm run build)
 "dcc_segmenter.web" = ["static/*", "static/assets/*"]
 

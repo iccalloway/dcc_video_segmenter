@@ -158,7 +158,7 @@ def evaluate(labels_dir: Path, games_dir: Path, rerun: bool = True, only: str | 
             if not (sheet / "throws.csv").exists():
                 out.append(Report(k, problems=[f"no throws.csv in {sheet}"]))
                 continue
-            pred = pipeline.read_csv(sheet / "throws.csv")
+            pred = pipeline.detected(sheet)
         out.append(compare(k, pred, labels))
     return out
 

@@ -17,6 +17,8 @@ from .terms import PLACED_STONES, TERMS
 log = logging.getLogger(__name__)
 
 PARTIAL = "suspect: short group at start/end (practice, partial end, next draw)"
+OFF_BY_ONE = "stone numbers may be off by one"
+WHICH_COLOUR = "team colour uncertain"
 UNSURE = 0.5          # an end's labels are uncertain below this cost margin
 
 
@@ -26,9 +28,9 @@ def find_groups(tracks) -> list[list[candidates.Candidate]]:
     motion, occ = tracks["motion"], tracks.get("occupancy")
     blue = smooth(motion.col(NEAR_BAND["to_scoreboard_end"]))
     red = smooth(motion.col(NEAR_BAND["to_window_end"]))
-    play = ends.Play(blue, red, occ.as_array() if occ is not None else None)
     bursts = MotionBursts().detect(tracks, None)
     slides = Slides().detect(tracks, None)
+    play = ends.Play(blue, red, occ.as_array() if occ is not None else None, slides)
     return ends.group(candidates.find(motion.as_array(), bursts, slides, play, blue, red), play)
 
 
@@ -72,7 +74,7 @@ def label_end(g, number: int, n: int, video, before: list[Throw]) -> list[Throw]
         other = rival(best)
         shared = [i for i in lab.stones if i in other.stones]
         same = shared and all(lab.colour(i) == other.colour(i) for i in shared)
-        doubt = "stone numbers may be off by one" if same else "team colour uncertain"
+        doubt = OFF_BY_ONE if same else WHICH_COLOUR
     check = end_check(sorted(lab.stones.values()), n, doubt)
     out = []
     for i, stone in lab.stones.items():
