@@ -132,7 +132,7 @@ export function GameView({ id }: { id: string }) {
   const row = (r: Throw, side: Throw["team"]) => {
     const did = shots.results[r.clip];
     const failed = shots.failed[r.clip];
-    const state = shots.running === r.clip ? "Analysing…" : failed ? "Failed"
+    const state = shots.running === r.clip ? "Analyzing…" : failed ? "Failed"
       : !did && shots.queue.includes(r.clip) ? "Waiting" : "";
     const sum = did && summary(did);
     const warn = [r.flag, did && did.colour !== did.listed && `The throw list says ${did.listed}, but a ${did.colour} stone arrived`]
@@ -187,7 +187,7 @@ export function GameView({ id }: { id: string }) {
         </div>
         {shots.busy && shots.total > 1 && (
           <div className="bar tight">
-            <span className="muted small">Analysing {shots.total - shots.queue.length} of {shots.total}…</span>
+            <span className="muted small">Analyzing {shots.total - shots.queue.length} of {shots.total}…</span>
             <button className="link small" onClick={shots.stop}>Stop</button>
           </div>
         )}
@@ -204,7 +204,7 @@ export function GameView({ id }: { id: string }) {
                   {rs[0].check && <span className="note" title={rs[0].check}>⚠ {rs[0].check}</span>}
                   <span className="grow" />
                   {stones && todo(end).length > 0 && (
-                    <button className="link" disabled={shots.busy} onClick={() => shots.analyse(todo(end))}>Analyse end</button>
+                    <button className="link" disabled={shots.busy} onClick={() => shots.analyse(todo(end))}>Analyze throws</button>
                   )}
                 </div>
                 <div className="pair sides">
@@ -265,7 +265,7 @@ export function GameView({ id }: { id: string }) {
           )}
         </PopOut>
       </div>
-      <div className={`watch${stones ? " with-stones" : ""}`}>
+      <div className="watch">
         <div>
           <div className="player">
             <video ref={video} controls playsInline preload="metadata" />
@@ -289,7 +289,7 @@ export function GameView({ id }: { id: string }) {
             <a className="btn" aria-disabled={!current}
               href={current ? media.clipDownload(game.id, current.clip) : undefined}>Download clip</a>
             <label className="switch" title="Show the stones in play beside the video">
-              <input type="checkbox" role="switch" checked={stones} onChange={(e) => showStones(e.target.checked)} /> Stones
+              <input type="checkbox" role="switch" checked={stones} onChange={(e) => showStones(e.target.checked)} /> Throw Analysis
             </label>
           </div>
           {stones && shot && <ShotNotes shot={shot} gameId={game.id} />}

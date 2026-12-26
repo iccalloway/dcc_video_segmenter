@@ -221,10 +221,10 @@ main:has(> .game-page) { max-width: none; padding: 0; }
 .side .btn { padding: 4px 9px; font-size: 12.5px; }
 .side .throws { flex: 1; min-height: 0; max-height: none; border: 0; border-radius: 0; }
 .stage { padding: 16px 24px 48px; max-width: 1700px; container-type: inline-size; }
-.watch { display: grid; gap: 20px; align-items: start; }
 /* The drawing ends level with the video. With the page w wide, a gap of 20 and the drawing d wide, the video is
-   (w - 20 - d) * 9/16 tall, and the drawing d * 26.73/15.05 (see ShotDiagram) plus 38 for Before/After above it. */
-.with-stones { --drawing: calc(((100cqi - 20px) * .5625 - 38px) / 2.3386); grid-template-columns: minmax(0, 1fr) var(--drawing); }
+   (w - 20 - d) * 9/16 tall, and the drawing d * 26.73/15.05 (see ShotDiagram) plus 38 for Before/After above it.
+   Its place stays empty when it's switched off, so the video keeps its size. */
+.watch { display: grid; gap: 20px; align-items: start; --drawing: calc(((100cqi - 20px) * .5625 - 38px) / 2.3386); grid-template-columns: minmax(0, 1fr) var(--drawing); }
 .popout { position: relative; }
 .popout-panel { position: absolute; z-index: 4; top: calc(100% + 6px); right: 0; width: max-content; min-width: 230px; max-width: min(340px, 90vw);
   padding: 14px 16px; font-size: 13px;
@@ -286,7 +286,7 @@ main:has(> .game-page) { max-width: none; padding: 0; }
   .stage { padding: 16px; }
 }
 @media (max-width: 820px) {
-  .with-stones { grid-template-columns: minmax(0, 1fr); }
+  .watch { grid-template-columns: minmax(0, 1fr); }
   .shot-empty { height: auto; }
   .legend-out { position: relative; }
   .legend-out .popout-panel { top: auto; bottom: calc(100% + 6px); right: -40px; }

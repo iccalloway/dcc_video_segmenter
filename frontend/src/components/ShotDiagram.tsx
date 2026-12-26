@@ -116,7 +116,7 @@ function Arrow({ from, to, colour, thrown, short }: { from: Point; to: Point; co
 }
 
 const ROOM = 0.5;                                  // for an arrow; a ghost that leaves less isn't drawn
-const LENGTH = 26.73;                              // of the ice drawn, always the same: .with-stones in styles.css sizes the drawing by it
+const LENGTH = 26.73;                              // of the ice drawn, always the same: .watch in styles.css sizes the drawing by it
 const bottom = (hog: number) => Math.max(LENGTH - 7.15, hog + 1);   // some way before the hog line, which differs a little between sheets
 const EVERY_S = 1.5;                               // between ghosts; hits are always shown
 

@@ -61,11 +61,11 @@ computer.
     Your manual corrections are kept. This, the YouTube link and the review sheet
     (one picture of every throw's delivery and result, to download) are under **More info**.
 
-  **Stones** (experimental), beside the video, shows the stones in play before and after
-  the chosen throw. Press **Analyse this throw**, or **Analyse end** in the list (a few
+  **Throw analysis** (experimental), beside the video, shows the stones in play before and after
+  the chosen throw. Press **Analyze this throw**, or **Analyze throws** in the list (a few
   seconds per throw; keep the page open). The list then shows, for each throw, the zone it
-  stopped in (or how it went out), and how many other stones moved and went out. Turn the **Stones** switch
-  under the video off to give the video the full width. Point at **Legend**, or click it to keep it open, for what the marks mean.
+  stopped in (or how it went out), and how many other stones moved and went out. The **Throw Analysis** switch
+  under the video hides the drawing. Point at **Legend**, or click it to keep it open, for what the marks mean.
 
   **Before** and **After** switch the same drawing, so you can
   flip between them. The star is the thrown stone. Faded stones show where the ones that

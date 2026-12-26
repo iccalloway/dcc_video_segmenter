@@ -16,20 +16,20 @@ export function ShotPanel({ shots, clip }: { shots: ShotResults; clip: string })
         <>
           <PopOut label="Legend" className="legend-out" link hover><ShotLegend guards={shots.rule !== "off"} /></PopOut>
           <button className="link small" disabled={shots.busy} onClick={() => shots.analyse([clip])}>
-            {shots.running === clip ? "Analysing…" : "Analyse again"}
+            {shots.running === clip ? "Analyzing…" : "Analyze again"}
           </button>
         </>
       )}
     </div>
   );
   return (
-    <section className="shot-panel" aria-label="Stones">
+    <section className="shot-panel" aria-label="Throw analysis">
       {shot ? <ShotDiagram shot={shot} when={when} onWhen={setWhen}>{links}</ShotDiagram> : (<>
         <div className="shot-empty">
           {!clip ? "Select a throw to see what it did"
             : shots.running === clip ? "Finding the stones…"
-            : shots.queue.includes(clip) ? "Waiting to be analysed"
-            : <button className="btn primary" disabled={shots.busy} onClick={() => shots.analyse([clip])}>Analyse this throw</button>}
+            : shots.queue.includes(clip) ? "Waiting to be analyzed"
+            : <button className="btn primary" disabled={shots.busy} onClick={() => shots.analyse([clip])}>Analyze this throw</button>}
         </div>
         {links}
       </>)}
