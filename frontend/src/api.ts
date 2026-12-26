@@ -96,6 +96,42 @@ export type LabelRow = {
 export type Labels = { version: string; saved: boolean; rows: LabelRow[] };
 export type LabelProgress = Record<string, { rows: number; checked: number }>;
 
+// Stones before and after a throw (src/dcc_segmenter/shots.py). In feet from the
+// button; y grows towards the hog line the stone came over.
+export type ShotExit = {
+  x: number; y: number; dx: number; dy: number; // where, and which way
+  over?: "back" | "side" | "hog"; // the line it went out over
+  short?: boolean; // hogged: it never cleared the hog line
+  burned?: boolean;
+  lies?: boolean; // it came to rest there, in the picture
+};
+export type ShotMove = {
+  stone: number | null; // its index in `before`; null for the thrown one
+  points: { x: number; y: number; t: number; hit?: number }[]; // where it was seen; `hit`: it touched that stone here
+};
+export type ShotStone = { x: number; y: number; colour: "red" | "yellow" };
+export type Shot = {
+  hog: number;
+  colour: "red" | "yellow"; // of the thrown stone, as seen
+  listed: "red" | "yellow"; // and in the throw list
+  before: ShotStone[];
+  after: ShotStone[];
+  was: (number | null)[]; // for each stone after: the same stone's index before
+  moves: ShotMove[]; // of the stones that were seen moving
+  thrown_to: ShotExit | null; // where the thrown stone left play
+  gone_to: (ShotExit | null)[]; // and those in `gone`
+  gone: number[]; // stones before that are now out of play
+  thrown: number | null; // the thrown stone's index after
+  too_many: boolean; // more stones than have been thrown
+  protected: number[]; // stones in `gone` that a throw this early may not take out
+  protected_close: boolean; // one of them may have been touching the house, so not protected
+  extra: number; // stones after that nothing explains
+  sure: boolean;
+};
+
+export type FreeGuardRule = "four" | "five" | "doubles" | "off";
+export type Shots = { rule: FreeGuardRule; shots: Record<string, Shot> };
+
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
   const r = await fetch(url, init);
   if (!r.ok) {
@@ -126,6 +162,15 @@ export const api = {
     call<{ state: string }>(`api/games/${id}/corrections/apply`, { method: "POST" }),
   rerun: (id: string) => call<Job>(`api/games/${id}/rerun`, { method: "POST" }),
   game: (id: string) => call<Game>(`api/games/${id}`),
+  shots: (id: string) => call<Shots>(`api/shots/${id}`),
+  setShotRule: (id: string, rule: FreeGuardRule) =>
+    call<Shots>(`api/shots/${id}/rule`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ rule }),
+    }),
+  analyseShot: (id: string, clip: string) =>
+    call<Shot>(`api/shots/${id}/${encodeURIComponent(clip)}`, { method: "POST" }),
   labelProgress: () => call<LabelProgress>("api/labels"),
   labels: (id: string) => call<Labels>(`api/labels/${id}`),
   saveLabels: (id: string, version: string, rows: LabelRow[]) =>

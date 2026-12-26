@@ -30,6 +30,7 @@ from pydantic import BaseModel, Field
 from .. import config, corrections, pipeline, replays, upload
 from ..eval import labels as L
 from .label_api import add_label_routes
+from .shots_api import add_shot_routes
 
 log = logging.getLogger(__name__)
 STATIC = Path(__file__).parent / "static"
@@ -425,6 +426,7 @@ def create_app(settings: config.Settings) -> FastAPI:
                                  headers={"Content-Disposition": f'attachment; filename="{fname}"'})
 
     add_label_routes(app, settings.labels_dir, out, sheet_dir, changed=state.apply_soon)
+    add_shot_routes(app, sheet_dir)
 
     @app.get("/media/{path:path}")
     def media(path: str, download: bool = False):

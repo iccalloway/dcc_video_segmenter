@@ -460,6 +460,62 @@ can't make the detection look better. After a new detection, `corrections.merge`
 the labels file with the old detection to tell which rows a person touched, and replaces
 only the others.
 
+### Shots (proof of concept)
+
+`shots.py` stands apart from the pipeline: it reads `throws.csv` and the clips, and writes only
+to `<sheet>/shots/`. It compares the target house's overhead with a picture of the same sheet
+without stones, made from throws going the other way and from the moments before each end's first
+throw. Nothing is in play before an end's first throw. More stones than have been thrown are kept but
+reported, since that usually means the throw list misses one. Discs that differ and stay put are
+candidates, and a small logistic regression separates stones from people standing still. Its
+training labels come from the clips themselves: a disc seen both after one throw and before the
+next is a stone. For the same reason each state is read from both clips around it.
+
+A stone can't vanish before the next throw arrives, so a spot where the empty sheet shows a moment
+later was a person. A stone on the hog line is out unless it hit
+another stone. Players take a hogged one off, so one still there at the next throw is in play; after an
+end's last throw, it's in play if another stone moved.
+
+The overhead ends just behind the back line, so a stone biting it from behind is partly cut off,
+sometimes with its whole handle. Those are found separately: a disc that explains the change at the
+picture's edge, in the same place after one throw and before the next, or perfectly clear in one while
+someone stands over it in the other. If the handle can't be seen, the colour is that of the stone last
+seen going there.
+
+`shot_paths.py` follows stones that went out, at ten frames a second: discs that look like a stone
+(a coloured handle in granite, or on paint just a stone-sized change from the empty sheet) are
+linked into tracks. Away from other stones a track has to carry on straight. Only
+positions where a stone was seen are kept, every half second, without the ones too far off a smooth
+curve to be the stone. Collisions are worked out from the thrown stone on: whichever moving stone was
+within reach of another when that one started to move hit it, at the moment they touched. If the thrown
+stone wasn't seen coming, it must have hit the first one that moved, on the side opposite to where that
+one went. A stone that comes within touching distance of one that stays put, while it's in view, grazes it: that
+also counts as a hit, since such a push is often too small to measure. Stones of one
+colour that moved are told apart by where their tracks lead; which places are nearest only decides when
+they couldn't be followed.
+Players often stop a stone that's sliding through before the back line. It counts as burned if, behind
+the tee line, something reaching out from it (a broom, a foot) stays with it for four frames and it slows
+down sharply or turns there for good, or if it slides under a player and doesn't come out where it should.
+A skip who sweeps a stone out stays beside it too, but it carries on as before. A touch that changes
+nothing can't be told from that.
+
+Someone in red can look like a moving stone. Tracks where the red reaches well past the size of a stone
+are dropped.
+
+A stone can also come to rest out of play but still in the picture: at the hog line without having
+cleared it, or just behind the back line. `lying_out` looks for one there with the method for cut-off
+stones, since the picture ends close to both lines. It isn't used at the side lines: the picture ends
+before them, or so close that a stone past one can't be made out. For the others, which line a stone
+went out over comes from where it was last seen and its direction.
+
+`shots.protected` checks the free guard zone rule for the stones a throw took out. It's applied when
+results are sent, not stored with them, so changing a game's rule (`<sheet>/shots/rule.json`) needs no new
+analysis. It goes by the stone number in the throw list, so a missed throw shifts it. A guard within 0.15 ft
+of touching the house is marked as too close to tell. Only the throw itself counts: whether players
+put the stones back isn't looked at.
+
+Positions are in feet from the button, in the throw's result as well as in the tracks.
+
 ## Decisions
 
 - **Live recordings: end-level batching.** There is no true incremental detection.

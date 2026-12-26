@@ -167,7 +167,7 @@ button.swatch { padding: 0; width: 16px; height: 16px; cursor: pointer; }
 button.link { border: 0; background: none; padding: 0; font: inherit; color: var(--accent); cursor: pointer; }
 button.link:disabled { opacity: .45; cursor: default; }
 .empty.pad { padding: 24px 12px; margin: 0; }
-.player-bar select, .editor select, .editor input:not([type=radio]) {
+.player-bar select, .rule select, .editor select, .editor input:not([type=radio]) {
   padding: 6px 8px; font: inherit; color: var(--ink); border: 1px solid var(--line); border-radius: 6px; background: #fff;
 }
 .editor { margin-bottom: 8px; }
@@ -204,3 +204,24 @@ kbd { font: inherit; font-size: 11.5px; padding: 0 5px; border: 1px solid var(--
 .ask { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .err-text { color: var(--err); }
 .ok-text { color: var(--ok); }
+
+/* shots */
+.rule { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
+.shot-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 20px; align-items: start; }
+.shot-main { display: grid; grid-template-columns: minmax(0, 3fr) minmax(190px, 2fr); gap: 16px; align-items: start; max-width: 640px; }
+.shot-tabs { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.shot-tabs .seg { margin: 0; }
+.sheet { width: 100%; display: block; }
+.shot-text { margin: 0 0 10px; }
+.shot-row .player { max-width: 760px; }
+.throw.srow { grid-template-columns: 32px 14px minmax(0, 1fr); }
+.queue { margin-top: 8px; }
+@media (max-width: 900px) { .shot-row { grid-template-columns: 1fr; } }
+@media (max-width: 1100px) { .shot-view { grid-template-columns: minmax(0, 1fr) 230px; } }
+@media (max-width: 760px) { .shot-view { grid-template-columns: 1fr; } }
+.shot-key { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); font-size: 13px; }
+.shot-key h3 { margin: 0 0 6px; font-size: 13px; }
+.shot-key ul { margin: 0; padding: 0; list-style: none; }
+.shot-key li { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 3px 0; line-height: 1.25; }
+.shot-key .icon { flex: 0 0 44px; display: flex; justify-content: center; }
+@media (max-width: 480px) { .shot-main { grid-template-columns: 1fr; } }
