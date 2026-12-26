@@ -1,5 +1,6 @@
 import { ReactNode } from "react";
 import { Shot, ShotExit, ShotMove, ShotStone } from "../api";
+import { zone, zoneEdges } from "./zones";
 
 // Drawn in feet with the button at (0, 0), so the stones and rings are to scale.
 const R = 0.475;
@@ -115,14 +116,15 @@ function Arrow({ from, to, colour, thrown, short }: { from: Point; to: Point; co
 }
 
 const ROOM = 0.5;                                  // for an arrow; a ghost that leaves less isn't drawn
-const BELOW = 1.9;                                 // how much ice is drawn before the hog line
+const LENGTH = 26.73;                              // of the ice drawn, always the same: .watch in styles.css sizes the drawing by it
+const bottom = (hog: number) => Math.max(LENGTH - 7.15, hog + 1);   // some way before the hog line, which differs a little between sheets
 const EVERY_S = 1.5;                               // between ghosts; hits are always shown
 
 interface Step extends Point { t?: number; hit?: number; origin?: boolean }
 
 /** Where the thrown stone comes into the picture on its way to `steps`. */
 function entry([a, b]: Point[], hog: number): Point {
-  const y = hog + BELOW + R - 0.15;
+  const y = bottom(hog) + R - 0.15;
   const turn = b && a.y - b.y > 2 ? Math.max(-0.3, Math.min(0.3, (a.x - b.x) / (a.y - b.y))) : 0;
   return { x: a.x + turn * (y - a.y), y };
 }
@@ -172,14 +174,28 @@ function place(out: Out[], hog: number, stones: ShotStone[]) {
   });
 }
 
+/** The zone numbers down the side, with a tick between them, and lines in front of the house where there are no rings. */
+function Zones({ hog }: { hog: number }) {
+  const edges = zoneEdges(hog), all = [hog, ...edges, -6];
+  return (
+    <g aria-hidden="true">
+      <path d={edges.map((y, i) => `M-7.5 ${y}${i < 3 ? "H7.5" : "h.6"}`).join("")} stroke="#8496a5" strokeWidth={0.04} strokeDasharray=".2 .2" />
+      {all.slice(1).map((y, i) => (
+        <text key={i} x={-7.1} y={(all[i] + y) / 2} dy=".35em" textAnchor="middle" fontSize={0.75} fill="#5f7282">{i + 1}</text>
+      ))}
+    </g>
+  );
+}
+
 function Sheet({ hog, label, children }: { hog: number; label: string; children: ReactNode }) {
   return (
-    <svg className="sheet" viewBox={`-7.6 -7.2 15.2 ${hog + BELOW + 7.3}`} role="img" aria-label={label}>
-      <rect x={-7.5} y={-7.1} width={15} height={hog + BELOW + 7.1} rx={0.2} fill="#eef3f6" stroke="#8496a5" strokeWidth={0.05} />
+    <svg className="sheet" viewBox={`-7.525 -7.125 15.05 ${bottom(hog) + 7.15}`} role="img" aria-label={label}>
+      <rect x={-7.5} y={-7.1} width={15} height={bottom(hog) + 7.1} rx={0.2} fill="#eef3f6" stroke="#8496a5" strokeWidth={0.05} />
       <circle r={6} fill="#bccbd8" /><circle r={4} fill="#f8fafb" />
       <circle r={2} fill="#bccbd8" /><circle r={0.5} fill="#f8fafb" />
-      <path d={`M0 -7.1V${hog + BELOW}M-7.5 0H7.5M-7.5 -6H7.5`} stroke="#8496a5" strokeWidth={0.04} />
+      <path d={`M0 -7.1V${bottom(hog)}M-7.5 0H7.5M-7.5 -6H7.5`} stroke="#8496a5" strokeWidth={0.04} />
       <rect x={-7.5} y={hog} width={15} height={0.33} fill="#5f7282" />
+      <Zones hog={hog} />
       {children}
     </svg>
   );
@@ -191,7 +207,7 @@ const count = (stones: ShotStone[]) =>
 export type When = "before" | "after";
 
 /** The stones before or after a throw, drawn in the same place, so switching shows what changed. */
-export function ShotDiagram({ shot, when, onWhen }: { shot: Shot; when: When; onWhen: (w: When) => void }) {
+export function ShotDiagram({ shot, when, onWhen, children }: { shot: Shot; when: When; onWhen: (w: When) => void; children?: ReactNode }) {
   const moved = shot.after.flatMap((s, i) => {
     const w = shot.was[i];
     if (w === null) return [];
@@ -226,7 +242,11 @@ export function ShotDiagram({ shot, when, onWhen }: { shot: Shot; when: When; on
           <label><input type="radio" checked={when === "before"} onChange={() => onWhen("before")} /> Before</label>
           <label><input type="radio" checked={when === "after"} onChange={() => onWhen("after")} /> After</label>
         </div>
-        <span className="muted small">{count(shot[when])}</span>
+        <span className="counts small" role="img" aria-label={`In play: ${count(shot[when])}`} title={`In play: ${count(shot[when])}`}>
+          {(["red", "yellow"] as const).map((c) => (
+            <span key={c}><i className={`swatch ${c}`} /> {shot[when].filter((s) => s.colour === c).length}</span>
+          ))}
+        </span>
       </div>
       {when === "before" ? (
         <Sheet hog={shot.hog} label={`Before: ${count(shot.before)}`}>
@@ -241,6 +261,7 @@ export function ShotDiagram({ shot, when, onWhen }: { shot: Shot; when: When; on
           {hits.map((h, i) => <Hit key={`h${i}`} {...h} />)}
         </Sheet>
       )}
+      {children}
       {when === "after" && unseen && <p className="muted small">The thrown stone wasn't seen on its way, so its path is a guess.</p>}
       {when === "after" && lost.length > 0 && (
         <p className="muted small">
@@ -308,38 +329,27 @@ function movedCount(shot: Shot): number {
   }).length;
 }
 
-/** Where a stone in play lies. Biting the house counts as in it. */
-function lies(s: Point): "in the house" | "guard" | "behind the house" {
-  return Math.hypot(s.x, s.y) < 6 + R ? "in the house" : s.y > 0 ? "guard" : "behind the house";
-}
-
 const OVER = { back: "past the back line", side: "over the side line", hog: "back over the hog line" };
 
 /** How the thrown stone ended up, for the list and in a sentence. */
 function outcome(shot: Shot): [string, string] {
   const to = shot.thrown_to;
   if (shot.thrown !== null) {
-    const where = lies(shot.after[shot.thrown]);
-    return where === "guard" ? ["Guard", "stayed in play as a guard"]
-      : [where === "in the house" ? "In house" : "Behind house", `stayed in play, ${where}`];
+    const n = zone(shot.after[shot.thrown].y, shot.hog);
+    return [String(n), `stopped in zone ${n}`];
   }
   if (to?.short) return ["Hogged", "was hogged, so it's out of play"];
   if (to?.burned) return ["Burned", "was burned"];
-  if (to?.over) return [{ back: "Past back line", side: "Over side line", hog: "Back over hog line" }[to.over], `went out of play, ${OVER[to.over]}`];
-  return ["Out of play", "went out of play"];
+  if (to?.over) return [{ back: "Back", side: "Side", hog: "Hog" }[to.over], `went out of play, ${OVER[to.over]}`];
+  return ["Out", "went out of play"];
 }
 
-/** What the throw did, for the list. */
-export function describe(shot: Shot): string {
-  const n = movedCount(shot);
-  const parts = [outcome(shot)[0]];
-  if (n) parts.push(`${n} moved`);
-  if (shot.gone.length) parts.push(`${shot.gone.length} removed`);
-  if (shot.protected.length) parts.push("protected stone out");
-  return parts.join(" · ") + (shot.sure ? "" : " (?)");
+/** What the throw did, for the list's columns: the zone it stopped in or how it went out, and how many others moved and went out. */
+export function summary(shot: Shot) {
+  return { end: outcome(shot)[0], moved: movedCount(shot), out: shot.gone.length, early: shot.protected.length > 0 };
 }
 
-/** The same in full sentences. */
+/** What the throw did in full sentences. */
 export function describeFully(shot: Shot): string {
   const n = movedCount(shot), burned = shot.gone_to.filter((t) => t?.burned).length;
   const left = shot.gone_to.filter((t) => !t?.burned).map((t) => (t?.over ? `, ${OVER[t.over]}` : ""));
@@ -352,8 +362,12 @@ export function describeFully(shot: Shot): string {
       return `${k} other${k > 1 ? "s" : ""} went out of play${over}`;
     }),
     burned && `${burned} other${burned > 1 ? "s were" : " was"} burned`];
+  return `${first} ${others.filter(Boolean).join("; ")}. ${protectedOut(shot)}`.trim();
+}
+
+/** Says so if the throw took out stones it wasn't allowed to yet. */
+export function protectedOut(shot: Shot): string {
   const k = shot.protected.length;
-  const early = !k ? "" : ` The throw took out ${k > 1 ? `${k} protected stones` : "a protected stone"} (free guard zone rule)${
+  return !k ? "" : `The throw took out ${k > 1 ? `${k} protected stones` : "a protected stone"} (free guard zone rule)${
     shot.protected_close ? `, unless ${k > 1 ? "one" : "it"} was touching the house: too close to tell` : ""}.`;
-  return `${first} ${others.filter(Boolean).join("; ")}.${early}`;
 }

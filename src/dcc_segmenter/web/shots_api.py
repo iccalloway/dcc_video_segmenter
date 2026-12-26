@@ -1,4 +1,4 @@
-"""API behind the Shots tab (proof of concept): stones before and after a throw (shots.py).
+"""API behind the game page's Stones (proof of concept): stones before and after a throw (shots.py).
 
 Results are kept in <sheet>/shots/shots.json, so each throw is analysed once.
 A result is dropped when its throw, or a neighbouring one, is corrected.
