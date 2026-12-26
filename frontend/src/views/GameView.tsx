@@ -2,12 +2,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api, media, Throw } from "../api";
 import { CorrectionsNote } from "../components/CorrectionsNote";
 import { isActive, RerunButton, RerunStatus, useGameJobs } from "../components/Rerun";
+import { lines, sides } from "../components/hammer";
 import { describe } from "../components/ShotDiagram";
 import { ShotNotes, ShotPanel } from "../components/ShotPanel";
 import { useShots } from "../components/shots";
 import { fmtDraw, usePoll } from "../util";
 
 type Source = "clip" | "game";
+
+const TEAM = { yellow: "Yellow", red: "Red", "": "Unknown" };
 
 const HIDE = "hide-stones";                        // this browser's choice, for every game
 const hidden = () => { try { return localStorage.getItem(HIDE) === "1"; } catch { return false; } };
@@ -111,6 +114,34 @@ export function GameView({ id }: { id: string }) {
   const todo = (end: string) => game.rows
     .filter((r) => r.end === end && r.clip && !r.flag.startsWith("suspect") && !shots.results[r.clip]).map((r) => r.clip);
 
+  // one throw; its colour is only shown when it isn't its column's
+  const row = (r: Throw, side: Throw["team"]) => {
+    const did = shots.results[r.clip];
+    const failed = shots.failed[r.clip];
+    const state = shots.running === r.clip ? "Analysing…" : failed ? "Failed"
+      : did ? describe(did) : shots.queue.includes(r.clip) ? "Waiting" : "";
+    const warn = [r.flag, did && did.colour !== did.listed && `The throw list says ${did.listed}, but a ${did.colour} stone arrived`]
+      .filter(Boolean).join("; ");
+    return (
+      <div
+        key={`${r.end}-${r.stone}-${r.time_s}`}
+        className={`throw${current?.clip === r.clip && r.clip ? " playing" : ""}${r.clip ? "" : " noclip"}`}
+        onClick={() => r.clip && setCurrent(r)}
+      >
+        <input type="checkbox" disabled={!r.clip} checked={selected.has(r.clip)}
+          onClick={(e) => e.stopPropagation()} onChange={() => toggle(r.clip)}
+          aria-label={`Select end ${r.end} stone ${r.stone}`} />
+        <span>S{r.stone}</span>
+        <span className="t">{r.timestamp}</span>
+        <span className="marks">
+          {(r.team !== side || !r.team) && <span className={`swatch ${r.team || "none"}`} title={r.team || "unknown"} />}
+          {warn && <span className="warn" title={warn}>⚠</span>}
+        </span>
+        {state && <span className={`did ${failed ? "err-text" : "muted"}`} title={failed || undefined}>{state}</span>}
+      </div>
+    );
+  };
+
   return (
     <>
       <div className="bar">
@@ -193,43 +224,35 @@ export function GameView({ id }: { id: string }) {
             </div>
           )}
           <div className="throws">
-            {ends.map(([end, rs]) => (
+            {ends.map(([end, rs]) => {
+              // of the whole end, whatever the filter shows
+              const teams = sides(game.rows.filter((r) => r.end === end && !r.flag.startsWith("suspect")));
+              return (
               <div key={end}>
-                <div className="end-head">
-                  <b>End {end}</b>
-                  <span className="muted">{rs.length} throws</span>
-                  {rs[0].check && <span className="note" title={rs[0].check}>⚠ {rs[0].check}</span>}
-                  <span className="grow" />
-                  {stones && todo(end).length > 0 && (
-                    <button className="link" disabled={shots.busy} onClick={() => shots.analyse(todo(end))}>Analyse end</button>
-                  )}
-                </div>
-                {rs.map((r) => {
-                  const did = shots.results[r.clip];
-                  const failed = shots.failed[r.clip];
-                  const state = shots.running === r.clip ? "Analysing…" : failed ? "Failed"
-                    : did ? describe(did) : shots.queue.includes(r.clip) ? "Waiting" : "";
-                  const warn = [r.flag, did && did.colour !== did.listed && `The throw list says ${did.listed}, but a ${did.colour} stone arrived`]
-                    .filter(Boolean).join("; ");
-                  return (
-                  <div
-                    key={`${r.end}-${r.stone}-${r.time_s}`}
-                    className={`throw${current?.clip === r.clip && r.clip ? " playing" : ""}${r.clip ? "" : " noclip"}`}
-                    onClick={() => r.clip && setCurrent(r)}
-                  >
-                    <input type="checkbox" disabled={!r.clip} checked={selected.has(r.clip)}
-                      onClick={(e) => e.stopPropagation()} onChange={() => toggle(r.clip)}
-                      aria-label={`Select end ${r.end} stone ${r.stone}`} />
-                    <span>S{r.stone}</span>
-                    <span className={`swatch ${r.team || "none"}`} title={r.team || "unknown"} />
-                    <span className="t">{r.timestamp}</span>
-                    <span className={`did ${failed ? "err-text" : "muted"}`} title={failed || state}>{state}</span>
-                    <span className="warn" title={warn}>{warn ? "⚠" : ""}</span>
+                <div className="end-top">
+                  <div className="end-head">
+                    <b>End {end}</b>
+                    <span className="muted">{rs.length} throws</span>
+                    {rs[0].check && <span className="note" title={rs[0].check}>⚠ {rs[0].check}</span>}
+                    <span className="grow" />
+                    {stones && todo(end).length > 0 && (
+                      <button className="link" disabled={shots.busy} onClick={() => shots.analyse(todo(end))}>Analyse end</button>
+                    )}
                   </div>
-                  );
-                })}
+                  <div className="pair sides">
+                    <span><i className={`swatch ${teams.first || "none"}`} /> {TEAM[teams.first]}</span>
+                    <span><i className={`swatch ${teams.hammer || "none"}`} /> {TEAM[teams.hammer]} <b>Hammer</b></span>
+                  </div>
+                </div>
+                {lines(rs).map(({ first, hammer }) => (
+                  <div className="pair" key={(first[0] ?? hammer[0]).time_s}>
+                    <div>{first.map((r) => row(r, teams.first))}</div>
+                    <div>{hammer.map((r) => row(r, teams.hammer))}</div>
+                  </div>
+                ))}
               </div>
-            ))}
+              );
+            })}
           </div>
         </aside>
       </div>

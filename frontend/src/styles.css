@@ -215,10 +215,20 @@ kbd { font: inherit; font-size: 11.5px; padding: 0 5px; border: 1px solid var(--
   border: 1px dashed var(--line); border-radius: var(--radius); }
 .shot-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
 .shot-text { margin: 0 0 10px; }
-.game-view .throw { grid-template-columns: 18px 30px 14px 54px minmax(0, 1fr) auto; gap: 7px; }
+/* two throws to a line: without the hammer on the left, with it on the right */
+.end-top { position: sticky; top: 0; z-index: 1; }
+.end-top .end-head { position: static; }
+.pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); border-bottom: 1px solid #f0f2f5; }
+.pair > :last-child { border-left: 1px solid var(--line); }
+.pair.sides { background: var(--panel); border-bottom-color: var(--line); font-size: 12.5px; color: var(--muted); }
+.pair.sides > span { display: flex; align-items: center; gap: 7px; padding: 4px 10px; }
+.pair.sides b { color: var(--ink); margin-left: auto; font-weight: 600; }
+.game-view .throw { grid-template-columns: 16px 26px minmax(0, 1fr) auto; gap: 2px 7px; padding: 5px 10px; border-bottom: 0;
+  min-height: 100%; box-sizing: border-box; align-content: start; }
+.throw .marks { display: flex; align-items: center; gap: 5px; }
 @media (min-width: 1201px) { .with-stones aside .bar .grow { flex-basis: 100%; } } /* the downloads on a line of their own */
 .shot-notes { margin-bottom: 14px; }
-.did { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.did { grid-column: 2 / -1; font-size: 12px; line-height: 1.3; }
 /* the list goes below first, then the stones */
 @media (max-width: 1200px) {
   .with-stones { grid-template-columns: minmax(0, 1fr) clamp(200px, 27vw, 290px); }
