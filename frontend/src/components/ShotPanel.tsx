@@ -13,27 +13,30 @@ export function ShotPanel({ shots, clip, onHide }: { shots: ShotResults; clip: s
       {shot ? "Analyse again" : "Analyse this throw"}
     </button>
   );
+  const links = (
+    <div className="bar tight shot-links">
+      <b>Stones</b>
+      <span className="status">Experimental</span>
+      <span className="grow" />
+      {shot && (
+        <PopOut label="Legend" className="legend-out" link hover><ShotLegend guards={shots.rule !== "off"} /></PopOut>
+      )}
+      <button className="link small" onClick={onHide}>Hide</button>
+    </div>
+  );
   return (
     <section className="shot-panel" aria-label="Stones">
-      <div className="bar tight">
-        <b>Stones</b>
-        <span className="status">Experimental</span>
-        <span className="grow" />
-        {shot && (
-          <PopOut label="Legend" className="legend-out" link hover><ShotLegend guards={shots.rule !== "off"} /></PopOut>
-        )}
-        <button className="link small" onClick={onHide}>Hide</button>
-      </div>
-      {shots.error && <div className="notice error" role="alert">{shots.error}</div>}
-      {shots.failed[clip] && <div className="notice error" role="alert">{shots.failed[clip]}</div>}
-      {shot ? <ShotDiagram shot={shot} when={when} onWhen={setWhen} /> : (
+      {shot ? <ShotDiagram shot={shot} when={when} onWhen={setWhen}>{links}</ShotDiagram> : (<>
         <div className="shot-empty">
           {!clip ? "Select a throw to see what it did"
             : shots.running === clip ? "Finding the stones…"
             : shots.queue.includes(clip) ? "Waiting to be analysed"
             : analyse}
         </div>
-      )}
+        {links}
+      </>)}
+      {shots.error && <div className="notice error" role="alert">{shots.error}</div>}
+      {shots.failed[clip] && <div className="notice error" role="alert">{shots.failed[clip]}</div>}
       <div className="shot-foot">
         {shots.rule && (
           <label className="rule" title="Which stones can't be taken out early in an end. Four rock: the other team's guards, until stone 5. Five rock: until stone 6. Doubles (modified free guard zone): any stone, until stone 4.">

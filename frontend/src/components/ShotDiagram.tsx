@@ -116,14 +116,15 @@ function Arrow({ from, to, colour, thrown, short }: { from: Point; to: Point; co
 }
 
 const ROOM = 0.5;                                  // for an arrow; a ghost that leaves less isn't drawn
-const BELOW = 1.9;                                 // how much ice is drawn before the hog line
+const LENGTH = 26.73;                              // of the ice drawn, always the same: .with-stones in styles.css sizes the drawing by it
+const bottom = (hog: number) => Math.max(LENGTH - 7.15, hog + 1);   // some way before the hog line, which differs a little between sheets
 const EVERY_S = 1.5;                               // between ghosts; hits are always shown
 
 interface Step extends Point { t?: number; hit?: number; origin?: boolean }
 
 /** Where the thrown stone comes into the picture on its way to `steps`. */
 function entry([a, b]: Point[], hog: number): Point {
-  const y = hog + BELOW + R - 0.15;
+  const y = bottom(hog) + R - 0.15;
   const turn = b && a.y - b.y > 2 ? Math.max(-0.3, Math.min(0.3, (a.x - b.x) / (a.y - b.y))) : 0;
   return { x: a.x + turn * (y - a.y), y };
 }
@@ -188,11 +189,11 @@ function Zones({ hog }: { hog: number }) {
 
 function Sheet({ hog, label, children }: { hog: number; label: string; children: ReactNode }) {
   return (
-    <svg className="sheet" viewBox={`-7.6 -7.2 15.2 ${hog + BELOW + 7.3}`} role="img" aria-label={label}>
-      <rect x={-7.5} y={-7.1} width={15} height={hog + BELOW + 7.1} rx={0.2} fill="#eef3f6" stroke="#8496a5" strokeWidth={0.05} />
+    <svg className="sheet" viewBox={`-7.525 -7.125 15.05 ${bottom(hog) + 7.15}`} role="img" aria-label={label}>
+      <rect x={-7.5} y={-7.1} width={15} height={bottom(hog) + 7.1} rx={0.2} fill="#eef3f6" stroke="#8496a5" strokeWidth={0.05} />
       <circle r={6} fill="#bccbd8" /><circle r={4} fill="#f8fafb" />
       <circle r={2} fill="#bccbd8" /><circle r={0.5} fill="#f8fafb" />
-      <path d={`M0 -7.1V${hog + BELOW}M-7.5 0H7.5M-7.5 -6H7.5`} stroke="#8496a5" strokeWidth={0.04} />
+      <path d={`M0 -7.1V${bottom(hog)}M-7.5 0H7.5M-7.5 -6H7.5`} stroke="#8496a5" strokeWidth={0.04} />
       <rect x={-7.5} y={hog} width={15} height={0.33} fill="#5f7282" />
       <Zones hog={hog} />
       {children}
@@ -206,7 +207,7 @@ const count = (stones: ShotStone[]) =>
 export type When = "before" | "after";
 
 /** The stones before or after a throw, drawn in the same place, so switching shows what changed. */
-export function ShotDiagram({ shot, when, onWhen }: { shot: Shot; when: When; onWhen: (w: When) => void }) {
+export function ShotDiagram({ shot, when, onWhen, children }: { shot: Shot; when: When; onWhen: (w: When) => void; children?: ReactNode }) {
   const moved = shot.after.flatMap((s, i) => {
     const w = shot.was[i];
     if (w === null) return [];
@@ -241,7 +242,11 @@ export function ShotDiagram({ shot, when, onWhen }: { shot: Shot; when: When; on
           <label><input type="radio" checked={when === "before"} onChange={() => onWhen("before")} /> Before</label>
           <label><input type="radio" checked={when === "after"} onChange={() => onWhen("after")} /> After</label>
         </div>
-        <span className="muted small">{count(shot[when])}</span>
+        <span className="counts small" role="img" aria-label={`In play: ${count(shot[when])}`} title={`In play: ${count(shot[when])}`}>
+          {(["red", "yellow"] as const).map((c) => (
+            <span key={c}><i className={`swatch ${c}`} /> {shot[when].filter((s) => s.colour === c).length}</span>
+          ))}
+        </span>
       </div>
       {when === "before" ? (
         <Sheet hog={shot.hog} label={`Before: ${count(shot.before)}`}>
@@ -256,6 +261,7 @@ export function ShotDiagram({ shot, when, onWhen }: { shot: Shot; when: When; on
           {hits.map((h, i) => <Hit key={`h${i}`} {...h} />)}
         </Sheet>
       )}
+      {children}
       {when === "after" && unseen && <p className="muted small">The thrown stone wasn't seen on its way, so its path is a guess.</p>}
       {when === "after" && lost.length > 0 && (
         <p className="muted small">
