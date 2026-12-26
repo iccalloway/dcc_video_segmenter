@@ -2,9 +2,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api, media, Throw } from "../api";
 import { CorrectionsNote } from "../components/CorrectionsNote";
 import { isActive, RerunButton, RerunStatus, useGameJobs } from "../components/Rerun";
+import { describe } from "../components/ShotDiagram";
+import { ShotNotes, ShotPanel } from "../components/ShotPanel";
+import { useShots } from "../components/shots";
 import { fmtDraw, usePoll } from "../util";
 
 type Source = "clip" | "game";
+
+const HIDE = "hide-stones";                        // this browser's choice, for every game
+const hidden = () => { try { return localStorage.getItem(HIDE) === "1"; } catch { return false; } };
 
 export function GameView({ id }: { id: string }) {
   const { data: game, error, reload } = usePoll(() => api.game(id), 0);
@@ -18,6 +24,9 @@ export function GameView({ id }: { id: string }) {
   const [source, setSource] = useState<Source>("clip");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [filter, setFilter] = useState<"" | "yellow" | "red">("");
+  const [stones, setStones] = useState(() => !hidden());
+  const [legend, setLegend] = useState(() => window.innerWidth > 680); // on a phone it would push the drawing down
+  const shots = useShots(id, game);
   const video = useRef<HTMLVideoElement>(null);
 
   // practice / post-game throws have no clip and aren't part of the game
@@ -93,6 +102,14 @@ export function GameView({ id }: { id: string }) {
   const allSelected = playable.length > 0 && playable.every((r) => selected.has(r.clip));
   const selectAll = () => setSelected(allSelected ? new Set() : new Set(playable.map((r) => r.clip)));
   const sel = [...selected];
+  const shot = current ? shots.results[current.clip] : undefined;
+  const showStones = (on: boolean) => {
+    setStones(on);
+    try { localStorage.setItem(HIDE, on ? "" : "1"); } catch { /* it's just not remembered */ }
+  };
+  // of the whole end, whatever the filter shows
+  const todo = (end: string) => game.rows
+    .filter((r) => r.end === end && r.clip && !r.flag.startsWith("suspect") && !shots.results[r.clip]).map((r) => r.clip);
 
   return (
     <>
@@ -117,7 +134,7 @@ export function GameView({ id }: { id: string }) {
           <span className="muted small" title="Uploaded with rclone">Saved to {game.uploaded}</span>
         )}
       </div>
-      <div className="layout-game">
+      <div className={`layout-game game-view${stones ? " with-stones" : ""}`}>
         <div>
           <div className="player">
             <video ref={video} controls playsInline preload="metadata" />
@@ -139,7 +156,9 @@ export function GameView({ id }: { id: string }) {
             <button className="btn" onClick={() => step(1)} title="Next throw (→)">→</button>
             <a className="btn" aria-disabled={!current}
               href={current ? media.clipDownload(game.id, current.clip) : undefined}>Download clip</a>
+            {!stones && <button className="btn" onClick={() => showStones(true)}>Show stones</button>}
           </div>
+          {stones && shot && <ShotNotes shot={shot} gameId={game.id} guards={shots.rule !== "off"} legend={legend} onLegend={setLegend} />}
           {game.has_review && (
             <details className="review">
               <summary>Review sheet: the delivery and result of every throw</summary>
@@ -147,6 +166,8 @@ export function GameView({ id }: { id: string }) {
             </details>
           )}
         </div>
+
+        {stones && <ShotPanel shots={shots} clip={current?.clip ?? ""} onHide={() => showStones(false)} />}
 
         <aside>
           <div className="bar tight">
@@ -165,6 +186,12 @@ export function GameView({ id }: { id: string }) {
             </a>
             <a className="btn primary" href={media.exportZip(game.id)}>Download all</a>
           </div>
+          {shots.busy && shots.total > 1 && (
+            <div className="bar tight">
+              <span className="muted small">Analysing {shots.total - shots.queue.length} of {shots.total}…</span>
+              <button className="link small" onClick={shots.stop}>Stop</button>
+            </div>
+          )}
           <div className="throws">
             {ends.map(([end, rs]) => (
               <div key={end}>
@@ -172,8 +199,19 @@ export function GameView({ id }: { id: string }) {
                   <b>End {end}</b>
                   <span className="muted">{rs.length} throws</span>
                   {rs[0].check && <span className="note" title={rs[0].check}>⚠ {rs[0].check}</span>}
+                  <span className="grow" />
+                  {stones && todo(end).length > 0 && (
+                    <button className="link" disabled={shots.busy} onClick={() => shots.analyse(todo(end))}>Analyse end</button>
+                  )}
                 </div>
-                {rs.map((r) => (
+                {rs.map((r) => {
+                  const did = shots.results[r.clip];
+                  const failed = shots.failed[r.clip];
+                  const state = shots.running === r.clip ? "Analysing…" : failed ? "Failed"
+                    : did ? describe(did) : shots.queue.includes(r.clip) ? "Waiting" : "";
+                  const warn = [r.flag, did && did.colour !== did.listed && `The throw list says ${did.listed}, but a ${did.colour} stone arrived`]
+                    .filter(Boolean).join("; ");
+                  return (
                   <div
                     key={`${r.end}-${r.stone}-${r.time_s}`}
                     className={`throw${current?.clip === r.clip && r.clip ? " playing" : ""}${r.clip ? "" : " noclip"}`}
@@ -185,9 +223,11 @@ export function GameView({ id }: { id: string }) {
                     <span>S{r.stone}</span>
                     <span className={`swatch ${r.team || "none"}`} title={r.team || "unknown"} />
                     <span className="t">{r.timestamp}</span>
-                    <span className="warn" title={r.flag}>{r.flag ? "⚠" : ""}</span>
+                    <span className={`did ${failed ? "err-text" : "muted"}`} title={failed || state}>{state}</span>
+                    <span className="warn" title={warn}>{warn ? "⚠" : ""}</span>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             ))}
           </div>

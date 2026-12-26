@@ -334,7 +334,7 @@ export function describe(shot: Shot): string {
   const n = movedCount(shot);
   const parts = [outcome(shot)[0]];
   if (n) parts.push(`${n} moved`);
-  if (shot.gone.length) parts.push(`${shot.gone.length} removed`);
+  if (shot.gone.length) parts.push(`${shot.gone.length} out`);
   if (shot.protected.length) parts.push("protected stone out");
   return parts.join(" · ") + (shot.sure ? "" : " (?)");
 }
