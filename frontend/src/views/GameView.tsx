@@ -2,8 +2,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api, media, Throw } from "../api";
 import { CorrectionsNote } from "../components/CorrectionsNote";
 import { isActive, RerunButton, RerunStatus, useGameJobs } from "../components/Rerun";
+import { HammerIcon } from "../components/HammerIcon";
 import { lines, sides } from "../components/hammer";
-import { describe } from "../components/ShotDiagram";
+import { describeFully, summary } from "../components/ShotDiagram";
 import { ShotNotes, ShotPanel } from "../components/ShotPanel";
 import { useShots } from "../components/shots";
 import { fmtDraw, usePoll } from "../util";
@@ -119,7 +120,8 @@ export function GameView({ id }: { id: string }) {
     const did = shots.results[r.clip];
     const failed = shots.failed[r.clip];
     const state = shots.running === r.clip ? "Analysing…" : failed ? "Failed"
-      : did ? describe(did) : shots.queue.includes(r.clip) ? "Waiting" : "";
+      : !did && shots.queue.includes(r.clip) ? "Waiting" : "";
+    const sum = did && summary(did);
     const warn = [r.flag, did && did.colour !== did.listed && `The throw list says ${did.listed}, but a ${did.colour} stone arrived`]
       .filter(Boolean).join("; ");
     return (
@@ -131,13 +133,22 @@ export function GameView({ id }: { id: string }) {
         <input type="checkbox" disabled={!r.clip} checked={selected.has(r.clip)}
           onClick={(e) => e.stopPropagation()} onChange={() => toggle(r.clip)}
           aria-label={`Select end ${r.end} stone ${r.stone}`} />
-        <span>S{r.stone}</span>
-        <span className="t">{r.timestamp}</span>
+        <span>{r.stone}</span>
         <span className="marks">
           {(r.team !== side || !r.team) && <span className={`swatch ${r.team || "none"}`} title={r.team || "unknown"} />}
           {warn && <span className="warn" title={warn}>⚠</span>}
         </span>
-        {state && <span className={`did ${failed ? "err-text" : "muted"}`} title={failed || undefined}>{state}</span>}
+        <span className="t" title={r.timestamp}>{r.timestamp.replace(/\.\d+$/, "")}</span>
+        {state ? <span className={`did ${failed ? "err-text" : "muted"}`} title={failed || undefined}>{state}</span>
+          : did && sum && (
+            <>
+              <span className="num" title={describeFully(did)}>{sum.end}{did.sure ? "" : "?"}</span>
+              <span className="num">{sum.moved || <i>–</i>}</span>
+              <span className={`num${sum.early ? " err-text" : ""}`} title={sum.early ? "Includes a protected stone (free guard zone rule)" : undefined}>
+                {sum.out || <i>–</i>}{sum.early && "!"}
+              </span>
+            </>
+          )}
       </div>
     );
   };
@@ -240,8 +251,16 @@ export function GameView({ id }: { id: string }) {
                     )}
                   </div>
                   <div className="pair sides">
-                    <span><i className={`swatch ${teams.first || "none"}`} /> {TEAM[teams.first]}</span>
-                    <span><i className={`swatch ${teams.hammer || "none"}`} /> {TEAM[teams.hammer]} <b>Hammer</b></span>
+                    {(["first", "hammer"] as const).map((side) => (
+                      <div className="side-head" key={side}>
+                        <span className="team">
+                          <i className={`swatch ${teams[side] || "none"}`} title={TEAM[teams[side]]} /> <span className="name">{TEAM[teams[side]]}</span> {side === "hammer" && <HammerIcon />}
+                        </span>
+                        <span className="num" title="The zone the thrown stone stopped in, or how it went out of play">Zone</span>
+                        <span className="num" title="Other stones that moved and are still in play">Moved</span>
+                        <span className="num" title="Other stones that went out of play">Out</span>
+                      </div>
+                    ))}
                   </div>
                 </div>
                 {lines(rs).map(({ first, hammer }) => (

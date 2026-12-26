@@ -207,7 +207,7 @@ kbd { font: inherit; font-size: 11.5px; padding: 0 5px; border: 1px solid var(--
 
 /* the stones beside the video */
 .rule { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12.5px; }
-.with-stones { grid-template-columns: minmax(0, 1fr) clamp(230px, 22vw, 310px) clamp(340px, 26vw, 385px); }
+.with-stones { grid-template-columns: minmax(0, 1fr) clamp(230px, 22vw, 310px) clamp(444px, 31vw, 470px); }
 .shot-tabs { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
 .shot-tabs .seg { margin: 0; }
 .sheet { width: 100%; display: block; }
@@ -221,22 +221,34 @@ kbd { font: inherit; font-size: 11.5px; padding: 0 5px; border: 1px solid var(--
 .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); border-bottom: 1px solid #f0f2f5; }
 .pair > :last-child { border-left: 1px solid var(--line); }
 .pair.sides { background: var(--panel); border-bottom-color: var(--line); font-size: 12.5px; color: var(--muted); }
-.pair.sides > span { display: flex; align-items: center; gap: 7px; padding: 4px 10px; }
-.pair.sides b { color: var(--ink); margin-left: auto; font-weight: 600; }
-.game-view .throw { grid-template-columns: 16px 26px minmax(0, 1fr) auto; gap: 2px 7px; padding: 5px 10px; border-bottom: 0;
-  min-height: 100%; box-sizing: border-box; align-content: start; }
+.hammer { width: 14px; height: 14px; color: var(--ink); }
+/* both sides' headings and throws share these columns: tick, stone, marks, time, zone, moved, out */
+.game-view .throw, .side-head { display: grid; grid-template-columns: 13px 16px 13px minmax(33px, 1fr) minmax(43px, 1fr) minmax(36px, 1fr) minmax(22px, 1fr); gap: 4px; align-items: center;
+  padding: 5px 6px; font-size: 12.5px; }
+.game-view .throw { border-bottom: 0; min-height: 100%; box-sizing: border-box; }
+.game-view .throw input { margin: 0; width: 13px; height: 13px; }
+.side-head { font-size: 11.5px; }
+.side-head .team { grid-column: 1 / 5; display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--ink); }
+.side-head .team > * { flex: none; }
+.num { text-align: center; font-variant-numeric: tabular-nums; }
+.num i { color: #b3bac4; font-style: normal; }
 .throw .marks { display: flex; align-items: center; gap: 5px; }
-@media (min-width: 1201px) { .with-stones aside .bar .grow { flex-basis: 100%; } } /* the downloads on a line of their own */
+@media (min-width: 1251px) { .with-stones aside .bar .grow { flex-basis: 100%; } } /* the downloads on a line of their own */
 .shot-notes { margin-bottom: 14px; }
-.did { grid-column: 2 / -1; font-size: 12px; line-height: 1.3; }
+.did { grid-column: 5 / -1; font-size: 12px; text-align: center; }
 /* the list goes below first, then the stones */
-@media (max-width: 1200px) {
+@media (max-width: 1250px) {
   .with-stones { grid-template-columns: minmax(0, 1fr) clamp(200px, 27vw, 290px); }
   .with-stones aside { grid-column: 1 / -1; }
 }
 @media (max-width: 680px) {
   .with-stones { grid-template-columns: minmax(0, 1fr); }
   .shot-empty { aspect-ratio: auto; }
+  .game-view .throw, .side-head { grid-template-columns: 13px 16px 13px minmax(41px, 1fr) 35px 20px; gap: 3px; }
+  .side-head .name { display: none; } /* the colour says it */
+  .game-view .throw .t { display: none; }
+  .side-head .team { grid-column: 1 / 4; }
+  .did { grid-column: 4 / -1; }
 }
 .shot-key { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 10px 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); font-size: 13px; }
 .shot-key h3 { margin: 0 0 6px; font-size: 13px; }

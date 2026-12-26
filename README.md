@@ -62,7 +62,8 @@ computer.
 
   **Stones** (experimental), beside the video, shows the stones in play before and after
   the chosen throw. Press **Analyse this throw**, or **Analyse end** in the list (a few
-  seconds per throw; keep the page open). The list then says what each throw did. **Hide** gives the video the
+  seconds per throw; keep the page open). The list then shows, for each throw, the zone it
+  stopped in (or how it went out), and how many other stones moved and went out. **Hide** gives the video the
   full width.
 
   **Before** and **After** switch the same drawing, so you can
@@ -74,8 +75,11 @@ computer.
   and a note says when the stone wasn't seen on its way. A gray X marks where a
   stone went out of play. If it went out of the picture, the X is in a ring where it left,
   pointing the way it went. An orange-red X marks where a stone last was
-  before a player touched it while it was still sliding. The text says how the thrown stone ended: in the house, as a
-  guard, hogged, past the back line, over the side line or burned. It says so when the stone that arrived isn't the colour in the throw list.
+  before a player touched it while it was still sliding. The text says how the thrown stone ended: the zone
+  it stopped in, hogged, past the back line, over the side line or burned. Zones 1 to 3 run from
+  the hog line to the house and 4 to 10 from the front of the house to the back line, with 7 level
+  with the button; they're numbered down the side of the drawing. They say how far a stone came,
+  not how wide. It says so when the stone that arrived isn't the colour in the throw list.
   A shield instead of an X marks a stone that the throw wasn't allowed to take out yet. Pick
   the game's **Free guard zone** rule under the drawing: four rock (the other team's guards are
   protected through stone 4), five rock (through stone 5), doubles (every stone, through

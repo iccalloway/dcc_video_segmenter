@@ -1,5 +1,6 @@
 import { ReactNode } from "react";
 import { Shot, ShotExit, ShotMove, ShotStone } from "../api";
+import { zone, zoneEdges } from "./zones";
 
 // Drawn in feet with the button at (0, 0), so the stones and rings are to scale.
 const R = 0.475;
@@ -172,6 +173,19 @@ function place(out: Out[], hog: number, stones: ShotStone[]) {
   });
 }
 
+/** The zone numbers down the side, with a tick between them, and lines in front of the house where there are no rings. */
+function Zones({ hog }: { hog: number }) {
+  const edges = zoneEdges(hog), all = [hog, ...edges, -6];
+  return (
+    <g aria-hidden="true">
+      <path d={edges.map((y, i) => `M-7.5 ${y}${i < 3 ? "H7.5" : "h.6"}`).join("")} stroke="#8496a5" strokeWidth={0.04} strokeDasharray=".2 .2" />
+      {all.slice(1).map((y, i) => (
+        <text key={i} x={-7.1} y={(all[i] + y) / 2} dy=".35em" textAnchor="middle" fontSize={0.75} fill="#5f7282">{i + 1}</text>
+      ))}
+    </g>
+  );
+}
+
 function Sheet({ hog, label, children }: { hog: number; label: string; children: ReactNode }) {
   return (
     <svg className="sheet" viewBox={`-7.6 -7.2 15.2 ${hog + BELOW + 7.3}`} role="img" aria-label={label}>
@@ -180,6 +194,7 @@ function Sheet({ hog, label, children }: { hog: number; label: string; children:
       <circle r={2} fill="#bccbd8" /><circle r={0.5} fill="#f8fafb" />
       <path d={`M0 -7.1V${hog + BELOW}M-7.5 0H7.5M-7.5 -6H7.5`} stroke="#8496a5" strokeWidth={0.04} />
       <rect x={-7.5} y={hog} width={15} height={0.33} fill="#5f7282" />
+      <Zones hog={hog} />
       {children}
     </svg>
   );
@@ -308,38 +323,27 @@ function movedCount(shot: Shot): number {
   }).length;
 }
 
-/** Where a stone in play lies. Biting the house counts as in it. */
-function lies(s: Point): "in the house" | "guard" | "behind the house" {
-  return Math.hypot(s.x, s.y) < 6 + R ? "in the house" : s.y > 0 ? "guard" : "behind the house";
-}
-
 const OVER = { back: "past the back line", side: "over the side line", hog: "back over the hog line" };
 
 /** How the thrown stone ended up, for the list and in a sentence. */
 function outcome(shot: Shot): [string, string] {
   const to = shot.thrown_to;
   if (shot.thrown !== null) {
-    const where = lies(shot.after[shot.thrown]);
-    return where === "guard" ? ["Guard", "stayed in play as a guard"]
-      : [where === "in the house" ? "In house" : "Behind house", `stayed in play, ${where}`];
+    const n = zone(shot.after[shot.thrown].y, shot.hog);
+    return [String(n), `stopped in zone ${n}`];
   }
   if (to?.short) return ["Hogged", "was hogged, so it's out of play"];
   if (to?.burned) return ["Burned", "was burned"];
-  if (to?.over) return [{ back: "Past back line", side: "Over side line", hog: "Back over hog line" }[to.over], `went out of play, ${OVER[to.over]}`];
-  return ["Out of play", "went out of play"];
+  if (to?.over) return [{ back: "Back", side: "Side", hog: "Hog" }[to.over], `went out of play, ${OVER[to.over]}`];
+  return ["Out", "went out of play"];
 }
 
-/** What the throw did, for the list. */
-export function describe(shot: Shot): string {
-  const n = movedCount(shot);
-  const parts = [outcome(shot)[0]];
-  if (n) parts.push(`${n} moved`);
-  if (shot.gone.length) parts.push(`${shot.gone.length} out`);
-  if (shot.protected.length) parts.push("protected stone out");
-  return parts.join(" · ") + (shot.sure ? "" : " (?)");
+/** What the throw did, for the list's columns: the zone it stopped in or how it went out, and how many others moved and went out. */
+export function summary(shot: Shot) {
+  return { end: outcome(shot)[0], moved: movedCount(shot), out: shot.gone.length, early: shot.protected.length > 0 };
 }
 
-/** The same in full sentences. */
+/** What the throw did in full sentences. */
 export function describeFully(shot: Shot): string {
   const n = movedCount(shot), burned = shot.gone_to.filter((t) => t?.burned).length;
   const left = shot.gone_to.filter((t) => !t?.burned).map((t) => (t?.over ? `, ${OVER[t.over]}` : ""));
