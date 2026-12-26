@@ -282,8 +282,8 @@ export function ShotLegend({ guards }: { guards: boolean }) {
         <h3>Other stone</h3>
         <ul>
           <Item text="Final position"><Stone s={at} /></Item>
-          <Item text="Initial position (when moved)"><Stone s={at} origin faded={0.7} /></Item>
           <Item text="Intermediate position (every ~1.5 s)"><Stone s={at} faded={0.35} /></Item>
+          <Item text="Initial position (when moved)"><Stone s={at} origin faded={0.7} /></Item>
           <Item w={2.6} h={0.7} scale={17} text="Path"><Arrow {...arrow} thrown={false} /></Item>
         </ul>
       </div>
