@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, GameSummary, League, Stream } from "../api";
+import { api, GameSummary, League, Stream, StreamList } from "../api";
 import { DAYS, Draw, drawsOn, gameLength, hasDraw, NEAR } from "../leagues";
 import { ago, fmtDay, fmtTime, hhmm, isoDate, usePoll } from "../util";
 import { RunForm, Pick } from "../components/RunForm";
@@ -35,8 +35,11 @@ function groupByDay(streams: Stream[], updated: number): Day[] {
   return [...days.values()].sort((a, b) => b.date.localeCompare(a.date));
 }
 
+let last: StreamList | null = null; // shown at once when coming back to this page
+
 export function StreamsView({ games }: { games: GameSummary[] }) {
-  const streams = usePoll(api.streams, 4000);
+  const streams = usePoll(() => api.streams().then((s) => (last = s)), 4000);
+  const data = streams.data ?? last;
   const jobs = usePoll(api.jobs, 2000);
   const leagues = usePoll(api.leagues, 0);
   const [pick, setPick] = useState<Pick | null>(null);
@@ -48,8 +51,8 @@ export function StreamsView({ games }: { games: GameSummary[] }) {
     if (pick && side.current && getComputedStyle(side.current).position === "static") side.current.scrollIntoView({ behavior: "smooth" });
   }, [pick]);
 
-  const list = streams.data?.streams ?? [];
-  const updated = streams.data?.updated ?? 0;
+  const list = data?.streams ?? [];
+  const updated = data?.updated ?? 0;
   const days = useMemo(() => groupByDay(list, updated), [list, updated]);
   const sheets = useMemo(() => {
     const s = new Set<number>([1, 2, 3, 4, 5]);
@@ -67,7 +70,7 @@ export function StreamsView({ games }: { games: GameSummary[] }) {
     }
   };
 
-  const status = streams.data?.refreshing
+  const status = !data ? (streams.error ? "" : "Loading…") : data.refreshing
     ? "Checking the club's channel…"
     : `Updated ${ago(updated)}`;
 
@@ -81,7 +84,7 @@ export function StreamsView({ games }: { games: GameSummary[] }) {
         <div className="bar">
           <h1>Available streams</h1>
           <span className="muted">{status}</span>
-          <button className="btn" onClick={refresh} disabled={streams.data?.refreshing}>
+          <button className="btn" onClick={refresh} disabled={data?.refreshing}>
             Refresh
           </button>
           <span className="grow" />
@@ -98,11 +101,11 @@ export function StreamsView({ games }: { games: GameSummary[] }) {
           <span><i style={{ background: "#e6e8ec" }} />All-sheets view (not usable)</span>
           <span><i style={{ border: "2px solid var(--ok)", background: "rgba(31,138,76,.12)" }} />Already processed</span>
         </div>
-        {(streams.error || streams.data?.error || refreshErr || leagues.error) && (
-          <div className="notice error">{streams.error || streams.data?.error || refreshErr || leagues.error}</div>
+        {(streams.error || data?.error || refreshErr || leagues.error) && (
+          <div className="notice error">{streams.error || data?.error || refreshErr || leagues.error}</div>
         )}
-        {!list.length && streams.data?.refreshing && (
-          <p className="empty">Listing streams; this takes about a minute the first time.</p>
+        {!list.length && data?.refreshing && (
+          <p className="empty">Listing streams; this takes a few minutes the first time.</p>
         )}
         {days.map((d) => (
           <DayTimeline key={d.date} day={d} updated={updated} games={games} leagues={leagues.data ?? []}

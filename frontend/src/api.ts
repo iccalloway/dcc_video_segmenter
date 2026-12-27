@@ -144,7 +144,10 @@ export type League = {
 export type Shots = { rule: FreeGuardRule; shots: Record<string, Shot> };
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
-  const r = await fetch(url, init);
+  // reading takes well under a second, so say so when the server is stuck rather than wait for ever
+  const r = await fetch(url, init ?? { signal: AbortSignal.timeout(20000) }).catch((e: Error) => {
+    throw new Error(e.name === "TimeoutError" ? "The server isn't answering. It may be busy; try again in a minute." : e.message);
+  });
   if (!r.ok) {
     let msg = `${r.status} ${r.statusText}`;
     try {

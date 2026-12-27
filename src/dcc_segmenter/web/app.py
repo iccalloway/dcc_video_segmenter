@@ -132,7 +132,12 @@ class State:
         try:
             with self.lock:
                 cache = replays.load_cache(self.cache_path)
-            streams = replays.list_streams(self.settings.channel, cache)
+
+            def keep():                        # as they come, so a restart doesn't start over
+                with self.lock:
+                    replays.save_cache(self.cache_path, {**replays.load_cache(self.cache_path), **cache})
+
+            streams = replays.list_streams(self.settings.channel, cache, found=keep)
             if not streams:                    # offline, or YouTube refused: keep the old list
                 raise RuntimeError("Couldn't read the club's channel. Showing the last list.")
             with self.lock:
