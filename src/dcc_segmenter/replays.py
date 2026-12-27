@@ -26,6 +26,7 @@ log = logging.getLogger(__name__)
 
 FORMAT = "232/230/136/bv*[height<=720]"   # 720p HLS is fast to cut; fallbacks
 YTDLP = [sys.executable, "-m", "yt_dlp", "--no-warnings"]
+MAX_REFUSED = 4                          # failed stream lookups in a row before giving up
 
 
 # ---------------------------------------------------------------- streams
@@ -142,13 +143,37 @@ def save_cache(path: Path, cache: dict):
     tmp.replace(path)
 
 
-def list_streams(channel: str, cache: dict, limit: int = 60, workers: int = 8) -> list[dict]:
+def list_streams(channel: str, cache: dict, limit: int = 60, workers: int = 2, found=lambda: None) -> list[dict]:
     """The channel's recent "Sheet N" streams with start time and length:
-    [{'id', 'sheet', 'start', 'duration', 'status', 'layout'}], newest first."""
+    [{'id', 'sheet', 'start', 'duration', 'status', 'layout'}], newest first.
+
+    Every lookup is a program of some 70 MB, so only `workers` run at once, or a
+    small server that has many to do can't answer anything else. After
+    MAX_REFUSED failures in a row YouTube is refusing us, and the rest are left
+    for next time. `found` is called after each new stream, to save the cache."""
     from concurrent.futures import ThreadPoolExecutor
+    refused = 0
+
+    def look_up(vid):
+        nonlocal refused
+        if cache.get(vid, {}).get("status") == "was_live":
+            return cache[vid]
+        if refused >= MAX_REFUSED:
+            return None
+        try:
+            info = stream_info(vid, cache)
+        except subprocess.TimeoutExpired:
+            info = None
+        refused = 0 if info else refused + 1
+        if info:
+            found()
+        return info
+
     streams = stream_list(channel)[:limit]
     with ThreadPoolExecutor(workers) as ex:
-        infos = list(ex.map(lambda v: stream_info(v[0], cache), streams))
+        infos = list(ex.map(look_up, [vid for vid, _, _ in streams]))
+    if refused >= MAX_REFUSED:
+        log.warning("YouTube isn't answering stream lookups; trying the rest again later")
     return [{"id": vid, "sheet": sheet, **info} for (vid, sheet, _), info in zip(streams, infos) if info]
 
 
