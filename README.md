@@ -50,12 +50,11 @@ computer.
   Opening the page updates the list if it's more than 15 minutes old.
   Jobs run one at a time, and their progress shows in the Jobs panel. Games
   already processed are outlined in green.
-- **Games** lists processed games. Open one to see each end's throws, with the team that has the
-  hammer on the right and the other on the left, and to:
+- **Games** lists processed games. Open one to see each end's throws in the teams' colours, with the
+  team that has the hammer on the right and the other on the left, and to:
   - watch each throw's clip, or jump to that moment in the full game;
   - step through throws with ← / →;
-  - filter by colour;
-  - download one clip, a selection, or all clips plus `throws.csv` as a zip;
+  - download one clip (the arrow at the end of its row), or all clips plus `throws.csv` as a zip;
   - **re-run** the detection on the video already downloaded. This replaces
     the clips and `throws.csv` (and the uploaded copy, if `upload` is set).
     Your manual corrections are kept. This, the YouTube link and the review sheet

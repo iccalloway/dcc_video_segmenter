@@ -186,6 +186,5 @@ export const media = {
   clipDownload: (gameId: string, clip: string) => `${media.clip(gameId, clip)}?download=true`,
   gameVideo: (gameId: string) => `media/${gameId}/game.mp4`,
   review: (gameId: string) => `media/${gameId}/review.jpg`,
-  exportZip: (gameId: string, clips?: string[]) =>
-    `api/games/${gameId}/export.zip` + (clips ? `?clips=${encodeURIComponent(clips.join(","))}` : ""),
+  exportZip: (gameId: string) => `api/games/${gameId}/export.zip`,
 };
