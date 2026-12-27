@@ -60,58 +60,74 @@ export function LeaguesView() {
         Each league's draws are marked on the Streams page. Clicking one fills in the form with these settings.
         Processed games follow their league's free guard zone rule, unless you pick another for a game.
       </p>
-      {rows.map((l, i) => (
-        <fieldset className="card" key={i} disabled={busy}>
-          <div className="fields">
-            <label className="wide">Name
-              <input type="text" required pattern=".*\S.*" maxLength={80} value={l.name} placeholder="e.g. Thursday Competitive"
-                onChange={(e) => change(i, { name: e.target.value })} />
-            </label>
-            <label>Day
-              <select value={l.weekday} onChange={(e) => change(i, { weekday: +e.target.value })}>
-                {DAYS.map((d, n) => <option key={d} value={n}>{d}</option>)}
-              </select>
-            </label>
-            <label>Format
-              <select value={l.stones_per_end} onChange={(e) => {
-                const stones = +e.target.value as 16 | 10;
-                // the usual rule goes with the format; one that was picked stays
-                change(i, { stones_per_end: stones, rule: l.rule === usualRule(l.stones_per_end) ? usualRule(stones) : l.rule });
-              }}>
-                <option value={16}>Fours</option>
-                <option value={10}>Doubles</option>
-              </select>
-            </label>
-            <label>Free guard zone <RuleSelect value={l.rule} onChange={(rule) => change(i, { rule })} /></label>
-            <label title="Left empty, a game lasts the usual time, or until the next draw if that comes sooner">Game length (min)
-              <input type="number" min={30} max={300} placeholder={`${gameLength(l.stones_per_end)}`} value={l.duration_min ?? ""}
-                onChange={(e) => change(i, { duration_min: number(e.target.value) })} />
-            </label>
-            <label title="How long before the draw time the video starts, for games that start early">Start early (min)
-              <input type="number" min={0} max={60} placeholder="15" value={l.preroll_min ?? ""}
-                onChange={(e) => change(i, { preroll_min: number(e.target.value) })} />
-            </label>
-          </div>
-          <div className="times">
-            <span className="muted small">Draw times</span>
-            {l.times.map((t, n) => (
-              <span className="time" key={n}>
-                <input type="time" required value={t} aria-label={`Draw ${n + 1}`}
-                  onChange={(e) => change(i, { times: l.times.map((x, m) => (m === n ? e.target.value : x)) })} />
-                {l.times.length > 1 && (
-                  <button type="button" className="link" aria-label={`Remove draw ${n + 1}`} title="Remove this draw"
-                    onClick={() => change(i, { times: l.times.filter((_, m) => m !== n) })}>×</button>
-                )}
-              </span>
+      <fieldset className="table-box" disabled={busy}>
+        <table className="table">
+          <thead>
+            <tr>
+              <th>Name</th><th>Day</th><th>Draw times</th><th>Format</th><th>Free guard zone</th>
+              <th title="Left empty, a game lasts the usual time, or until the next draw if that comes sooner">Game length (min)</th>
+              <th title="How long before the draw time the video starts, for games that start early">Start early (min)</th>
+              <th><span className="unseen">Remove</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((l, i) => (
+              <tr key={i}>
+                <td>
+                  <input type="text" required pattern=".*\S.*" maxLength={80} value={l.name} aria-label="Name"
+                    placeholder="e.g. Thursday Competitive" onChange={(e) => change(i, { name: e.target.value })} />
+                </td>
+                <td>
+                  <select value={l.weekday} aria-label="Day" onChange={(e) => change(i, { weekday: +e.target.value })}>
+                    {DAYS.map((d, n) => <option key={d} value={n}>{d}</option>)}
+                  </select>
+                </td>
+                <td>
+                  <div className="times">
+                    {l.times.map((t, n) => (
+                      <span className="time" key={n}>
+                        <input type="time" required value={t} aria-label={`Draw ${n + 1}`}
+                          onChange={(e) => change(i, { times: l.times.map((x, m) => (m === n ? e.target.value : x)) })} />
+                        {l.times.length > 1 && (
+                          <button type="button" className="link" aria-label={`Remove draw ${n + 1}`} title="Remove this draw"
+                            onClick={() => change(i, { times: l.times.filter((_, m) => m !== n) })}>×</button>
+                        )}
+                      </span>
+                    ))}
+                    {l.times.length < 12 && (
+                      <button type="button" className="round" aria-label="Add a draw" title="Add a draw"
+                        onClick={() => change(i, { times: [...l.times, ""] })}>+</button>
+                    )}
+                  </div>
+                </td>
+                <td>
+                  <select value={l.stones_per_end} aria-label="Format" onChange={(e) => {
+                    const stones = +e.target.value as 16 | 10;
+                    // the usual rule goes with the format; one that was picked stays
+                    change(i, { stones_per_end: stones, rule: l.rule === usualRule(l.stones_per_end) ? usualRule(stones) : l.rule });
+                  }}>
+                    <option value={16}>Fours</option>
+                    <option value={10}>Doubles</option>
+                  </select>
+                </td>
+                <td><RuleSelect value={l.rule} onChange={(rule) => change(i, { rule })} /></td>
+                <td>
+                  <input type="number" min={30} max={300} aria-label="Game length (min)" placeholder={`${gameLength(l.stones_per_end)}`}
+                    value={l.duration_min ?? ""} onChange={(e) => change(i, { duration_min: number(e.target.value) })} />
+                </td>
+                <td>
+                  <input type="number" min={0} max={60} aria-label="Start early (min)" placeholder="15"
+                    value={l.preroll_min ?? ""} onChange={(e) => change(i, { preroll_min: number(e.target.value) })} />
+                </td>
+                <td>
+                  <button type="button" className="round remove" aria-label={`Remove ${l.name || "this league"}`} title="Remove this league"
+                    onClick={() => setRows(rows.filter((_, j) => j !== i))}>−</button>
+                </td>
+              </tr>
             ))}
-            {l.times.length < 12 && (
-              <button type="button" className="link" onClick={() => change(i, { times: [...l.times, ""] })}>Add draw</button>
-            )}
-            <span className="grow" />
-            <button type="button" className="link err-text" onClick={() => setRows(rows.filter((_, j) => j !== i))}>Remove league</button>
-          </div>
-        </fieldset>
-      ))}
+          </tbody>
+        </table>
+      </fieldset>
       {error && <div className="notice error" role="alert">{error}</div>}
       <div className="bar">
         <button type="button" className="btn" onClick={() => setRows([...rows, NEW])}>Add league</button>

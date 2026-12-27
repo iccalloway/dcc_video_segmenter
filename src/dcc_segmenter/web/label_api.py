@@ -1,4 +1,4 @@
-"""API behind the Manual corrections tab: read and save hand-checked throws (eval/labels.py).
+"""API behind the Manual corrections page: read and save hand-checked throws (eval/labels.py).
 
 A sheet with no labels file yet is served a draft made from what was detected;
 the file is only created on the first save. Each save calls `changed`, which

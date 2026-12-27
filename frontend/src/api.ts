@@ -95,7 +95,6 @@ export type LabelRow = {
 };
 
 export type Labels = { version: string; saved: boolean; rows: LabelRow[] };
-export type LabelProgress = Record<string, { rows: number; checked: number }>;
 
 // Stones before and after a throw (src/dcc_segmenter/shots.py). In feet from the
 // button; y grows towards the hog line the stone came over.
@@ -190,7 +189,6 @@ export const api = {
     }),
   analyseShot: (id: string, clip: string) =>
     call<Shot>(`api/shots/${id}/${encodeURIComponent(clip)}`, { method: "POST" }),
-  labelProgress: () => call<LabelProgress>("api/labels"),
   labels: (id: string) => call<Labels>(`api/labels/${id}`),
   saveLabels: (id: string, version: string, rows: LabelRow[]) =>
     call<{ version: string }>(`api/labels/${id}`, {
