@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api, media, Throw } from "../api";
 import { CorrectionsNote } from "../components/CorrectionsNote";
 import { isActive, RerunButton, RerunStatus, useGameJobs } from "../components/Rerun";
+import { DownloadIcon } from "../components/DownloadIcon";
 import { HammerIcon } from "../components/HammerIcon";
 import { lines, sides } from "../components/hammer";
 import { describeFully, summary } from "../components/ShotDiagram";
@@ -21,14 +22,11 @@ export function GameView({ id }: { id: string }) {
   const { data: game, error, reload } = usePoll(() => api.game(id), 0);
   const jobs = useGameJobs(() => {
     setCurrent(null); // clip names may have changed
-    setSelected(new Set());
     reload();
   });
   const job = jobs.byGame.get(id);
   const [current, setCurrent] = useState<Throw | null>(null);
   const [source, setSource] = useState<Source>("clip");
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [filter, setFilter] = useState<"" | "yellow" | "red">("");
   const [stones, setStones] = useState(() => !hidden());
   const shots = useShots(id, game);
   const video = useRef<HTMLVideoElement>(null);
@@ -36,8 +34,8 @@ export function GameView({ id }: { id: string }) {
 
   // practice / post-game throws have no clip and aren't part of the game
   const rows = useMemo(
-    () => (game?.rows ?? []).filter((r) => !r.flag.startsWith("suspect") && (!filter || r.team === filter)),
-    [game, filter],
+    () => (game?.rows ?? []).filter((r) => !r.flag.startsWith("suspect")),
+    [game],
   );
   const playable = rows.filter((r) => r.clip);
   const ends = useMemo(() => {
@@ -47,14 +45,12 @@ export function GameView({ id }: { id: string }) {
   }, [rows]);
 
   useEffect(() => {
-    setSelected(new Set());
     setCurrent(null);
   }, [id]);
 
   // corrections were applied: the clip being watched may have a new name or be gone
   const names = (game?.rows ?? []).map((r) => r.clip).join();
   useEffect(() => {
-    setSelected((s) => new Set([...s].filter((c) => names.split(",").includes(c))));
     setCurrent((c) => (c && !names.split(",").includes(c.clip) ? null : c));
   }, [names]);
 
@@ -96,7 +92,7 @@ export function GameView({ id }: { id: string }) {
 
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
-      const at = e.target as HTMLInputElement;          // the arrows do nothing on a checkbox or the switch, so they still step
+      const at = e.target as HTMLInputElement;          // the arrows do nothing on the switch, so they still step
       if ((at.tagName === "INPUT" && at.type !== "checkbox") || at.tagName === "SELECT") return;
       if (e.key === "ArrowRight" || e.key === "j") step(1);
       if (e.key === "ArrowLeft" || e.key === "k") step(-1);
@@ -108,28 +104,18 @@ export function GameView({ id }: { id: string }) {
   if (error) return <div className="notice error">{error}</div>;
   if (!game) return <p className="empty">Loading…</p>;
 
-  const toggle = (clip: string) =>
-    setSelected((s) => {
-      const n = new Set(s);
-      n.has(clip) ? n.delete(clip) : n.add(clip);
-      return n;
-    });
-  const allSelected = playable.length > 0 && playable.every((r) => selected.has(r.clip));
-  const selectAll = () => setSelected(allSelected ? new Set() : new Set(playable.map((r) => r.clip)));
-  const sel = [...selected];
   const shot = current ? shots.results[current.clip] : undefined;
   const showStones = (on: boolean) => {
     setStones(on);
     try { localStorage.setItem(HIDE, on ? "" : "1"); } catch { /* it's just not remembered */ }
   };
-  // of the whole end, whatever the filter shows
-  const todo = (end: string) => game.rows
-    .filter((r) => r.end === end && r.clip && !r.flag.startsWith("suspect") && !shots.results[r.clip]).map((r) => r.clip);
+  const todo = (end: string) => playable
+    .filter((r) => r.end === end && !shots.results[r.clip]).map((r) => r.clip);
 
   const corrected = game.corrections?.state === "applied" && game.corrections.rows > 0;
 
-  // one throw; its colour is only shown when it isn't its column's
-  const row = (r: Throw, side: Throw["team"]) => {
+  // one throw, in its own colour, so one that isn't its column's stands out
+  const row = (r: Throw) => {
     const did = shots.results[r.clip];
     const failed = shots.failed[r.clip];
     const state = shots.running === r.clip ? "Analyzing…" : failed ? "Failed"
@@ -140,17 +126,11 @@ export function GameView({ id }: { id: string }) {
     return (
       <div
         key={`${r.end}-${r.stone}-${r.time_s}`}
-        className={`throw${current?.clip === r.clip && r.clip ? " playing" : ""}${r.clip ? "" : " noclip"}`}
+        className={`throw ${r.team || "none"}${current?.clip === r.clip && r.clip ? " playing" : ""}${r.clip ? "" : " noclip"}`}
         onClick={() => r.clip && setCurrent(r)}
       >
-        <input type="checkbox" disabled={!r.clip} checked={selected.has(r.clip)}
-          onClick={(e) => e.stopPropagation()} onChange={() => toggle(r.clip)}
-          aria-label={`Select end ${r.end} stone ${r.stone}`} />
-        <span>{r.stone}</span>
-        <span className="marks">
-          {(r.team !== side || !r.team) && <span className={`swatch ${r.team || "none"}`} title={r.team || "unknown"} />}
-          {warn && <span className="warn" title={warn}>⚠</span>}
-        </span>
+        <span title={`${TEAM[r.team]} stone`}>S{r.stone}</span>
+        <span className="marks">{warn && <span className="warn" title={warn}>⚠</span>}</span>
         <span className="t" title={r.timestamp}>{r.timestamp.replace(/\.\d+$/, "")}</span>
         {state ? <span className={`did ${failed ? "err-text" : "muted"}`} title={failed || undefined}>{state}</span>
           : did && sum && (
@@ -162,6 +142,10 @@ export function GameView({ id }: { id: string }) {
               </span>
             </>
           )}
+        {r.clip && (
+          <a className="get" href={media.clipDownload(game.id, r.clip)} onClick={(e) => e.stopPropagation()}
+            title="Download this clip" aria-label={`Download end ${r.end} stone ${r.stone}`}><DownloadIcon /></a>
+        )}
       </div>
     );
   };
@@ -170,31 +154,19 @@ export function GameView({ id }: { id: string }) {
     <div className="game-page game-view">
       <aside className="side" aria-label="Throws">
         <div className="bar tight">
-          <label className="check">
-            <input type="checkbox" checked={allSelected} onChange={selectAll} /> All
-          </label>
-          <select value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)} aria-label="Filter">
-            <option value="">All throws</option>
-            <option value="yellow">Yellow only</option>
-            <option value="red">Red only</option>
-          </select>
+          <b>Throws</b>
           <span className="grow" />
-          <a className="btn" aria-disabled={!sel.length}
-            href={sel.length ? media.exportZip(game.id, sel) : undefined}>
-            Download {sel.length || ""} selected
-          </a>
+          {shots.busy && shots.total > 1 && (
+            <>
+              <span className="muted small">Analyzing {shots.total - shots.queue.length} of {shots.total}…</span>
+              <button className="link small" onClick={shots.stop}>Stop</button>
+            </>
+          )}
           <a className="btn primary" href={media.exportZip(game.id)}>Download all</a>
         </div>
-        {shots.busy && shots.total > 1 && (
-          <div className="bar tight">
-            <span className="muted small">Analyzing {shots.total - shots.queue.length} of {shots.total}…</span>
-            <button className="link small" onClick={shots.stop}>Stop</button>
-          </div>
-        )}
         <div className="throws" ref={list}>
           {ends.map(([end, rs]) => {
-            // of the whole end, whatever the filter shows
-            const teams = sides(game.rows.filter((r) => r.end === end && !r.flag.startsWith("suspect")));
+            const teams = sides(rs);
             return (
             <div key={end}>
               <div className="end-top">
@@ -209,9 +181,9 @@ export function GameView({ id }: { id: string }) {
                 </div>
                 <div className="pair sides">
                   {(["first", "hammer"] as const).map((side) => (
-                    <div className="side-head" key={side}>
-                      <span className="team">
-                        <i className={`swatch ${teams[side] || "none"}`} title={TEAM[teams[side]]} /> <span className="name">{TEAM[teams[side]]}</span> {side === "hammer" && <HammerIcon />}
+                    <div className={`side-head ${teams[side] || "none"}`} key={side}>
+                      <span className="team" title={`${TEAM[teams[side]]} stones`}>
+                        <span className="unseen">{TEAM[teams[side]]}</span>{side === "hammer" && <HammerIcon />}
                       </span>
                       <span className="num" title="The zone the thrown stone stopped in, or how it went out of play">Zone</span>
                       <span className="num" title="Other stones that moved and are still in play">Moved</span>
@@ -222,8 +194,8 @@ export function GameView({ id }: { id: string }) {
               </div>
               {lines(rs).map(({ first, hammer }) => (
                 <div className="pair" key={(first[0] ?? hammer[0]).time_s}>
-                  <div>{first.map((r) => row(r, teams.first))}</div>
-                  <div>{hammer.map((r) => row(r, teams.hammer))}</div>
+                  <div>{first.map((r) => row(r))}</div>
+                  <div>{hammer.map((r) => row(r))}</div>
                 </div>
               ))}
             </div>
@@ -273,7 +245,7 @@ export function GameView({ id }: { id: string }) {
           </div>
           <div className="player-bar">
             <span className="now">
-              {current ? `End ${current.end}, stone ${current.stone}` : ""}
+              {current ? `End ${current.end}, S${current.stone}` : ""}
               {current?.team && <span className={`swatch inline ${current.team}`} />}
               {current && <span className="at muted" title="When it was thrown, in the full game">{current.timestamp.replace(/\.\d+$/, "")}</span>}
             </span>

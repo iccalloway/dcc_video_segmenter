@@ -214,7 +214,7 @@ kbd { font: inherit; font-size: 11.5px; padding: 0 5px; border: 1px solid var(--
 .switch input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* the game page: the throws in a bar down the left side, the rest beside it */
 main:has(> .game-page) { max-width: none; padding: 0; }
-.game-page { display: grid; grid-template-columns: 456px minmax(0, 1fr); align-items: start; }
+.game-page { display: grid; grid-template-columns: 476px minmax(0, 1fr); align-items: start; }
 .side { position: sticky; top: 52px; height: calc(100vh - 52px); display: flex; flex-direction: column;
   background: var(--panel); border-right: 1px solid var(--line); }
 .side > .bar { margin: 0; padding: 8px 10px; border-bottom: 1px solid var(--line); }
@@ -253,29 +253,37 @@ main:has(> .game-page) { max-width: none; padding: 0; }
 .pair > :last-child { border-left: 1px solid var(--line); }
 .pair.sides { background: var(--panel); border-bottom-color: var(--line); font-size: 12.5px; color: var(--muted); }
 .hammer { width: 14px; height: 14px; color: var(--ink); }
-/* both sides' headings and throws share these columns: tick, stone, marks, time, zone, moved, out */
-.game-view .throw, .side-head { display: grid; grid-template-columns: 13px 16px 13px minmax(33px, 1fr) minmax(43px, 1fr) minmax(36px, 1fr) minmax(22px, 1fr); gap: 4px; align-items: center;
+/* both sides' headings and throws share these columns: stone, marks, time, zone, moved, out, download */
+.game-view .throw, .side-head { display: grid; grid-template-columns: 24px 13px minmax(33px, 1fr) minmax(43px, 1fr) minmax(36px, 1fr) minmax(22px, 1fr) 18px; gap: 4px; align-items: center;
   padding: 5px 6px; font-size: 12.5px; }
-.game-view .throw { border-bottom: 0; min-height: 100%; box-sizing: border-box; }
-.game-view .throw input { margin: 0; width: 13px; height: 13px; }
+.game-view .throw { border-bottom: 0; min-height: 100%; box-sizing: border-box; background: var(--tint); }
+.game-view .throw:hover { background: var(--tint-2); }
+.game-view .throw.playing { background: var(--tint-2); box-shadow: inset 0 0 0 2px var(--accent); }
+/* a team's colour: strong in its heading, light behind its throws */
+.game-view .yellow { --team: #f0bf1f; --team-ink: #1d2330; --tint: #fef9e6; --tint-2: #fbeeb8; }
+.game-view .red { --team: var(--red); --team-ink: #fff; --tint: #fdf1f0; --tint-2: #f9d6d3; }
+.game-view .none { --team: #d5d9df; --team-ink: #1d2330; --tint: var(--panel); --tint-2: #eceef2; }
+.side-head { background: var(--team); color: var(--team-ink); }
+.side-head .hammer { color: inherit; }
+.get { display: grid; place-items: center; grid-column: -2; height: 18px; border-radius: 4px; color: var(--muted); }
+.get:hover { color: var(--accent); background: var(--panel); }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .side-head { font-size: 11.5px; }
-.side-head .team { grid-column: 1 / 5; display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--ink); }
+.side-head .team { grid-column: 1 / 4; display: flex; align-items: center; min-height: 17px; }
 .side-head .team > * { flex: none; }
 .num { text-align: center; font-variant-numeric: tabular-nums; }
 .num.word { font-style: italic; font-size: 11.5px; }
 .num i { color: #b3bac4; font-style: normal; }
 .throw .marks { display: flex; align-items: center; gap: 5px; }
 .shot-notes { margin: 0 0 14px; padding: 0; list-style: none; }
-.did { grid-column: 5 / -1; font-size: 12px; text-align: center; }
+.did { grid-column: 4 / -2; font-size: 12px; text-align: center; }
 /* less room: the list without the times, which are also under the video */
 @media (max-width: 1599px) {
-  .game-page { grid-template-columns: 350px minmax(0, 1fr); }
-  .side .bar .grow { flex-basis: 100%; }
-  .game-view .throw, .side-head { grid-template-columns: 13px 16px 13px minmax(41px, 1fr) 35px 20px; gap: 3px; }
-  .side-head .name { display: none; } /* the colour says it */
+  .game-page { grid-template-columns: 376px minmax(0, 1fr); }
+  .game-view .throw, .side-head { grid-template-columns: 24px 13px minmax(41px, 1fr) 37px 22px 18px; gap: 4px; }
   .game-view .throw .t { display: none; }
-  .side-head .team { grid-column: 1 / 4; }
-  .did { grid-column: 4 / -1; }
+  .side-head .team { grid-column: 1 / 3; }
+  .did { grid-column: 3 / -2; }
 }
 @media (min-width: 821px) and (max-width: 1500px) { .shot-panel .bar .status { display: none; } } /* no room beside the links */
 /* the list goes below the video and the stones */
