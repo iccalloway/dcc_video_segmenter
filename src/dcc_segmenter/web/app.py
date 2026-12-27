@@ -29,8 +29,9 @@ from pydantic import BaseModel, Field
 
 from .. import config, corrections, pipeline, replays, upload
 from ..eval import labels as L
+from . import leagues
 from .label_api import add_label_routes
-from .shots_api import add_shot_routes
+from .shots_api import add_shot_routes, game_rule, keep_rule
 
 log = logging.getLogger(__name__)
 STATIC = Path(__file__).parent / "static"
@@ -51,6 +52,7 @@ class Job:
     duration_min: float
     preroll_min: float
     redo: bool = False
+    rule: str = ""                  # free guard zone rule; "" = the league's
     rerun: bool = False             # analyse the video already on disk again
     status: str = "queued"          # queued | running | done | failed
     created: float = field(default_factory=time.time)
@@ -71,6 +73,7 @@ class JobRequest(BaseModel):
     name: str = ""
     duration_min: float | None = Field(default=None, ge=30, le=300)
     preroll_min: float | None = Field(default=None, ge=0, le=90)
+    rule: leagues.Rule | None = Field(default=None, description="free guard zone rule, if not the league's")
     redo: bool = False
 
 
@@ -94,6 +97,7 @@ class State:
         self.out = settings.output_dir
         self.cache_path = self.out / "logs" / "stream_cache.json"
         self.list_path = self.out / "logs" / "streams.json"
+        self.leagues_path = self.out / "leagues.json"
         self.lock = threading.Lock()
         self.jobs: dict[int, Job] = {}
         self.ids = itertools.count(1)
@@ -150,7 +154,7 @@ class State:
                   name=req.name.strip() or f"Sheet {req.sheet} {req.start:%Y-%m-%d %H%M}",
                   duration_min=req.duration_min or (120 if spe == 10 else 135),
                   preroll_min=req.preroll_min if req.preroll_min is not None else self.settings.preroll_min,
-                  redo=req.redo)
+                  rule=req.rule or "", redo=req.redo)
         job.game_id = f"{job.game().folder}/sheet{job.sheet}"
         self.jobs[job.id] = job
         self.queue.put(job)
@@ -159,6 +163,16 @@ class State:
     def game_lock(self, game_id: str) -> threading.Lock:
         with self.lock:
             return self.game_locks.setdefault(game_id, threading.Lock())
+
+    def league_rule(self, d: Path) -> str | None:
+        """The free guard zone rule of the league a game was played in."""
+        g = _game_summary(d)
+        try:
+            start = dt.datetime.fromisoformat(g["draw"])
+        except ValueError:
+            return None
+        league = leagues.find(leagues.load(self.leagues_path), start, g["stones_per_end"], g["name"])
+        return league.rule if league else None
 
     # -- manual corrections
     def labels_file(self, d: Path) -> Path:
@@ -245,10 +259,15 @@ class State:
         if not streams or time.time() - listed["updated"] > STREAM_LIST_MAX_AGE:
             log.info("checking the channel for streams")
             streams = replays.stream_list(self.settings.channel)
+        d = self.out / job.game_id
+        new = job.redo or not (d / "throws.csv").exists()
         ok = replays.process_game(job.game(), self.settings, streams, cache, redo=job.redo)
         with self.lock:
             replays.save_cache(self.cache_path, {**replays.load_cache(self.cache_path), **cache})
         if ok:
+            # only kept when it isn't the league's, so the game follows a change to that
+            if new and job.rule and job.rule != game_rule(d, self.league_rule):
+                keep_rule(d, job.rule)
             job.status, job.message = "done", "finished"
         else:
             job.status = "failed"
@@ -426,7 +445,8 @@ def create_app(settings: config.Settings) -> FastAPI:
                                  headers={"Content-Disposition": f'attachment; filename="{fname}"'})
 
     add_label_routes(app, settings.labels_dir, out, sheet_dir, changed=state.apply_soon)
-    add_shot_routes(app, sheet_dir)
+    add_shot_routes(app, sheet_dir, state.league_rule)
+    leagues.add_league_routes(app, state.leagues_path)
 
     @app.get("/media/{path:path}")
     def media(path: str, download: bool = False):

@@ -37,6 +37,7 @@ export type JobRequest = {
   name?: string;
   duration_min?: number;
   preroll_min?: number;
+  rule?: FreeGuardRule; // kept for the game if it isn't its league's
   redo?: boolean;
 };
 
@@ -130,6 +131,17 @@ export type Shot = {
 };
 
 export type FreeGuardRule = "four" | "five" | "doubles" | "off";
+
+/** A league's draws and rules (src/dcc_segmenter/web/leagues.py). */
+export type League = {
+  name: string;
+  weekday: number; // 0 is Monday
+  times: string[]; // "HH:MM"
+  stones_per_end: 16 | 10;
+  rule: FreeGuardRule;
+  duration_min: number | null; // null: the usual
+  preroll_min: number | null;
+};
 export type Shots = { rule: FreeGuardRule; shots: Record<string, Shot> };
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
@@ -156,6 +168,13 @@ export const api = {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(req),
+    }),
+  leagues: () => call<League[]>("api/leagues"),
+  saveLeagues: (leagues: League[]) =>
+    call<League[]>("api/leagues", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ leagues }),
     }),
   games: () => call<GameSummary[]>("api/games"),
   applyCorrections: (id: string) =>

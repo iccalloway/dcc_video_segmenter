@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { FreeGuardRule, Shot } from "../api";
+import { Shot } from "../api";
 import { PopOut } from "./PopOut";
+import { RuleSelect } from "./RuleSelect";
 import { protectedOut, ShotDiagram, ShotLegend, When } from "./ShotDiagram";
 import { ShotResults } from "./shots";
 
@@ -42,16 +43,7 @@ export function ShotPanel({ shots, clip }: { shots: ShotResults; clip: string })
 /** Which stones are protected early in an end, for the whole game. */
 export function GuardRule({ shots }: { shots: ShotResults }) {
   if (!shots.rule) return null;
-  return (
-    <select value={shots.rule} disabled={shots.busy} aria-label="Free guard zone"
-      onChange={(e) => shots.setRule(e.target.value as FreeGuardRule)}
-      title="Which stones can't be taken out early in an end. Four rock: the other team's guards, until stone 5. Five rock: until stone 6. Doubles (modified free guard zone): any stone, until stone 4.">
-      <option value="four">Four rock</option>
-      <option value="five">Five rock</option>
-      <option value="doubles">Doubles</option>
-      <option value="off">Don't check</option>
-    </select>
-  );
+  return <RuleSelect value={shots.rule} disabled={shots.busy} onChange={shots.setRule} />;
 }
 
 /** Under the video: only what the throw list and the drawing can't say, so usually nothing. */

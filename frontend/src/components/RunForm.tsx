@@ -1,7 +1,9 @@
 import { FormEvent, useEffect, useState } from "react";
-import { api } from "../api";
+import { api, FreeGuardRule, League } from "../api";
+import { gameLength, usualRule } from "../leagues";
+import { RuleSelect } from "./RuleSelect";
 
-export type Pick = { date: string; time: string; sheet: number; at: number };
+export type Pick = { date: string; time: string; sheet: number; at: number; league?: League; minutes?: number };
 
 export function RunForm({
   pick, sheets, onSubmitted,
@@ -10,7 +12,9 @@ export function RunForm({
   const [time, setTime] = useState("19:00");
   const [sheet, setSheet] = useState(1);
   const [doubles, setDoubles] = useState(false);
+  const [rule, setRule] = useState<FreeGuardRule>("four");
   const [name, setName] = useState("");
+  const [league, setLeague] = useState("");         // whose settings are filled in
   const [preroll, setPreroll] = useState(15);
   const [duration, setDuration] = useState<number | "">("");
   const [redo, setRedo] = useState(false);
@@ -22,7 +26,22 @@ export function RunForm({
     setDate(pick.date);
     setTime(pick.time);
     setSheet(pick.sheet);
-  }, [pick]);
+    const l = pick.league;
+    // a time outside the leagues clears what a league filled in, and keeps what was typed
+    if (!l && !league) return;
+    const stones = l?.stones_per_end ?? 16;
+    setLeague(l?.name ?? "");
+    setName(l ? `${l.name} ${pick.date}` : "");
+    setDoubles(stones === 10);
+    setRule(l?.rule ?? usualRule(stones));
+    setPreroll(l?.preroll_min ?? 15);
+    setDuration(pick.minutes && pick.minutes !== gameLength(stones) ? pick.minutes : "");
+  }, [pick]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const format = (d: boolean) => {
+    setDoubles(d);
+    if (rule === usualRule(doubles ? 10 : 16)) setRule(usualRule(d ? 10 : 16));
+  };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -34,6 +53,7 @@ export function RunForm({
         sheet,
         stones_per_end: doubles ? 10 : 16,
         name: name || undefined,
+        rule,
         preroll_min: preroll,
         duration_min: duration === "" ? undefined : duration,
         redo,
@@ -49,6 +69,7 @@ export function RunForm({
   return (
     <form className="card" onSubmit={submit}>
       <h2>Process a game</h2>
+      {league && <p className="muted small filled">Filled in for {league}. <a href="#leagues">Edit league</a></p>}
       <label>
         Date <input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
       </label>
@@ -64,12 +85,13 @@ export function RunForm({
         </label>
       </div>
       <div className="seg" role="radiogroup" aria-label="Format">
-        <label><input type="radio" checked={!doubles} onChange={() => setDoubles(false)} /> Fours</label>
-        <label><input type="radio" checked={doubles} onChange={() => setDoubles(true)} /> Doubles</label>
+        <label><input type="radio" checked={!doubles} onChange={() => format(false)} /> Fours</label>
+        <label><input type="radio" checked={doubles} onChange={() => format(true)} /> Doubles</label>
       </div>
       <label>
         Name <input type="text" value={name} placeholder="e.g. Thursday Competitive" onChange={(e) => setName(e.target.value)} />
       </label>
+      <label>Free guard zone <RuleSelect value={rule} onChange={setRule} /></label>
       <details>
         <summary>Options</summary>
         <div className="row2">
@@ -79,7 +101,7 @@ export function RunForm({
           </label>
           <label>
             Game length (min)
-            <input type="number" min={30} max={300} placeholder={doubles ? "120" : "135"} value={duration}
+            <input type="number" min={30} max={300} placeholder={`${gameLength(doubles ? 10 : 16)}`} value={duration}
               onChange={(e) => setDuration(e.target.value === "" ? "" : +e.target.value)} />
           </label>
         </div>
