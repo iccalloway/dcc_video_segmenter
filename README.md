@@ -48,6 +48,11 @@ computer.
   timeline per day. Click a sheet's bar at roughly the time your game started
   to fill in the form, choose fours or doubles, and press **Process game**.
   Opening the page updates the list if it's more than 15 minutes old.
+  The draws of known leagues are hatched on the bars, with the league's name and draw time: click one and the form is filled in
+  with its time, sheet, name, format and rules, ready to process. **Leagues** is where you set each
+  league's day, draw times, format, free guard zone rule and, if they aren't the usual ones, the
+  game length and how early the video starts. Unless a length is set, a game is cut off when the
+  next draw starts. The app comes with the club's 2026–27 leagues, and your changes are kept in `games/leagues.json`.
   Jobs run one at a time, and their progress shows in the Jobs panel. Games
   already processed are outlined in green.
 - **Games** lists processed games. Open one to see each end's throws in the teams' colours, with the
@@ -84,7 +89,8 @@ computer.
   A shield instead of an X marks a stone that the throw wasn't allowed to take out yet. Pick
   the game's **Free guard zone** rule under **More info**: four rock (the other team's guards are
   protected through stone 4), five rock (through stone 5), doubles (every stone, through
-  stone 3) or no check. Games start with four rock, doubles games with doubles. After
+  stone 3) or no check. Games follow their league's rule (**Leagues** on
+  the Streams page) until you pick one. Without a league it's four rock, or doubles for doubles games. After
   always shows how the throw left the stones, not where players put them back.
 
   When the detection has improved since a game was processed, the game is
@@ -319,7 +325,8 @@ stones_per_end = 10        # 16 = fours (default), 10 = doubles
 duration_min = 120         # minutes after the draw start to keep (default 135)
 preroll_min = 20           # per-game override of the setting
 
-[[league]]                 # weekly: checks the last two weeks of occurrences
+[[league]]                 # your weekly game, processed by itself (separate from the web app's Leagues);
+                           # checks the last two weeks of occurrences
 name = "Tuesday Evening"
 weekday = "tue"
 time = "19:00"
@@ -423,6 +430,7 @@ Code: [`src/dcc_segmenter/`](src/dcc_segmenter/) (Python) and
 - `scheduler.py`: the hourly job (launchd, cron, or a foreground loop).
 - `upload.py`: uploads with rclone.
 - `web/app.py`: the web app's API (FastAPI).
+- `web/leagues.py`: the leagues' draw times and rules, for the web app.
 - `live.py`: live recording.
 - `io/layout.py`: the camera panel positions, and which panel shows what for each direction of play.
 - `io/video.py`: reading frames from a game video.

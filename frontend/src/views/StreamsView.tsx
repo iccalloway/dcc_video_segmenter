@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import { api, GameSummary, Stream } from "../api";
+import { api, GameSummary, League, Stream } from "../api";
+import { DAYS, Draw, drawsOn, gameLength, hasDraw, NEAR } from "../leagues";
 import { ago, fmtDay, fmtTime, hhmm, isoDate, usePoll } from "../util";
 import { RunForm, Pick } from "../components/RunForm";
 import { JobsPanel } from "../components/JobsPanel";
@@ -37,6 +38,7 @@ function groupByDay(streams: Stream[], updated: number): Day[] {
 export function StreamsView({ games }: { games: GameSummary[] }) {
   const streams = usePoll(api.streams, 4000);
   const jobs = usePoll(api.jobs, 2000);
+  const leagues = usePoll(api.leagues, 0);
   const [pick, setPick] = useState<Pick | null>(null);
   const [refreshErr, setRefreshErr] = useState("");
 
@@ -72,25 +74,29 @@ export function StreamsView({ games }: { games: GameSummary[] }) {
           <button className="btn" onClick={refresh} disabled={streams.data?.refreshing}>
             Refresh
           </button>
+          <span className="grow" />
+          <a className="btn" href="#leagues">Leagues</a>
         </div>
         <p className="muted small">
-          Each sheet streams a whole session as one video. Click a bar at roughly the time your game
-          started to fill in the form.
+          Each sheet streams a whole session as one video. Click your league's draw to fill in the form, or
+          anywhere else on a bar at roughly the time your game started.
         </p>
         <div className="legend">
           <span><i style={{ background: "#c9d6f5" }} />Replay available</span>
+          <span><i className="draw-key" />League draw</span>
           <span><i style={{ background: "#fbd3a3" }} />Still live</span>
           <span><i style={{ background: "#e6e8ec" }} />All-sheets view (not usable)</span>
           <span><i style={{ border: "2px solid var(--ok)", background: "rgba(31,138,76,.12)" }} />Already processed</span>
         </div>
-        {(streams.error || streams.data?.error || refreshErr) && (
-          <div className="notice error">{streams.error || streams.data?.error || refreshErr}</div>
+        {(streams.error || streams.data?.error || refreshErr || leagues.error) && (
+          <div className="notice error">{streams.error || streams.data?.error || refreshErr || leagues.error}</div>
         )}
         {!list.length && streams.data?.refreshing && (
           <p className="empty">Listing streams; this takes about a minute the first time.</p>
         )}
         {days.map((d) => (
-          <DayTimeline key={d.date} day={d} updated={updated} games={games} pick={pick} onPick={setPick} />
+          <DayTimeline key={d.date} day={d} updated={updated} games={games} leagues={leagues.data ?? []}
+            pick={pick} onPick={setPick} />
         ))}
       </div>
       <aside>
@@ -102,8 +108,8 @@ export function StreamsView({ games }: { games: GameSummary[] }) {
 }
 
 function DayTimeline({
-  day, updated, games, pick, onPick,
-}: { day: Day; updated: number; games: GameSummary[]; pick: Pick | null; onPick: (p: Pick) => void }) {
+  day, updated, games, leagues, pick, onPick,
+}: { day: Day; updated: number; games: GameSummary[]; leagues: League[]; pick: Pick | null; onPick: (p: Pick) => void }) {
   const span = day.t1 - day.t0;
   const pct = (t: number) => `${((t - day.t0) / span) * 100}%`;
   const hours: number[] = [];
@@ -120,6 +126,13 @@ function DayTimeline({
 
   const sheetGames = (sheet: number) =>
     games.filter((g) => g.sheet === sheet && g.draw.startsWith(day.date));
+
+  // league draws with a replay on this sheet that aren't processed yet
+  const draws = drawsOn(leagues, day.date);
+  const open = (sheet: number, ss: Stream[]) => draws.filter((d) => ss.some((s) => hasDraw(s, d))
+    && !sheetGames(sheet).some((g) => Math.abs(new Date(g.draw).getTime() / 1000 - d.start) <= NEAR));
+  const pickDraw = (sheet: number, d: Draw) =>
+    onPick({ date: day.date, time: d.time, sheet, at: d.start, league: d.league, minutes: d.minutes });
 
   return (
     <div className="day">
@@ -154,9 +167,28 @@ function DayTimeline({
                 />
               );
             })}
+            {open(sheet, ss).map((d) => {
+              const on = pick?.sheet === sheet && pick.at === d.start && pick.league?.name === d.league.name;
+              const time = fmtTime(new Date(d.start * 1000));
+              const end = Math.min(d.end, day.t1);
+              const weekday = DAYS.find((w) => d.league.name.startsWith(`${w} `)) ?? ""; // left out where there's little room
+              return (
+                <button
+                  key={`${d.league.name} ${d.time}`}
+                  className={`draw${d.odd ? " odd" : ""}${on ? " on" : ""}`}
+                  style={{ left: pct(d.start), width: `calc(${pct(end)} - ${pct(d.start)} - 2px)` }}
+                  title={`${d.league.name}, ${time} draw. Click to fill in the form.`}
+                  aria-label={`${d.league.name}, ${day.label} ${time}, sheet ${sheet}`}
+                  aria-pressed={on}
+                  onClick={() => pickDraw(sheet, d)}
+                >
+                  <span className="who">{weekday && <span className="day-word">{weekday} </span>}{d.league.name.slice(weekday.length).trim()}</span><span className="at">{time.replace(/\s*[AP]M$/i, "")}</span>
+                </button>
+              );
+            })}
             {sheetGames(sheet).map((g) => {
               const t = new Date(g.draw).getTime() / 1000;
-              const len = (g.stones_per_end === 10 ? 120 : 135) * 60;
+              const len = gameLength(g.stones_per_end) * 60;
               return (
                 <a
                   key={g.id}
@@ -167,7 +199,7 @@ function DayTimeline({
                 />
               );
             })}
-            {pick && pick.sheet === sheet && pick.date === day.date && (
+            {pick && !pick.league && pick.sheet === sheet && pick.date === day.date && (
               <div className="pick" style={{ left: pct(pick.at) }} />
             )}
           </div>

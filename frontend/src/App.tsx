@@ -1,5 +1,6 @@
 import { api } from "./api";
 import { useHashRoute, usePoll } from "./util";
+import { LeaguesView } from "./views/LeaguesView";
 import { StreamsView } from "./views/StreamsView";
 import { GamesView } from "./views/GamesView";
 import { GameView } from "./views/GameView";
@@ -11,7 +12,7 @@ export default function App() {
   // tabs' old addresses
   const view = route === "label" ? "corrections" : route !== "shots" ? route : rest.length ? "game" : "games";
   const games = usePoll(api.games, 10000);
-  const tab = view === "game" ? "games" : view;
+  const tab = view === "game" ? "games" : view === "leagues" ? "streams" : view;
 
   return (
     <>
@@ -29,7 +30,8 @@ export default function App() {
         {view === "corrections" && (rest.length
           ? <LabelView key={rest.join("/")} id={rest.join("/")} />
           : <LabelsView games={games.data} error={games.error} />)}
-        {!["games", "game", "corrections"].includes(view) && <StreamsView games={games.data ?? []} />}
+        {view === "leagues" && <LeaguesView />}
+        {!["games", "game", "corrections", "leagues"].includes(view) && <StreamsView games={games.data ?? []} />}
       </main>
     </>
   );
