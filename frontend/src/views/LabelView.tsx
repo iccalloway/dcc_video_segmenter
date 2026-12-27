@@ -238,9 +238,9 @@ export function LabelView({ id }: { id: string }) {
   return (
     <>
       <div className="bar">
-        <a href="#corrections" className="back">← Manual corrections</a>
+        <a href="#games" className="back">← Games</a>
         <h1>{game.name}</h1>
-        <span className="muted">Sheet {game.sheet} · {fmtDraw(game.draw)}</span>
+        <span className="muted">Manual corrections · {fmtDraw(game.draw)} · Sheet {game.sheet}</span>
         <span className="grow" />
         <span className="muted small" role="status">
           {counts.all - counts.unchecked} of {counts.all} checked

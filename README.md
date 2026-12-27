@@ -53,9 +53,9 @@ computer.
   league's day, draw times, format, free guard zone rule and, if they aren't the usual ones, the
   game length and how early the video starts. Unless a length is set, a game is cut off when the
   next draw starts. The app comes with the club's 2026–27 leagues, and your changes are kept in `games/leagues.json`.
-  Jobs run one at a time, and their progress shows in the Jobs panel. Games
+  The form is on the left, with the jobs below it. Jobs run one at a time. Games
   already processed are outlined in green.
-- **Games** lists processed games. Open one to see each end's throws in the teams' colours, with the
+- **Games** lists processed games and how far each one's manual corrections are. Open one to see each end's throws in the teams' colours, with the
   team that has the hammer on the right and the other on the left, and to:
   - watch each throw's clip, or jump to that moment in the full game;
   - step through throws with ← / →;
@@ -95,8 +95,8 @@ computer.
 
   When the detection has improved since a game was processed, the game is
   marked **Older detection**, and one button re-runs all of those.
-- **Manual corrections** is for checking and correcting throws by hand. Pick a game, and
-  selecting a row plays the full game video from 5 seconds before that throw.
+- **Manual corrections**, in the last column of the games list, is for checking and correcting
+  a game's throws by hand. Selecting a row plays the full game video from 5 seconds before that throw.
   - Correct the end, stone, colour, direction or time, mark a row as not a
     throw, delete it, or add a missed throw at the video's current time.
   - Setting an end, stone or colour on a "Not a throw" row makes it a throw.

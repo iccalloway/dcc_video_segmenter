@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api, GameSummary, League, Stream } from "../api";
 import { DAYS, Draw, drawsOn, gameLength, hasDraw, NEAR } from "../leagues";
 import { ago, fmtDay, fmtTime, hhmm, isoDate, usePoll } from "../util";
@@ -42,6 +42,12 @@ export function StreamsView({ games }: { games: GameSummary[] }) {
   const [pick, setPick] = useState<Pick | null>(null);
   const [refreshErr, setRefreshErr] = useState("");
 
+  const side = useRef<HTMLElement>(null);
+  // in a narrow window the form is below the streams: go to it
+  useEffect(() => {
+    if (pick && side.current && getComputedStyle(side.current).position === "static") side.current.scrollIntoView({ behavior: "smooth" });
+  }, [pick]);
+
   const list = streams.data?.streams ?? [];
   const updated = streams.data?.updated ?? 0;
   const days = useMemo(() => groupByDay(list, updated), [list, updated]);
@@ -66,8 +72,12 @@ export function StreamsView({ games }: { games: GameSummary[] }) {
     : `Updated ${ago(updated)}`;
 
   return (
-    <div className="layout-2">
-      <div>
+    <div className="stream-page">
+      <aside className="side" ref={side} aria-label="Process a game">
+        <RunForm pick={pick} sheets={sheets} onSubmitted={jobs.reload} />
+        <JobsPanel jobs={jobs.data ?? []} />
+      </aside>
+      <div className="stage">
         <div className="bar">
           <h1>Available streams</h1>
           <span className="muted">{status}</span>
@@ -99,10 +109,6 @@ export function StreamsView({ games }: { games: GameSummary[] }) {
             pick={pick} onPick={setPick} />
         ))}
       </div>
-      <aside>
-        <RunForm pick={pick} sheets={sheets} onSubmitted={jobs.reload} />
-        <JobsPanel jobs={jobs.data ?? []} />
-      </aside>
     </div>
   );
 }
