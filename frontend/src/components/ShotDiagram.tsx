@@ -187,12 +187,14 @@ function Zones({ hog }: { hog: number }) {
   );
 }
 
+const BUTTON = 0.8;                                // as painted at the club, measured in the overhead view
+
 function Sheet({ hog, label, children }: { hog: number; label: string; children: ReactNode }) {
   return (
     <svg className="sheet" viewBox={`-7.525 -7.125 15.05 ${bottom(hog) + 7.15}`} role="img" aria-label={label}>
       <rect x={-7.5} y={-7.1} width={15} height={bottom(hog) + 7.1} rx={0.2} fill="#eef3f6" stroke="#8496a5" strokeWidth={0.05} />
       <circle r={6} fill="#bccbd8" /><circle r={4} fill="#f8fafb" />
-      <circle r={2} fill="#bccbd8" /><circle r={0.5} fill="#f8fafb" />
+      <circle r={2} fill="#bccbd8" /><circle r={BUTTON} fill="#f8fafb" />
       <path d={`M0 -7.1V${bottom(hog)}M-7.5 0H7.5M-7.5 -6H7.5`} stroke="#8496a5" strokeWidth={0.04} />
       <rect x={-7.5} y={hog} width={15} height={0.33} fill="#5f7282" />
       <Zones hog={hog} />
