@@ -10,6 +10,9 @@ const UNDO_MAX = 100;
 const strip = ({ key: _, ...r }: Row): LabelRow => r;
 const incomplete = (r: Row) => r.kind === "throw" && (r.end == null || r.stone == null || !r.colour);
 
+/** The key that does what the control it's on does. */
+const Key = ({ children }: { children: string }) => <kbd aria-hidden="true">{children}</kbd>;
+
 /** Rows with undo, saved to the server shortly after every change. */
 function useLabels(id: string) {
   const [rows, setRows] = useState<Row[] | null>(null);
@@ -147,6 +150,12 @@ export function LabelView({ id }: { id: string }) {
     if (video.current) video.current.playbackRate = speed;
   }, [speed, game]);
 
+  const playPause = () => {
+    const v = video.current;
+    if (v) v.paused ? v.play().catch(() => {}) : v.pause();
+  };
+  const nudge = (d: number) => video.current && seek(video.current.currentTime + d, false);
+
   const throwFields = (): Partial<Row> => {
     const { end, stone, colour } = suggest(sorted, row!.time_s, size);
     return { kind: "throw", end, stone, colour };
@@ -197,12 +206,11 @@ export function LabelView({ id }: { id: string }) {
       const el = e.target as HTMLElement;
       if (["INPUT", "SELECT", "TEXTAREA"].includes(el.tagName) || e.metaKey || e.ctrlKey || e.altKey) return;
       if (["Enter", " "].includes(e.key) && ["BUTTON", "A"].includes(el.tagName)) return;
-      const v = video.current;
       const keys: Record<string, () => void> = {
-        ArrowRight: () => (e.shiftKey && v ? seek(v.currentTime + 2, false) : step(1)),
-        ArrowLeft: () => (e.shiftKey && v ? seek(v.currentTime - 2, false) : step(-1)),
+        ArrowRight: () => (e.shiftKey ? nudge(2) : step(1)),
+        ArrowLeft: () => (e.shiftKey ? nudge(-2) : step(-1)),
         Enter: confirm,
-        " ": () => { if (v) v.paused ? v.play().catch(() => {}) : v.pause(); },
+        " ": playPause,
         a: () => row && seek(row.time_s - LEAD_IN),
         y: () => row && edit({ colour: "yellow" }),
         r: () => row && edit({ colour: "red" }),
@@ -236,19 +244,71 @@ export function LabelView({ id }: { id: string }) {
   const inEnd = (end: number) => sorted.filter((r) => r.kind === "throw" && r.end === end);
 
   return (
-    <>
+    // a click leaves the keys working: a button that kept the focus would take Enter and Space for itself
+    <div className="label-page" onClick={(e) => { if (e.detail) document.activeElement?.closest<HTMLElement>("button")?.blur(); }}>
+      <aside className="side" aria-label="Throws">
+        <div className="bar tight"><div className="seg" role="radiogroup" aria-label="Show">
+          {([["look", "Doubtful"], ["unchecked", "Unchecked"], ["all", "All"]] as const).map(([f, name]) => (
+            <label key={f}>
+              <input type="radio" checked={filter === f} onChange={() => setFilter(f)} /> {name} {counts[f]}
+            </label>
+          ))}
+        </div></div>
+        <div className="throws" ref={list}>
+          {!visible.length && <p className="empty pad">Nothing left here.</p>}
+          {sections.map((s, i) => {
+            const all = s.end == null ? [] : inEnd(s.end);
+            const problems = s.end == null ? [] : endProblems(all, size);
+            return (
+              <div key={i}>
+                <div className="end-head wrap">
+                  <b>{s.end != null ? `End ${s.end}` : s.rows.some((r) => r.kind === "throw") ? "No end set" : "Between or outside ends"}</b>
+                  {s.end != null && (
+                    <>
+                      <span className="muted">{all.filter((r) => r.checked).length} of {all.length} checked</span>
+                      <span className="grow" />
+                      <span className="muted" title="Number this end's throws 1, 2, 3… in time order, alternating colours">Renumber</span>
+                      {(["yellow", "red"] as const).map((c) => (
+                        <button key={c} className={`swatch ${c}`} aria-label={`Renumber end ${s.end}, ${c} first`}
+                          title={`Renumber end ${s.end} from stone 1, ${c} first`}
+                          onClick={() => update((rs) => renumber(rs, s.end!, c))} />
+                      ))}
+                      <button className="link" disabled={all.every((r) => r.checked) || all.some(incomplete)}
+                        title={`Mark all ${all.length} throws of end ${s.end} as checked`}
+                        onClick={() => update((rs) => rs.map((r) =>
+                          r.kind === "throw" && r.end === s.end ? { ...r, checked: true } : r))}>
+                        Check all
+                      </button>
+                    </>
+                  )}
+                  {problems.length > 0 && <span className="note full">⚠ {problems.join("; ")}</span>}
+                </div>
+                {s.rows.map((r) => (
+                  <div key={r.key} className={`throw lrow${r.key === selected ? " playing" : ""}`} onClick={() => select(r)}>
+                    <span className="ok">{r.checked ? "✓" : ""}</span>
+                    <span>{r.kind === "throw" ? `S${r.stone ?? "?"}` : "–"}</span>
+                    <span className={`swatch ${r.colour ?? "none"}`} title={r.colour ?? (r.kind === "throw" ? "colour not set" : "not a throw")} />
+                    <span className="t">{fmtT(r.time_s)}</span>
+                    <span className={needsLook(r) ? "why warn" : "why"} title={r.note}>
+                      {r.kind === "practice" ? "Not a throw" : ""}
+                      {needsLook(r) && `${r.kind === "practice" ? ": " : ""}${r.note.replace(/^suspect: /, "")}`}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            );
+          })}
+        </div>
+      </aside>
+      <div className="stage">
       <div className="bar">
         <a href="#games" className="back">← Games</a>
         <h1>{game.name}</h1>
         <span className="muted">Manual corrections · {fmtDraw(game.draw)} · Sheet {game.sheet}</span>
         <span className="grow" />
-        <span className="muted small" role="status">
-          {counts.all - counts.unchecked} of {counts.all} checked
-          {status === "saving" && " · Saving…"}
-          {status === "saved" && " · Saved"}{" "}
-          <a href={`#game/${game.id}`}>See the clips</a>
-        </span>
-        <button className="btn" onClick={undo} disabled={!undoCount} title="Undo (Z)">Undo</button>
+        <span className="muted small saving" role="status">{status === "saving" ? "Saving…" : status === "saved" ? "Saved" : ""}</span>
+        <a className="small" href={`#game/${game.id}`}>See the clips</a>
+        <button className="btn" onClick={undo} disabled={!undoCount} title="Undo (Z)">Undo<Key>Z</Key></button>
       </div>
       {status === "error" && (
         <div className="notice error">
@@ -257,22 +317,23 @@ export function LabelView({ id }: { id: string }) {
           <button className="btn" onClick={() => window.location.reload()}>Reload</button>
         </div>
       )}
-      <div className="layout-game label-view">
-        <div>
           {game.has_game_video ? (
             <div className="player"><video ref={video} src={media.gameVideo(id)} controls playsInline preload="metadata" /></div>
           ) : (
             <div className="notice error">The full game video isn't in this game's folder, so there's nothing to watch.</div>
           )}
           <div className="player-bar">
-            <button className="btn" onClick={() => row && seek(row.time_s - LEAD_IN)} disabled={!row} title="Watch again (A)">Watch again</button>
-            <button className="btn" onClick={() => video.current && seek(video.current.currentTime - 2, false)} title="Back 2 s (Shift ←)">−2 s</button>
-            <button className="btn" onClick={() => video.current && seek(video.current.currentTime + 2, false)} title="Forward 2 s (Shift →)">+2 s</button>
+            <button className="btn" onClick={() => step(-1)} title="Previous row (←)" aria-label="Previous row">←</button>
+            <button className="btn" onClick={() => step(1)} title="Next row (→)" aria-label="Next row">→</button>
+            <button className="btn" onClick={playPause} disabled={!game.has_game_video} title="Play or pause (Space)">Play / pause<Key>Space</Key></button>
+            <button className="btn" onClick={() => row && seek(row.time_s - LEAD_IN)} disabled={!row} title="Watch again (A)">Watch again<Key>A</Key></button>
+            <button className="btn" onClick={() => nudge(-2)} title="Back 2 s (Shift ←)">−2 s<Key>⇧←</Key></button>
+            <button className="btn" onClick={() => nudge(2)} title="Forward 2 s (Shift →)">+2 s<Key>⇧→</Key></button>
             <select value={speed} onChange={(e) => setSpeed(+e.target.value)} aria-label="Speed">
               {[0.5, 1, 1.5, 2, 4].map((s) => <option key={s} value={s}>{s}×</option>)}
             </select>
             <span className="grow" />
-            <button className="btn" onClick={add} title="Add a throw at the video's current time (N)">Add missed throw here</button>
+            <button className="btn" onClick={add} title="Add a throw at the video's current time (N)">Add missed throw<Key>N</Key></button>
           </div>
           {row ? (
             <RowEditor key={row.key} row={row} size={size} edit={edit} setKind={setKind} confirm={confirm} remove={remove}
@@ -282,70 +343,8 @@ export function LabelView({ id }: { id: string }) {
           ) : (
             <div className="card muted">Select a row to watch and correct it.</div>
           )}
-          <p className="muted small keys">
-            <kbd>Enter</kbd> correct, next · <kbd>←</kbd> <kbd>→</kbd> previous / next row · <kbd>Space</kbd> play or pause ·{" "}
-            <kbd>A</kbd> watch again · <kbd>Y</kbd> <kbd>R</kbd> yellow / red · <kbd>X</kbd> throw / not a throw ·{" "}
-            <kbd>E</kbd> number the rest of the end ·{" "}
-            <kbd>N</kbd> add missed throw · <kbd>Z</kbd> undo
-          </p>
-        </div>
-
-        <aside className="label-list">
-          <div className="seg" role="radiogroup" aria-label="Show">
-            {([["look", "Doubtful"], ["unchecked", "Unchecked"], ["all", "All"]] as const).map(([f, name]) => (
-              <label key={f}>
-                <input type="radio" checked={filter === f} onChange={() => setFilter(f)} /> {name} {counts[f]}
-              </label>
-            ))}
-          </div>
-          <div className="throws" ref={list}>
-            {!visible.length && <p className="empty pad">Nothing left here.</p>}
-            {sections.map((s, i) => {
-              const all = s.end == null ? [] : inEnd(s.end);
-              const problems = s.end == null ? [] : endProblems(all, size);
-              return (
-                <div key={i}>
-                  <div className="end-head wrap">
-                    <b>{s.end != null ? `End ${s.end}` : s.rows.some((r) => r.kind === "throw") ? "No end set" : "Between or outside ends"}</b>
-                    {s.end != null && (
-                      <>
-                        <span className="muted">{all.filter((r) => r.checked).length} of {all.length} checked</span>
-                        <span className="grow" />
-                        <span className="muted" title="Number this end's throws 1, 2, 3… in time order, alternating colours">Renumber from</span>
-                        {(["yellow", "red"] as const).map((c) => (
-                          <button key={c} className={`swatch ${c}`} aria-label={`Renumber end ${s.end}, ${c} first`}
-                            title={`Renumber end ${s.end} from stone 1, ${c} first`}
-                            onClick={() => update((rs) => renumber(rs, s.end!, c))} />
-                        ))}
-                        <button className="link" disabled={all.every((r) => r.checked) || all.some(incomplete)}
-                          title={`Mark all ${all.length} throws of end ${s.end} as checked`}
-                          onClick={() => update((rs) => rs.map((r) =>
-                            r.kind === "throw" && r.end === s.end ? { ...r, checked: true } : r))}>
-                          Check all {all.length}
-                        </button>
-                      </>
-                    )}
-                    {problems.length > 0 && <span className="note full">⚠ {problems.join("; ")}</span>}
-                  </div>
-                  {s.rows.map((r) => (
-                    <div key={r.key} className={`throw lrow${r.key === selected ? " playing" : ""}`} onClick={() => select(r)}>
-                      <span className="ok">{r.checked ? "✓" : ""}</span>
-                      <span>{r.kind === "throw" ? `S${r.stone ?? "?"}` : "–"}</span>
-                      <span className={`swatch ${r.colour ?? "none"}`} title={r.colour ?? (r.kind === "throw" ? "colour not set" : "not a throw")} />
-                      <span className="t">{fmtT(r.time_s)}</span>
-                      <span className={needsLook(r) ? "why warn" : "why"} title={r.note}>
-                        {r.kind === "practice" ? "Not a throw" : ""}
-                        {needsLook(r) && `${r.kind === "practice" ? ": " : ""}${r.note}`}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              );
-            })}
-          </div>
-        </aside>
       </div>
-    </>
+    </div>
   );
 }
 
@@ -375,30 +374,33 @@ function RowEditor({ row, size, edit, setKind, confirm, remove, now, numberRest,
   return (
     <div className="card editor">
       <div className="fields">
-        <div className="seg" role="radiogroup" aria-label="What is it">
+        <div className="seg" role="radiogroup" aria-label="What is it" title="Switch between them (X)">
           <label><input type="radio" checked={row.kind === "throw"} onChange={() => setKind("throw")} /> Throw</label>
           <label><input type="radio" checked={row.kind === "practice"} onChange={() => setKind("practice")} /> Not a throw</label>
+          <Key>X</Key>
         </div>
-            <label>End
-              <select value={row.end ?? ""} onChange={(e) => edit({ end: num(e.target.value) })}>
-                <option value="">–</option>
-                {Array.from({ length: 12 }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
-              </select>
+        <label>End
+          <select value={row.end ?? ""} onChange={(e) => edit({ end: num(e.target.value) })}>
+            <option value="">–</option>
+            {Array.from({ length: 12 }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
+          </select>
+        </label>
+        <label>Stone
+          <select value={row.stone ?? ""} onChange={(e) => edit({ stone: num(e.target.value) })}>
+            <option value="">–</option>
+            {Array.from({ length: size }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
+          </select>
+        </label>
+        <div className="seg" role="radiogroup" aria-label="Colour">
+          {(["yellow", "red"] as const).map((c) => (
+            <label key={c} title={c === "yellow" ? "Yellow (Y)" : "Red (R)"}>
+              <input type="radio" checked={row.colour === c} onChange={() => edit({ colour: c })} />
+              <span className={`swatch inline first ${c}`} />{c === "yellow" ? "Yellow" : "Red"}<Key>{c === "yellow" ? "Y" : "R"}</Key>
             </label>
-            <label>Stone
-              <select value={row.stone ?? ""} onChange={(e) => edit({ stone: num(e.target.value) })}>
-                <option value="">–</option>
-                {Array.from({ length: size }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
-              </select>
-            </label>
-            <div className="seg" role="radiogroup" aria-label="Colour">
-              {(["yellow", "red"] as const).map((c) => (
-                <label key={c}>
-                  <input type="radio" checked={row.colour === c} onChange={() => edit({ colour: c })} />
-                  <span className={`swatch inline first ${c}`} />{c === "yellow" ? "Yellow" : "Red"}
-                </label>
-              ))}
-            </div>
+          ))}
+        </div>
+      </div>
+      <div className="fields">
         <label>Toward
           <select value={row.direction} onChange={(e) => edit({ direction: e.target.value as Row["direction"] })}>
             <option value="to_scoreboard_end">Scoreboard end</option>
@@ -408,26 +410,26 @@ function RowEditor({ row, size, edit, setKind, confirm, remove, now, numberRest,
         <label>Time
           <input className="time" value={time} onChange={(e) => setTime(e.target.value)} onBlur={commitTime} onKeyDown={blurOnEnter} />
         </label>
-        <button className="btn" onClick={() => edit({ time_s: Math.round(now() * 10) / 10 })}
+        <button className="link small" onClick={() => edit({ time_s: Math.round(now() * 10) / 10 })}
           title="Set the delivery time to the video's current time">Use video time</button>
+        <label className="noteline">Note
+          <input value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} onKeyDown={blurOnEnter}
+            onBlur={() => note !== row.note && edit({ note })} />
+        </label>
       </div>
-      <label className="noteline">Note
-        <input value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} onKeyDown={blurOnEnter}
-          onBlur={() => note !== row.note && edit({ note })} />
-      </label>
       <div className="bar tight actions">
         <button className="btn primary" onClick={confirm} disabled={incomplete(row)}
           title={incomplete(row) ? "Set the end, stone and colour first" : "Mark checked and go to the next (Enter)"}>
-          Correct, next
+          Correct, next<Key>Enter</Key>
         </button>
         {row.checked && <span className="ok">✓ Checked</span>}
         {incomplete(row) && <span className="warn-text small">Set the end, stone and colour first</span>}
         <span className="grow" />
         <button className="btn" onClick={numberRest} disabled={row.kind !== "throw" || incomplete(row) || restDone}
           title="Number the throws after this one in the end: next stone, other colour, and so on (E)">
-          Number the rest of the end from here
+          Number the rest of the end<Key>E</Key>
         </button>
-        <button className="btn" onClick={remove}>Delete row</button>
+        <button className="btn danger" onClick={remove}>Delete row</button>
       </div>
     </div>
   );

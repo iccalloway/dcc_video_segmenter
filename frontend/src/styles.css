@@ -147,8 +147,6 @@ form .filled { margin: -6px 0 10px; }
 .empty { color: var(--muted); padding: 24px 0; }
 
 /* game view */
-.layout-game { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 20px; align-items: start; }
-@media (max-width: 1100px) { .layout-game { grid-template-columns: 1fr; } }
 .player { position: relative; background: #0d1117; border-radius: var(--radius); aspect-ratio: 16 / 9; overflow: hidden; }
 .player video { width: 100%; height: 100%; display: block; }
 .player-empty { position: absolute; inset: 0; display: grid; place-items: center; color: #8b93a3; }
@@ -198,26 +196,35 @@ button.link:disabled { opacity: .45; cursor: default; }
 .editor .fields > label { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12.5px; }
 .editor .seg { margin: 0; }
 .editor .time { width: 84px; font-variant-numeric: tabular-nums; }
-.editor .noteline { display: flex; align-items: center; gap: 8px; margin: 12px 0; color: var(--muted); font-size: 12.5px; }
+.editor .fields + .fields { margin-top: 10px; }
+.editor .fields > .noteline { flex: 1 1 260px; }
 .editor .noteline input { flex: 1; min-width: 0; }
-.editor .actions { margin: 0; }
+.editor .actions { margin: 12px 0 0; padding-top: 12px; border-top: 1px solid var(--line); }
 .swatch.inline.first { margin: 0 6px 0 0; }
-kbd { font: inherit; font-size: 11.5px; padding: 0 5px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); }
-/* narrow window: keep the video, the editor and the list on screen together */
-@media (max-width: 1100px) {
-  .label-view { grid-template-columns: minmax(0, 1fr) 270px; gap: 12px; }
-  .label-view .keys { display: none; }
-  .label-view .player-bar { gap: 6px; margin: 8px 0; }
-  .label-view .btn { padding: 5px 9px; }
-  .label-view .editor { padding: 10px 12px; margin-bottom: 0; }
-  .label-view .editor .noteline { margin: 8px 0; }
-  .label-list .seg label { padding: 4px 7px; font-size: 12.5px; }
-  .label-list .throw, .label-list .end-head { padding-left: 8px; padding-right: 8px; }
+/* the key that does the same, on the control itself */
+kbd { font: inherit; font-size: 11px; line-height: 16px; padding: 0 5px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--muted); }
+.btn kbd { margin-left: 2px; }
+.seg label kbd { margin-left: 6px; }
+.seg > kbd { align-self: center; margin: 0 6px 0 2px; }
+.btn.primary kbd { background: transparent; border-color: rgba(255,255,255,.5); color: inherit; }
+.btn.danger { color: var(--err); }
+/* manual corrections: the throws on the left; the video leaves room for the editor below it */
+main:has(> .label-page) { max-width: none; padding: 0; }
+.label-page { display: grid; grid-template-columns: 384px minmax(0, 1fr); align-items: start; }
+.label-page .stage > * { max-width: max(640px, calc((100vh - 344px) * 16 / 9)); }
+.label-page .side .seg { margin: 0; }
+.label-page .saving { min-width: 50px; text-align: right; } /* its own room, so saving doesn't move the page */
+@media (max-width: 1100px) { /* narrow window: the video, the editor and the list still on screen together */
+  .label-page { grid-template-columns: 270px minmax(0, 1fr); }
+  .label-page .stage { padding: 12px; }
+  .label-page kbd { display: none; }
+  .label-page .player-bar { gap: 6px; margin: 8px 0; }
+  .label-page .stage .btn { padding: 5px 9px; }
+  .label-page .editor { padding: 10px 12px; margin-bottom: 0; }
+  .label-page .side .seg label { padding: 4px 7px; font-size: 12.5px; }
+  .label-page .side .bar { padding: 4px 6px; }
+  .label-page .throw, .label-page .end-head { padding-left: 8px; padding-right: 8px; }
   .throw.lrow { grid-template-columns: 12px 28px 14px 50px minmax(0, 1fr); gap: 6px; }
-}
-@media (max-width: 680px) {
-  .label-view { grid-template-columns: 1fr; }
-  .label-list .throws { max-height: 38vh; }
 }
 
 /* leagues */
@@ -355,3 +362,8 @@ main:has(> .game-page), main:has(> .stream-page) { max-width: none; padding: 0; 
 .shot-key ul { margin: 0; padding: 0; list-style: none; }
 .shot-key li { display: flex; align-items: center; gap: 8px; min-height: 26px; line-height: 1.2; }
 .shot-key .icon { flex: 0 0 44px; display: flex; justify-content: center; }
+.label-page .side .throws { max-height: none; }
+@media (max-width: 680px) { /* a phone: the list goes below */
+  .label-page { grid-template-columns: minmax(0, 1fr); }
+  .label-page .side { order: 2; position: static; height: 60vh; margin: 0 12px 24px; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+}

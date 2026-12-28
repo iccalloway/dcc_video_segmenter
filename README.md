@@ -97,15 +97,15 @@ computer.
   When the detection has improved since a game was processed, the game is
   marked **Older detection**, and one button re-runs all of those.
 - **Manual corrections**, in the last column of the games list, is for checking and correcting
-  a game's throws by hand. Selecting a row plays the full game video from 5 seconds before that throw.
+  a game's throws by hand, listed on the left. Selecting a row plays the full game video from 5 seconds before that throw.
   - Correct the end, stone, colour, direction or time, mark a row as not a
     throw, delete it, or add a missed throw at the video's current time.
   - Setting an end, stone or colour on a "Not a throw" row makes it a throw.
-    **Number the rest of the end from here** renumbers the throws after it.
+    **Number the rest of the end** renumbers the throws after it.
   - **Doubtful** lists only the unchecked rows with a note saying what's in
     question. Each end has a renumber button and a **Check all** button.
-  - Keyboard shortcuts are listed under the video; `Enter` confirms a row and
-    goes to the next.
+  - Each control shows its keyboard shortcut; `Enter` confirms a row and
+    goes to the next, and `←` / `→` step through the rows.
   - Changes save automatically to `labels/` (change it with `--labels` or the
     `labels_dir` setting). A few seconds after your last change they're
     applied to the game: its throw list, clips, review sheet and downloads.
