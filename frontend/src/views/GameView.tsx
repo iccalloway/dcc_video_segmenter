@@ -109,8 +109,8 @@ export function GameView({ id }: { id: string }) {
     setStones(on);
     try { localStorage.setItem(HIDE, on ? "" : "1"); } catch { /* it's just not remembered */ }
   };
-  const todo = (end: string) => playable
-    .filter((r) => r.end === end && !shots.results[r.clip]).map((r) => r.clip);
+  const todo = (end?: string) => playable
+    .filter((r) => (!end || r.end === end) && !shots.results[r.clip]).map((r) => r.clip);
 
   const corrected = game.corrections?.state === "applied" && game.corrections.rows > 0;
 
@@ -127,6 +127,7 @@ export function GameView({ id }: { id: string }) {
       <div
         key={`${r.end}-${r.stone}-${r.time_s}`}
         className={`throw ${r.team || "none"}${current?.clip === r.clip && r.clip ? " playing" : ""}${r.clip ? "" : " noclip"}`}
+        title={r.clip ? `Thrown at ${r.timestamp.replace(/\.\d+$/, "")} in the full game` : undefined}
         onClick={() => r.clip && setCurrent(r)}
       >
         <span title={`${TEAM[r.team]} stone`}>S{r.stone}</span>
@@ -161,6 +162,10 @@ export function GameView({ id }: { id: string }) {
               <span className="muted small">Analyzing {shots.total - shots.queue.length} of {shots.total}…</span>
               <button className="link small" onClick={shots.stop}>Stop</button>
             </>
+          )}
+          {stones && !(shots.busy && shots.total > 1) && todo().length > 0 && (
+            <button className="btn" disabled={shots.busy} onClick={() => shots.analyse(todo())}
+              title={`Analyze the ${todo().length} throws that haven't been yet. Takes a few seconds each; keep this page open.`}>Analyze all</button>
           )}
           <a className="btn primary" href={media.exportZip(game.id)}>Download all</a>
         </div>
@@ -244,6 +249,7 @@ export function GameView({ id }: { id: string }) {
             {!current && <div className="player-empty">Select a throw to watch it</div>}
           </div>
           <div className="player-bar">
+            {/* only where the list, which marks the chosen throw, isn't beside the video */}
             <span className="now">
               {current ? `End ${current.end}, S${current.stone}` : ""}
               {current?.team && <span className={`swatch inline ${current.team}`} />}
@@ -258,8 +264,6 @@ export function GameView({ id }: { id: string }) {
             </div>
             <button className="btn" onClick={() => step(-1)} title="Previous throw (←)">←</button>
             <button className="btn" onClick={() => step(1)} title="Next throw (→)">→</button>
-            <a className="btn" aria-disabled={!current}
-              href={current ? media.clipDownload(game.id, current.clip) : undefined}>Download clip</a>
             <label className="switch" title="Show the stones in play beside the video">
               <input type="checkbox" role="switch" checked={stones} onChange={(e) => showStones(e.target.checked)} /> Throw Analysis
             </label>

@@ -256,7 +256,7 @@ main:has(> .game-page), main:has(> .stream-page) { max-width: none; padding: 0; 
 .game-page { display: grid; grid-template-columns: 476px minmax(0, 1fr); align-items: start; }
 .side { position: sticky; top: 52px; height: calc(100vh - 52px); display: flex; flex-direction: column;
   background: var(--panel); border-right: 1px solid var(--line); }
-.side > .bar { margin: 0; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.side > .bar { margin: 0; padding: 4px 10px; border-bottom: 1px solid var(--line); }
 .side .btn { padding: 4px 9px; font-size: 12.5px; }
 .side .throws { flex: 1; min-height: 0; max-height: none; border: 0; border-radius: 0; }
 .stage { padding: 16px 24px 48px; max-width: 1700px; container-type: inline-size; }
@@ -331,6 +331,9 @@ main:has(> .game-page), main:has(> .stream-page) { max-width: none; padding: 0; 
 .stream-page .side .card { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; margin: 0; }
 .stream-page .side .card:last-child { border-bottom: 0; }
 /* the list goes below the video and the stones */
+@media (min-width: 1201px) { .game-view .now { display: none; } } /* the list beside the video shows which throw it is */
+.game-view .player-bar .switch { margin-left: auto; }
+@media (max-width: 560px) { .game-view .now { flex-basis: 100%; } } /* a phone: the buttons stay on one line */
 @media (max-width: 1200px) {
   .game-page { grid-template-columns: minmax(0, 1fr); }
   .side .throws { max-height: calc(100vh - 190px); }
