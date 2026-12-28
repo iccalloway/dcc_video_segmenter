@@ -221,6 +221,17 @@ example.com {
 }
 ```
 
+If pages start to load and then hang on some networks, HTTP/3 may be getting lost on the
+way: it uses UDP, which not every network handles well. Turn it off at the top of the Caddyfile:
+
+```caddyfile
+{
+    servers {
+        protocols h1 h2
+    }
+}
+```
+
 Keep the login: the app has none of its own, and anyone who can open it can
 start downloads and fill the disk.
 
