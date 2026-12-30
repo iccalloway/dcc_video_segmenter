@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api, media, Throw } from "../api";
 import { CorrectionsNote } from "../components/CorrectionsNote";
 import { isActive, RerunButton, RerunStatus, useGameJobs } from "../components/Rerun";
+import { AnalyzeButton, AnalyzeProgress } from "../components/AnalyzeButton";
 import { DownloadIcon } from "../components/DownloadIcon";
 import { HammerIcon } from "../components/HammerIcon";
 import { lines, sides } from "../components/hammer";
@@ -190,17 +191,9 @@ export function GameView({ id }: { id: string }) {
           })}
         </nav>
         <div className="ends-tools">
-          {shots.busy && shots.total > 1 && (
-            <>
-              <span className="muted small">Analyzing {shots.total - shots.queue.length} of {shots.total}…</span>
-              <button className="link small" onClick={shots.stop}>Stop</button>
-            </>
-          )}
-          {stones && !(shots.busy && shots.total > 1) && todo().length > 0 && (
-            <button className="btn" disabled={shots.busy} onClick={() => shots.analyse(todo())}
-              title={`Analyze the ${todo().length} throws of the game that haven't been yet. Takes a few seconds each; keep this page open.`}>Analyze game</button>
-          )}
-          <a className="btn primary" href={media.exportZip(game.id)} title="Every clip of the game">Download game</a>
+          <AnalyzeButton shots={shots} by="game" clips={stones ? todo() : []}
+            title={`Analyze the ${todo().length} throws of the game that haven't been yet. Takes a few seconds each; keep this page open.`}>Analyze Game<span className="wide"> Throws</span></AnalyzeButton>
+          <a className="btn primary" href={media.exportZip(game.id)} title="Every clip of the game"><DownloadIcon /> <span>Download Game<span className="wide"> Throws</span></span></a>
         </div>
         <PopOut label="More info" className="more">
           <dl>
@@ -258,12 +251,13 @@ export function GameView({ id }: { id: string }) {
                 ))}
                 <div className="end-foot">
                   {rs[0].check && <span className="warn-text">⚠ {rs[0].check}</span>}
-                  {stones && todo(end).length > 0 && (
-                    <button className="btn" disabled={shots.busy} onClick={() => shots.analyse(todo(end))}
-                      title={`Analyze the ${todo(end).length} throws of end ${end} that haven't been yet`}>Analyze end</button>
+                  {shots.by.startsWith("end ") && shots.by !== `end ${end}` && (
+                    <AnalyzeProgress shots={shots} by={shots.by} of={`End ${shots.by.slice(4)}`} />
                   )}
+                  <AnalyzeButton shots={shots} by={`end ${end}`} clips={stones ? todo(end) : []}
+                    title={`Analyze the ${todo(end).length} throws of end ${end} that haven't been yet`}>Analyze End Throws</AnalyzeButton>
                   {rs.some((r) => r.clip) && (
-                    <a className="btn" href={media.exportZip(game.id, rs.flatMap((r) => r.clip || []))} title={`Every clip of end ${end}`}>Download end</a>
+                    <a className="btn" href={media.exportZip(game.id, rs.flatMap((r) => r.clip || []))} title={`Every clip of end ${end}`}><DownloadIcon /> <span>Download End Throws</span></a>
                   )}
                 </div>
               </>

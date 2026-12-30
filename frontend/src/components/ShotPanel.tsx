@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Shot } from "../api";
+import { AnalyzeButton } from "./AnalyzeButton";
 import { PopOut } from "./PopOut";
 import { RuleSelect } from "./RuleSelect";
 import { protectedOut, ShotDiagram, ShotLegend, When } from "./ShotDiagram";
@@ -16,9 +17,7 @@ export function ShotPanel({ shots, clip }: { shots: ShotResults; clip: string })
       {shot && (
         <>
           <PopOut label="Legend" className="legend-out" link hover><ShotLegend guards={shots.rule !== "off"} /></PopOut>
-          <button className="link small" disabled={shots.busy} onClick={() => shots.analyse([clip])}>
-            {shots.running === clip ? "Analyzing…" : "Analyze again"}
-          </button>
+          <AnalyzeButton shots={shots} by={`throw ${clip}`} clips={[clip]} className="link small">Re-Analyze Throw</AnalyzeButton>
         </>
       )}
     </div>
@@ -30,7 +29,7 @@ export function ShotPanel({ shots, clip }: { shots: ShotResults; clip: string })
           {!clip ? "Select a throw to see what it did"
             : shots.running === clip ? "Finding the stones…"
             : shots.queue.includes(clip) ? "Waiting to be analyzed"
-            : <button className="btn primary" disabled={shots.busy} onClick={() => shots.analyse([clip])}>Analyze this throw</button>}
+            : <AnalyzeButton shots={shots} by={`throw ${clip}`} clips={[clip]} className="btn primary">Analyze Throw</AnalyzeButton>}
         </div>
         {links}
       </>)}

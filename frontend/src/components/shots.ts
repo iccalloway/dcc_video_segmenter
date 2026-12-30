@@ -10,6 +10,8 @@ export function useShots(id: string, game: Game | null) {
   const [running, setRunning] = useState("");
   const [queue, setQueue] = useState<string[]>([]);
   const [total, setTotal] = useState(0);
+  const [by, setBy] = useState("");                  // the button that started it
+  const [stopping, setStopping] = useState(false);
   const latest = useRef(0);
 
   const load = useCallback(() => {
@@ -49,14 +51,16 @@ export function useShots(id: string, game: Game | null) {
   return {
     results: { ...saved?.shots, ...fresh } as Record<string, Shot>,
     rule: saved?.rule ?? null,
-    error, failed, running, queue, total,
+    error, failed, running, queue, total, by, stopping: stopping && running !== "",
     busy: running !== "" || queue.length > 0,
-    analyse: (clips: string[]) => {
+    analyse: (clips: string[], from: string) => {
+      setBy(from);
+      setStopping(false);
       setTotal(clips.length);
       setQueue(clips);
     },
     stop: () => {
-      setTotal(0);
+      setStopping(true);
       setQueue([]);
     },
     setRule: (rule: FreeGuardRule) => {

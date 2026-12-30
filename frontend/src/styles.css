@@ -305,6 +305,9 @@ main:has(> .game-page), main:has(> .stream-page) { max-width: none; padding: 0; 
 .counts, .counts > span { display: flex; align-items: center; gap: 4px; }
 .counts { gap: 8px; }
 .shot-links { margin: 8px 0 0; }
+.shot-panel { container-type: inline-size; }
+@container (max-width: 300px) { .shot-links .status { display: none; } } /* no room beside the links */
+@container (max-width: 210px) { .shot-links.bar { gap: 4px; font-size: 13px; } .shot-links > button svg { display: none; } }
 .shot-tabs .seg { margin: 0; background: var(--panel); }
 /* the ice, with Before/After on it, above the back line so no stone is under them */
 .shot-card { background: #eef3f6; border: 1px solid #c3ced8; border-radius: var(--radius); overflow: hidden; }
@@ -315,6 +318,9 @@ main:has(> .game-page), main:has(> .stream-page) { max-width: none; padding: 0; 
 .end-list { max-height: calc((var(--rest) - var(--drawing)) * .5625); border: 1px solid var(--line); border-radius: var(--radius); display: flex; overflow: hidden; background: var(--panel); }
 .end-list .throws { flex: 1; min-width: 0; max-height: none; border: 0; border-radius: 0; }
 .end-top { position: sticky; top: 0; z-index: 1; }
+.analyzing { display: inline-flex; align-items: center; gap: 8px; padding: 4px 0; color: var(--muted); font-size: 13px; white-space: nowrap; }
+button.link:has(svg) { display: inline-flex; align-items: center; gap: 4px; }
+@media (max-width: 1500px) { .game-bar .wide { display: none; } }   /* the title row stays one row */
 .end-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px 8px; padding: 8px; }
 .end-foot .warn-text { flex-basis: 100%; font-size: 12.5px; }
 .end-foot .btn { padding: 4px 9px; font-size: 12.5px; }
@@ -354,7 +360,6 @@ main:has(> .game-page), main:has(> .stream-page) { max-width: none; padding: 0; 
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .shot-notes { margin: 0 0 14px; padding: 0; list-style: none; }
 @media (min-width: 821px) and (max-width: 1500px) {
-  .shot-panel .bar .status { display: none; } /* no room beside the links */
   .shot-tabs { padding: 8px 8px 6px; }
   .shot-tabs .seg label { padding: 2px 6px; }
   .shot-tabs .counts { gap: 5px; }
