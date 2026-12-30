@@ -450,7 +450,7 @@ def create_app(settings: config.Settings) -> FastAPI:
                                  headers={"Content-Disposition": f'attachment; filename="{fname}"'})
 
     add_label_routes(app, settings.labels_dir, out, sheet_dir, changed=state.apply_soon)
-    add_shot_routes(app, sheet_dir, state.league_rule)
+    add_shot_routes(app, sheet_dir, state.league_rule, _stones_per_end)
     leagues.add_league_routes(app, state.leagues_path)
 
     @app.get("/media/{path:path}")

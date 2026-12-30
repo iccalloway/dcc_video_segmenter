@@ -16,6 +16,10 @@ One file per sheet, named after the folder the pipeline writes for it:
 | `checked` | `yes` once a person has confirmed the row, else `no` |
 | `note` | free text: why the row needed a look, what was decided |
 
+`scores.csv` has the score of each end as the club's scoreboard showed it: `Y2` is two for
+yellow, `-` a blank end. The last end is often not put up. `dcc-segment eval scores` compares
+what the pipeline reads with it.
+
 ## Checking a draft
 
 Drafts start from the pipeline's `throws.csv` and are corrected with

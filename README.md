@@ -58,7 +58,10 @@ computer.
 - **Games** lists processed games and how far each one's manual corrections are. Open one to see each end's throws in the teams' colours, with the
   team that has the hammer on the right and the other on the left, and to:
   - watch each throw's clip, or jump to that moment in the full game;
-  - choose an end at the top (its dot has the colour of the team with the hammer) to list its throws;
+  - see the score of each end on the scoreboard at the top, and choose an end there to list its throws.
+    An end's number has the colour of the team with the hammer. The scores are read from the club's
+    scoreboard in the video, which takes a few seconds the first time. The last end often isn't put up
+    there: then its score is estimated from where the stones lie, and has a question mark;
   - step through throws with ← / →;
   - download one clip (the arrow at the end of its row), or all clips of an end or the game plus `throws.csv` as a zip;
   - **re-run** the detection on the video already downloaded. This replaces
@@ -492,6 +495,7 @@ pytest                              # unit tests (no video needed)
 dcc-segment eval counts             # throws per end on every analysed sheet in games/
 dcc-segment eval pipeline -v        # the pipeline vs hand-checked labels (labels/)
 dcc-segment eval detectors          # each detector vs the labels
+dcc-segment eval scores             # the end scores read from the scoreboard vs labels/scores.csv
 ```
 
 `eval pipeline` runs the current code on each labelled sheet (without

@@ -141,6 +141,8 @@ export type League = {
   duration_min: number | null; // null: the usual
   preroll_min: number | null;
 };
+/** source: the club's scoreboard, or an estimate from where the stones lay. colour null: a blank end. */
+export type EndScore = { end: string; source: "board" | "stones"; colour: "red" | "yellow" | null; points: number };
 export type Shots = { rule: FreeGuardRule; shots: Record<string, Shot> };
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
@@ -183,6 +185,8 @@ export const api = {
     call<{ state: string }>(`api/games/${id}/corrections/apply`, { method: "POST" }),
   rerun: (id: string) => call<Job>(`api/games/${id}/rerun`, { method: "POST" }),
   game: (id: string) => call<Game>(`api/games/${id}`),
+  /** The first time, the server reads the video for it. */
+  scores: (id: string) => call<EndScore[]>(`api/scores/${id}`, { signal: AbortSignal.timeout(180000) }),
   shots: (id: string) => call<Shots>(`api/shots/${id}`),
   setShotRule: (id: string, rule: FreeGuardRule) =>
     call<Shots>(`api/shots/${id}/rule`, {

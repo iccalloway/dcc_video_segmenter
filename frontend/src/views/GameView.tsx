@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, media, Throw } from "../api";
+import { api, EndScore, media, Throw } from "../api";
 import { CorrectionsNote } from "../components/CorrectionsNote";
 import { isActive, RerunButton, RerunStatus, useGameJobs } from "../components/Rerun";
 import { AnalyzeButton, AnalyzeProgress } from "../components/AnalyzeButton";
 import { DownloadIcon } from "../components/DownloadIcon";
 import { HammerIcon } from "../components/HammerIcon";
 import { lines, sides } from "../components/hammer";
+import { Scoreboard } from "../components/Scoreboard";
 import { describeFully, summary } from "../components/ShotDiagram";
 import { PopOut } from "../components/PopOut";
 import { GuardRule, ShotNotes, ShotPanel } from "../components/ShotPanel";
@@ -32,7 +33,7 @@ export function GameView({ id }: { id: string }) {
   const shots = useShots(id, game);
   const video = useRef<HTMLVideoElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  const strip = useRef<HTMLElement>(null);
+  const [scores, setScores] = useState<EndScore[] | null>(null);          // null: still being read
   const [picked, setPicked] = useState("");          // the end whose throws are listed
 
   // practice / post-game throws have no clip and aren't part of the game
@@ -52,6 +53,7 @@ export function GameView({ id }: { id: string }) {
   useEffect(() => {
     setCurrent(null);
     setPicked("");
+    setScores(null);
   }, [id]);
 
   // stepping on into another end shows that end's throws
@@ -59,11 +61,14 @@ export function GameView({ id }: { id: string }) {
     if (current) setPicked(current.end);
   }, [current]);
 
-  // where the ends don't all fit, the listed one stays in sight
+  // the last end's score can be an estimate from its last throw, so analyzing that again may change it
+  const final = shots.results[playable.at(-1)?.clip ?? ""];
   useEffect(() => {
-    const box = strip.current, at = box?.querySelector<HTMLElement>("[aria-current]");
-    if (box && at) box.scrollLeft = at.offsetLeft - (box.clientWidth - at.offsetWidth) / 2;
-  }, [end]);
+    if (!game) return;
+    let on = true;
+    api.scores(id).then((s) => on && setScores(s), () => on && setScores([]));    // without them it's still where you choose an end
+    return () => { on = false; };
+  }, [id, game, final]);
 
   // corrections were applied: the clip being watched may have a new name or be gone
   const names = (game?.rows ?? []).map((r) => r.clip).join();
@@ -176,50 +181,41 @@ export function GameView({ id }: { id: string }) {
         <a href="#games" className="back">← Games</a>
         <div className="game-name">
           <h1>{game.name}</h1>
-          <span className="muted small">{fmtDraw(game.draw)} · Sheet {game.sheet}</span>
+          <div className="muted small">
+            {fmtDraw(game.draw)} · Sheet {game.sheet} ·{" "}
+            <PopOut label="More info" className="more" link>
+              <dl>
+                <dt>Ends</dt><dd>{game.ends}</dd>
+                <dt>Throws</dt><dd>{game.throws}</dd>
+                {shots.rule && (
+                  <>
+                    <dt>Free guard zone</dt>
+                    <dd><GuardRule shots={shots} />{shots.error && <div className="err-text" role="alert">{shots.error}</div>}</dd>
+                  </>
+                )}
+                {corrected && <><dt>Corrections</dt><dd><CorrectionsNote game={game} reload={reload} /></dd></>}
+                {game.uploaded && <><dt>Saved to</dt><dd title="Uploaded with rclone">{game.uploaded}</dd></>}
+              </dl>
+              {game.video && (
+                <a href={`https://youtu.be/${game.video}`} target="_blank" rel="noreferrer">YouTube replay ↗</a>
+              )}
+              {game.has_review && (
+                <a href={media.review(game.id)} download={`${game.name} review sheet.jpg`}
+                  title="One picture with the delivery and result of every throw">Download review sheet ↓</a>
+              )}
+              <a href={`#corrections/${game.id}`}>Correct these throws</a>
+              {game.has_game_video && !isActive(job) && (
+                <RerunButton games={[game]} text={game.outdated ? "Re-run with improved detection" : "Re-run"} onQueued={jobs.reload} />
+              )}
+            </PopOut>
+          </div>
         </div>
-        <nav className="ends" aria-label="Ends" ref={strip}>
-          {ends.map(([e, of]) => {
-            const { hammer } = sides(of);
-            return (
-              <button key={e} aria-current={e === end || undefined} onClick={() => setPicked(e)}
-                title={`${of.length} throw${of.length > 1 ? "s" : ""}${hammer && `, ${hammer} has the hammer`}${of[0].check && `. ${of[0].check}`}`}>
-                <span>End {e}</span>
-                <span className={`disc ${hammer || "none"}`} />
-              </button>
-            );
-          })}
-        </nav>
+        <Scoreboard ends={ends} scores={scores} chosen={end} onChoose={setPicked} />
         <div className="ends-tools">
+          <a className="btn primary" href={media.exportZip(game.id)} title="Every clip of the game"><DownloadIcon /> <span>Download Game<span className="wide"> Throws</span></span></a>
           <AnalyzeButton shots={shots} by="game" clips={stones ? todo() : []}
             title={`Analyze the ${todo().length} throws of the game that haven't been yet. Takes a few seconds each; keep this page open.`}>Analyze Game<span className="wide"> Throws</span></AnalyzeButton>
-          <a className="btn primary" href={media.exportZip(game.id)} title="Every clip of the game"><DownloadIcon /> <span>Download Game<span className="wide"> Throws</span></span></a>
         </div>
-        <PopOut label="More info" className="more">
-          <dl>
-            <dt>Ends</dt><dd>{game.ends}</dd>
-            <dt>Throws</dt><dd>{game.throws}</dd>
-            {shots.rule && (
-              <>
-                <dt>Free guard zone</dt>
-                <dd><GuardRule shots={shots} />{shots.error && <div className="err-text" role="alert">{shots.error}</div>}</dd>
-              </>
-            )}
-            {corrected && <><dt>Corrections</dt><dd><CorrectionsNote game={game} reload={reload} /></dd></>}
-            {game.uploaded && <><dt>Saved to</dt><dd title="Uploaded with rclone">{game.uploaded}</dd></>}
-          </dl>
-          {game.video && (
-            <a href={`https://youtu.be/${game.video}`} target="_blank" rel="noreferrer">YouTube replay ↗</a>
-          )}
-          {game.has_review && (
-            <a href={media.review(game.id)} download={`${game.name} review sheet.jpg`}
-              title="One picture with the delivery and result of every throw">Download review sheet ↓</a>
-          )}
-          <a href={`#corrections/${game.id}`}>Correct these throws</a>
-          {game.has_game_video && !isActive(job) && (
-            <RerunButton games={[game]} text={game.outdated ? "Re-run with improved detection" : "Re-run"} onQueued={jobs.reload} />
-          )}
-        </PopOut>
       </div>
       {/* these need attention, so they aren't tucked away */}
       <div className="bar game-notes">
@@ -227,7 +223,8 @@ export function GameView({ id }: { id: string }) {
         <RerunStatus job={job} />
       </div>
       <div className="watch">
-        <aside className="end-list" aria-label={`Throws of end ${end}`}>
+        <aside className="end-side" aria-label={`Throws of end ${end}`}>
+          <div className="end-list">
           <div className="throws" ref={list}>
             {rs.length > 0 && (
               <>
@@ -262,6 +259,7 @@ export function GameView({ id }: { id: string }) {
                 </div>
               </>
             )}
+          </div>
           </div>
         </aside>
         <div>

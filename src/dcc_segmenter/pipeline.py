@@ -8,6 +8,7 @@ Writes into out_dir:
   review.jpg    per throw: the delivery and the target house afterwards
   features/     cached feature tracks (delete to recompute); older
                 motion.npy / occupancy.npy files are adopted if present
+  scoreboard.json  the cards on the scoreboard at the end of the game
   analysis.json version of the method that made the results, and when
   calibration.json   per-sheet calibration, when there is one
 """
@@ -17,6 +18,7 @@ import csv
 import json
 import logging
 import time
+from dataclasses import asdict
 from pathlib import Path
 
 from . import corrections, features, output
@@ -24,7 +26,9 @@ from .eval import labels as L
 from .features.motion import Motion
 from .features.occupancy import Occupancy
 from .features.overhead_flow import OverheadFlow
+from .features.scoreboard import Scoreboard
 from .infer import infer
+from .infer.scores import Card, cards
 from .io.calibration import Calibration
 from .io.video import GameVideo
 from .model import Game, Throw
@@ -40,6 +44,7 @@ log = logging.getLogger(__name__)
 #   5  ends are numbered from 1; practice long after the game isn't one
 METHOD = 5
 ANALYSIS = "analysis.json"
+BOARD = "scoreboard.json"
 
 CSV_FIELDS = ["end", "stone", "team", "time_s", "timestamp", "direction", "clip", "check", "flag"]
 
@@ -72,6 +77,8 @@ def analyse(video: str | Path, out_dir: str | Path, stones_per_end: int = 16,
         output.review_sheet(game, str(out_dir / "review.jpg"))
     for line in summary(game):
         log.info(line)
+    log.info("reading the scoreboard")
+    board_cards(out_dir)
     return game
 
 
@@ -105,6 +112,28 @@ def detected(out_dir: str | Path) -> list[Throw]:
         if (Path(out_dir) / name).exists():
             return read_csv(Path(out_dir) / name)
     return []
+
+
+def board_cards(out_dir: str | Path) -> list[Card]:
+    """The cards on the scoreboard around the game's last throw. Read once (it
+    takes a few seconds) and kept in scoreboard.json; [] without a video."""
+    out_dir = Path(out_dir)
+    last = max((t.t for t in read_csv(out_dir / "throws.csv") if not t.suspect), default=None)
+    made_for = {"version": Scoreboard.version, "last_throw": last}
+    try:
+        d = json.loads((out_dir / BOARD).read_text())
+        if {k: d[k] for k in made_for} == made_for:
+            return [Card(**c) for c in d["cards"]]
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    if last is None or not (out_dir / "game.mp4").exists():
+        return []
+    with GameVideo(out_dir / "game.mp4") as video:
+        up = cards(Scoreboard().compute(video, None, {"last_throw": last}))
+    tmp = out_dir / (BOARD + ".tmp")
+    tmp.write_text(json.dumps({**made_for, "cards": [asdict(c) for c in up]}) + "\n")
+    tmp.replace(out_dir / BOARD)
+    return up
 
 
 def info(out_dir: str | Path) -> dict:

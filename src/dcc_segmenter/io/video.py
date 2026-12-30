@@ -103,16 +103,21 @@ class GameVideo:
         self.close()
 
     # -- sequential passes ---------------------------------------------------
-    def frames(self, fps, size: tuple[int, int], gray: bool = False):
+    def frames(self, fps, size: tuple[int, int], gray: bool = False, keyframes: bool = False,
+               between: tuple[float, float] | None = None):
         """Yield (t, frame) for the whole video at `fps`, scaled to size=(w, h).
         Frames are uint8, (h, w) when gray else (h, w, 3) BGR. fps may be a
         Fraction (e.g. Fraction(1, 5) for one frame every 5 s): times are then
-        exact multiples of 1/fps."""
+        exact multiples of 1/fps. keyframes: only decode those (every few
+        seconds) and repeat them as needed: many times faster.
+        between: only this stretch, (start, stop) in seconds."""
         w, h = size
         rate = Fraction(fps).limit_denominator(1000)
         ch = 1 if gray else 3
-        cmd = ["ffmpeg", "-nostdin", "-loglevel", "error", "-i", str(self.path),
-               "-vf", f"fps={rate.numerator}/{rate.denominator},scale={w}:{h}", "-f", "rawvideo",
+        start = max(0.0, between[0]) if between else 0.0
+        cmd = ["ffmpeg", "-nostdin", "-loglevel", "error", *(["-skip_frame", "nokey"] if keyframes else []),
+               *(["-ss", f"{start:.3f}", "-t", f"{between[1] - start:.3f}"] if between else []),
+               "-i", str(self.path), "-vf", f"fps={rate.numerator}/{rate.denominator},scale={w}:{h}", "-f", "rawvideo",
                "-pix_fmt", "gray" if gray else "bgr24", "-"]
         n_bytes = w * h * ch
         p = subprocess.Popen(cmd, stdout=subprocess.PIPE, bufsize=n_bytes * 8)
@@ -124,7 +129,7 @@ class GameVideo:
                 if len(buf) < n_bytes:
                     done = True
                     break
-                yield float(Fraction(n) / rate), np.frombuffer(buf, np.uint8).reshape(shape)
+                yield start + float(Fraction(n) / rate), np.frombuffer(buf, np.uint8).reshape(shape)
                 n += 1
         finally:
             if not done:          # caller stopped early: stop ffmpeg quietly

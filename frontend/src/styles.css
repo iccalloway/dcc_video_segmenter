@@ -260,22 +260,38 @@ main:has(> .label-page) { max-width: none; padding: 0; }
 .switch input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* the game page: the throws in a bar down the left side, the rest beside it */
 main:has(> .game-page), main:has(> .stream-page) { max-width: none; padding: 0; }
-/* the ends of the game, each in the colour of the team with the hammer; the list below has the chosen one's throws */
 .game-bar { gap: 10px 16px; }
-@media (min-width: 1201px) { .game-bar .more { margin-left: -8px; } } /* with the buttons for the game; else it's at the right, where its panel fits */
-.game-name { line-height: 1.25; }
+.game-name { position: relative; line-height: 1.25; }        /* the panel of More info starts at its left */
 .game-notes:empty { display: none; }
-.ends { position: relative; display: flex; min-width: 0; margin: 0 auto; overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
-.ends button { flex: none; min-width: 54px; padding: 4px 6px; display: grid; justify-items: center; gap: 2px; border: 0; border-radius: 7px; background: none;
-  color: var(--muted); font: inherit; font-size: 12.5px; line-height: 1.2; white-space: nowrap; cursor: pointer; }
-.ends button:hover { background: #eceef2; color: var(--ink); }
-.ends button[aria-current] { background: var(--panel); color: var(--ink); font-weight: 600; box-shadow: inset 0 0 0 2px var(--accent); }
-.ends button:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; }
-.disc { width: 14px; height: 14px; margin: 2px 0; border-radius: 50%; border: 1px solid rgba(0,0,0,.15); }
-.disc.yellow { background: #f0bf1f; }
-.disc.red { background: var(--red); }
-.disc.none { background: #d5d9df; }
-.ends-tools { flex: none; display: flex; align-items: center; gap: 8px; }
+/* the score, laid out like a championship scoreboard; an end's number is in the colour of the team with the hammer, and choosing it lists its throws */
+.scoreboard { --row: 23px; display: flex; min-width: 0; margin: 0 auto; border: 1px solid #14181f; border-radius: 6px; overflow: hidden; background: var(--panel);
+  font-size: 14px; font-variant-numeric: tabular-nums; box-shadow: 0 1px 3px rgba(20,24,31,.18); }
+.scoreboard > div:not(.ends), .scoreboard button { display: grid; grid-template-rows: var(--row) var(--row) var(--row); }
+.scoreboard > div > span, .scoreboard button > span { display: grid; place-items: center; }
+.scoreboard > div > span:first-child, .scoreboard button > span:first-child { background: #14181f; color: #fff; }
+.scoreboard > div > span:first-child { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+.scoreboard > div > span:last-child, .scoreboard button > span:last-child { border-top: 1px solid var(--line); }
+.scoreboard .names, .scoreboard .total { flex: none; }
+.scoreboard .names > span { padding: 0 12px; justify-items: start; font-weight: 600; }
+.scoreboard .names .red { background: var(--red); color: #fff; }
+.scoreboard .names .yellow { background: #f0bf1f; border: 0; }
+.scoreboard .total > span { min-width: 54px; padding: 0 8px; border-left: 1px solid var(--line); font-weight: 700; }
+.scoreboard .total > span:first-child { border-left-color: #14181f; }
+.scoreboard .ends { position: relative; display: flex; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.scoreboard button { position: relative; flex: none; width: 36px; padding: 0; border: 0; background: none; color: #a3a9b4; font: inherit; cursor: pointer; }
+.scoreboard button + button > span:not(:first-child) { border-left: 1px solid var(--line); }
+.scoreboard button .won { color: var(--ink); font-weight: 700; }
+.scoreboard button > span { grid-auto-flow: column; justify-content: center; }
+.scoreboard i { font-style: normal; font-weight: 400; color: var(--muted); }
+.scoreboard b { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #fff; color: #14181f; font-size: 12px; line-height: 1; }
+.scoreboard b.red { background: var(--red); color: #fff; }
+.scoreboard b.yellow { background: #f0bf1f; }
+.scoreboard button:hover > span:not(:first-child) { background: #f0f3fa; }
+.scoreboard button[aria-current] > span:not(:first-child) { background: #e6edfd; }
+.scoreboard button[aria-current]::after { content: ""; position: absolute; inset: 0; border: 2px solid var(--accent); border-radius: 4px; pointer-events: none; }
+.scoreboard button:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; }
+.ends-tools { flex: none; display: grid; gap: 6px; }
+.ends-tools .btn { padding: 4px 12px; }
 .side { position: sticky; top: 52px; height: calc(100vh - 52px); display: flex; flex-direction: column;
   background: var(--panel); border-right: 1px solid var(--line); }
 .side > .bar { margin: 0; padding: 4px 10px; border-bottom: 1px solid var(--line); }
@@ -292,8 +308,8 @@ main:has(> .game-page), main:has(> .stream-page) { max-width: none; padding: 0; 
 .popout-panel { position: absolute; z-index: 4; top: calc(100% + 6px); right: 0; width: max-content; min-width: 230px; max-width: min(340px, 90vw);
   padding: 14px 16px; font-size: 13px;
   background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 6px 24px rgba(20, 30, 50, .14); }
-.more { margin-left: auto; }
-.more .popout-panel { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.more { display: inline; position: static; }
+.more .popout-panel { left: 0; right: auto; color: var(--ink); font-size: 14px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
 /* the legend opens beside the drawing, so both can be read */
 .shot-panel { position: relative; }
 .legend-out { position: static; }
@@ -305,9 +321,9 @@ main:has(> .game-page), main:has(> .stream-page) { max-width: none; padding: 0; 
 .counts, .counts > span { display: flex; align-items: center; gap: 4px; }
 .counts { gap: 8px; }
 .shot-links { margin: 8px 0 0; }
-.shot-panel { container-type: inline-size; }
+.shot-links { container-type: inline-size; }              /* not the panel: .shot-empty's height is measured from the page */
 @container (max-width: 300px) { .shot-links .status { display: none; } } /* no room beside the links */
-@container (max-width: 210px) { .shot-links.bar { gap: 4px; font-size: 13px; } .shot-links > button svg { display: none; } }
+@container (max-width: 210px) { .shot-links .link { font-size: 12.5px; } .shot-links > button { margin-left: -4px; } .shot-links > button svg { display: none; } }
 .shot-tabs .seg { margin: 0; background: var(--panel); }
 /* the ice, with Before/After on it, above the back line so no stone is under them */
 .shot-card { background: #eef3f6; border: 1px solid #c3ced8; border-radius: var(--radius); overflow: hidden; }
@@ -315,12 +331,12 @@ main:has(> .game-page), main:has(> .stream-page) { max-width: none; padding: 0; 
 .shot-empty { display: grid; place-items: center; height: calc(var(--drawing) * 1.7761 + 42.5px); padding: 16px; text-align: center; color: var(--muted);
   border: 1px dashed var(--line); border-radius: var(--radius); }
 /* the throws of an end, two to a line: without the hammer on the left, with it on the right */
+.end-side { height: calc((var(--rest) - var(--drawing)) * .5625); display: grid; align-content: center; } /* as high as the video, with the list in the middle */
 .end-list { max-height: calc((var(--rest) - var(--drawing)) * .5625); border: 1px solid var(--line); border-radius: var(--radius); display: flex; overflow: hidden; background: var(--panel); }
 .end-list .throws { flex: 1; min-width: 0; max-height: none; border: 0; border-radius: 0; }
 .end-top { position: sticky; top: 0; z-index: 1; }
 .analyzing { display: inline-flex; align-items: center; gap: 8px; padding: 4px 0; color: var(--muted); font-size: 13px; white-space: nowrap; }
 button.link:has(svg) { display: inline-flex; align-items: center; gap: 4px; }
-@media (max-width: 1500px) { .game-bar .wide { display: none; } }   /* the title row stays one row */
 .end-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px 8px; padding: 8px; }
 .end-foot .warn-text { flex-basis: 100%; font-size: 12.5px; }
 .end-foot .btn { padding: 4px 9px; font-size: 12.5px; }
@@ -376,12 +392,16 @@ button.link:has(svg) { display: inline-flex; align-items: center; gap: 4px; }
 @media (max-width: 560px) { .game-view .now { flex-basis: 100%; } } /* a phone: the buttons stay on one line */
 @media (max-width: 1200px) {
   .watch { --rest: calc(100cqi - 20px); grid-template-columns: minmax(0, 1fr) var(--drawing); }
-  .end-list { order: 3; grid-column: 1 / -1; max-height: none; }
+  .end-side { order: 3; grid-column: 1 / -1; height: auto; }
+  .end-list { max-height: none; }
   .stage { padding: 16px; }
 }
 @media (max-width: 700px) { /* a phone: the ends on a line of their own */
   .game-bar { gap: 10px 8px; }
-  .ends { flex-basis: 100%; margin: 0; }
+  .ends-tools { grid-auto-flow: column; }
+  .game-bar .wide { display: none; }
+  .scoreboard { flex: 1 0 100%; margin: 0; }
+  .scoreboard .ends { flex: 1; }
 }
 @media (max-width: 900px) {
   .stream-page { grid-template-columns: minmax(0, 1fr); }
