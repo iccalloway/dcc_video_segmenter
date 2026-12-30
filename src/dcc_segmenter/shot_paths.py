@@ -14,6 +14,7 @@ import numpy as np
 from . import shots as S
 
 FPS = 10
+LATEST_S = 30               # s into a clip; the thrown stone is over the hog line by then, usually after 13 to 25
 GAP = 7                     # frames a stone may go unseen, under a broom or a sweeper
 REACH_FT = 1.0              # how far from where it's expected a stone is looked for
 CONTRAST = {"red": 12, "yellow": 25}     # how much more colour the handle has than the granite
@@ -156,8 +157,10 @@ def _incoming(ts: list[Track], colour: str, hog: float, before: list[S.Stone], r
     """The thrown stone coming in: nearly straight down the sheet, which people
     walking or sweeping beside it aren't, unless it ends where the thrown stone
     came to rest (`rest`, if known). What starts where a stone of its colour lay
-    is that stone: a guard near the hog line that was hit."""
+    is that stone: a guard near the hog line that was hit. And a stone doesn't
+    come back up the sheet, so what starts beyond `rest` is someone walking, as is what turns up late."""
     best = None
+    ts = [t for t in ts if t.t[0] < LATEST_S * FPS and (rest is None or t.p[0][1] > rest.y - 1)]
     ts = [t for t in ts if not any(s.colour == colour and np.hypot(s.x - t.p[0][0], s.y - t.p[0][1]) < 0.6 for s in before)]
     for t in ts:
         p = np.array(t.p)
@@ -366,6 +369,22 @@ def went(ts: list[Track], before: list[S.Stone], i: int | None, colour: str, hog
     found = [t for t in [came] if t] if i is None else _hit(_but(ts, came), before[i], others)
     found = [_follow(t, ts, hog, others) for t in found]
     return [(np.array(t.p[-1]), t.heading()) for t in found]
+
+
+def came_to_rest(ts: list[Track], colour: str, hog: float, before: list[S.Stone]) -> tuple[int, np.ndarray] | None:
+    """The frame in which the thrown stone stopped in play, and where; None if
+    it wasn't followed that far."""
+    came = _incoming(ts, colour, hog, before)
+    if came is None:
+        return None
+    track = _follow(came, ts, hog, before)
+    t, p = np.array(track.t), np.array(track.p)
+    for k in range(5, len(t)):
+        lies = (t >= t[k]) & (t < t[k] + 2 * FPS)
+        if lies.sum() > FPS and t[lies][-1] >= t[k] + 1.5 * FPS and np.hypot(*(p[lies] - p[k]).T).max() < S.SAME_FT:
+            at = np.median(p[lies], axis=0)
+            return (int(t[k]), at) if S.in_play(*at, hog) else None
+    return None
 
 
 def _strays(p: np.ndarray, start: np.ndarray | None, end: np.ndarray | None) -> np.ndarray:

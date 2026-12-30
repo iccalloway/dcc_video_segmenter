@@ -319,6 +319,15 @@ def test_slow_stone_that_curls_a_lot_is_the_thrown_one():
     assert P._incoming([t], "yellow", 18, [], S.Stone(0, 13, "yellow")) is t
 
 
+def test_someone_walking_past_a_stone_that_stopped_is_not_the_thrown_one():
+    y = np.linspace(14.8, 11.1, 9)
+    t = P.Track("red", list(range(289, 298)), [(-5.7, v) for v in y])
+    assert P._incoming([t], "red", 18.4, []) is t
+    assert P._incoming([t], "red", 18.4, [], S.Stone(0.6, 17.9, "red")) is None      # it lay near the hog line
+    late = P.Track("red", [f + 120 for f in t.t], t.p)
+    assert P._incoming([late], "red", 18.4, []) is None
+
+
 def test_a_gentle_tap_is_a_hit():
     bare = picture()
     house = S.find_house(bare)
@@ -350,6 +359,30 @@ def test_stone_that_never_arrives_was_hogged():
     assert out["short"] and (out["y"], out["dy"]) == (18.0, 1.0)
     lay = [S.Stone(0, 0, "yellow")]               # but not if another stone was knocked out
     assert P.follow(clip([]), bare, S.find_house(bare), 18.0, lay, [0], "red", None, {})["thrown_to"] is None
+
+
+def test_stones_cleared_after_the_last_throw_are_not_its_doing():
+    def spot(first, last):
+        return S.Spot(0, 0, list(range(first, last + 1)), "red", [])
+    # the thrown stone never arrived; players push the others off, and leave one lying at 29
+    cleared = [spot(0, 14), spot(0, 17), spot(0, 18), spot(0, 33), spot(29, 32)]
+    assert S.settled(cleared, 34) <= 14
+    # a hit: two leave at once, and the thrown one stops soon after
+    assert S.settled([spot(0, 14), spot(0, 15), spot(0, 33), spot(20, 33)], 34) >= 20
+
+
+def test_thrown_stone_followed_until_it_stopped_dates_the_last_throw():
+    y = np.concatenate([np.linspace(17, 2, 60), np.full(40, 2.0), np.linspace(2, -4, 20)])      # then a player takes it off
+    t = P.Track("red", list(range(180, 300)), [(1.0, v) for v in y])
+    at, where = P.came_to_rest([t], "red", 18.4, [])
+    assert 238 <= at <= 241 and np.allclose(where, (1, 2), atol=0.3)
+    assert P.came_to_rest([P.Track("red", t.t[:60], t.p[:60])], "red", 18.4, []) is None          # it slid out
+    # nobody saw it lie there, and the first stone to stop was moved by a player
+    spots = [S.Spot(0, 0, list(range(last + 1)), "red", []) for last in (23, 24, 33)] + [S.Spot(0, 0, list(range(26, 34)), "red", [])]
+    assert S.settled(spots, 34) >= 26 and S.settled(spots, 34, 13) <= 22
+    # a stone it hit is still where it was in the second it stops, and seen at rest further on right after
+    hit = [S.Spot(0, 0, list(range(a, b)), "red", []) for a, b in ((0, 11), (1, 29), (11, 29))]
+    assert S.settled(hit, 29, 10) >= 12
 
 
 def test_last_stone_on_the_hog_line_counts_if_it_hit_another():
