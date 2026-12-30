@@ -19,6 +19,7 @@ log = logging.getLogger(__name__)
 PARTIAL = "suspect: short group at start/end (practice, partial end, next draw)"
 OFF_BY_ONE = "stone numbers may be off by one"
 WHICH_COLOUR = "team colour uncertain"
+BREAK = 15 * 60       # s without a throw that a game doesn't have: ends follow within a few minutes
 UNSURE = 0.5          # an end's labels are uncertain below this cost margin
 
 
@@ -51,15 +52,39 @@ def infer(video, tracks, calib, stones_per_end: int = 16) -> list[Throw]:
     read_colours([c for g in maybe for c in g], video, calib)
 
     out: list[Throw] = []
-    number = 0
+    found = []
     for g in groups:
-        number += 1
-        labelled = label_end(g, number, stones_per_end, video, out) if len(g) >= half else []
-        out += labelled if len(labelled) >= half else partial(g, number)
+        labelled = label_end(g, stones_per_end, video, out) if len(g) >= half else []
+        found.append(labelled if len(labelled) >= half else [])
+        out += found[-1] or partial(g)
+    real = of_the_game(found, stones_per_end)
+    out, number = [], 0
+    for i, g in enumerate(groups):
+        if i in real:
+            number += 1
+            for t in found[i]:
+                t.end = number
+        out += found[i] if i in real else partial(g)
     return out
 
 
-def label_end(g, number: int, n: int, video, before: list[Throw]) -> list[Throw]:
+def of_the_game(found: list[list[Throw]], n: int) -> list[int]:
+    """Which stretches of play are the game's ends. One long before or after
+    the rest and well short of an end is practice or another game, even with
+    enough throws for an end. found: the labelled throws, [] for a short stretch."""
+    real = [i for i, throws in enumerate(found) if throws]
+
+    def apart(i, before, after):
+        return len(found[i]) < 0.75 * n and found[after][0].t - found[before][-1].t > BREAK
+
+    while len(real) > 1 and apart(real[-1], real[-2], real[-1]):
+        real.pop()
+    while len(real) > 1 and apart(real[0], real[0], real[1]):
+        real.pop(0)
+    return real
+
+
+def label_end(g, n: int, video, before: list[Throw]) -> list[Throw]:
     best = solve(g, n, TERMS)
     if n == 10 and best[0].stones:
         i = min(best[0].stones)
@@ -79,7 +104,7 @@ def label_end(g, number: int, n: int, video, before: list[Throw]) -> list[Throw]
     out = []
     for i, stone in lab.stones.items():
         flags = [t.flag(g[i]) for t in TERMS if lab.costs[i][t.name] >= t.flag_at]
-        out.append(Throw(t=g[i].t, toward=g[i].toward, end=number, stone=stone, colour=lab.colour(i),
+        out.append(Throw(t=g[i].t, toward=g[i].toward, stone=stone, colour=lab.colour(i),
                          flag="; ".join(flags), check=check, evidence=g[i].evidence, extra=lab.costs[i]))
     return out
 
@@ -98,12 +123,11 @@ def end_check(stones: list[int], n: int, doubt: str = "") -> str:
     return "; ".join(why)
 
 
-def partial(g, number: int) -> list[Throw]:
+def partial(g) -> list[Throw]:
     """Practice, a partial end or the next draw: throws at least MIN_GAP apart,
-    counted but not labelled."""
+    without an end or a stone number."""
     out: list[Throw] = []
     for c in g:
         if not out or c.t - out[-1].t >= MIN_GAP:
-            out.append(Throw(t=c.t, toward=c.toward, end=number, stone=len(out) + 1, flag=PARTIAL,
-                             evidence=c.evidence))
+            out.append(Throw(t=c.t, toward=c.toward, flag=PARTIAL, evidence=c.evidence))
     return out

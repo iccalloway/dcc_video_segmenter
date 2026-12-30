@@ -67,7 +67,7 @@ computer.
     (one picture of every throw's delivery and result, to download) are under **More info**.
 
   **Throw analysis** (experimental), beside the video, shows the stones in play before and after
-  the chosen throw. Press **Analyze this throw**, **Analyze end** under the list, or **Analyze game**
+  the chosen throw. Press **Analyze Throw**, **Analyze End Throws** under the list, or **Analyze Game Throws**
   at the top for the whole game (a few seconds per throw; keep the page open. What's done is
   kept, and pressing it again carries on with the rest). The list then shows, for each throw, the zone it
   stopped in (or how it went out), and how many other stones moved and went out. The **Throw Analysis** switch
