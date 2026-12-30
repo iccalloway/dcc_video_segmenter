@@ -239,8 +239,6 @@ export function ShotDiagram({ shot, when, onWhen, children }: { shot: Shot; when
     ...crossed.map((o) => ({ colour: o.colour, thrown: o.thrown, move: move(o.i), from: o.from, to: o.at, room: R })),
     ...out.filter((o) => !o.at).map((o) => ({ colour: o.colour, thrown: o.thrown, move: move(o.i), from: o.from, room: 0 })),
   ];
-  const lost = out.filter((o) => !o.at);
-  const unseen = !shot.thrown_to?.short && !move(null)?.points.some((p) => p.hit === undefined);
   return (
     <div className="shot">
       <div className="shot-card">
@@ -270,12 +268,6 @@ export function ShotDiagram({ shot, when, onWhen, children }: { shot: Shot; when
         )}
       </div>
       {children}
-      {when === "after" && unseen && <p className="muted small">The thrown stone wasn't seen on its way, so its path is a guess.</p>}
-      {when === "after" && lost.length > 0 && (
-        <p className="muted small">
-          Went out, but not seen where: {lost.map((o) => (o.thrown ? `the thrown ${o.colour} stone` : `a ${o.colour} stone`)).join(", ")}
-        </p>
-      )}
     </div>
   );
 }
@@ -343,12 +335,13 @@ const OVER = { back: "past the back line", side: "over the side line", hog: "bac
 function outcome(shot: Shot): [string, string] {
   const to = shot.thrown_to;
   if (shot.thrown !== null) {
-    const n = zone(shot.after[shot.thrown].y, shot.hog);
+    const { y } = shot.after[shot.thrown], n = zone(y, shot.hog);
+    if (y > shot.hog - R) return ["Not Over\nHog Line", "came to rest not over the hog line, but is still in play"];      // it hit another
     return [String(n), `stopped in zone ${n}`];
   }
   if (to?.short) return ["Hogged", "was hogged, so it's out of play"];
   if (to?.burned) return ["Burned", "was burned"];
-  if (to?.over) return [{ back: "Back", side: "Side", hog: "Hog" }[to.over], `went out of play, ${OVER[to.over]}`];
+  if (to?.over) return [{ back: "Past\nBack Line", side: "Over\nSide Line", hog: "Back Over\nHog Line" }[to.over], `went out of play, ${OVER[to.over]}`];
   return ["Out", "went out of play"];
 }
 
@@ -371,6 +364,19 @@ export function describeFully(shot: Shot): string {
     }),
     burned && `${burned} other${burned > 1 ? "s were" : " was"} burned`];
   return `${first} ${others.filter(Boolean).join("; ")}. ${protectedOut(shot)}`.trim();
+}
+
+/** What the drawing has to guess or leave out. */
+export function notDrawn(shot: Shot): string[] {
+  const seen = shot.moves.find((m) => m.stone === null)?.points.some((p) => p.hit === undefined);
+  const lost = [
+    ...shot.gone.flatMap((i, k) => (shot.gone_to[k] ? [] : [`a ${shot.before[i].colour} stone`])),
+    ...(shot.thrown === null && !shot.thrown_to ? ["the thrown stone"] : []),
+  ];
+  return [
+    !shot.thrown_to?.short && !seen ? "The thrown stone's path is a guess: it wasn't seen on its way." : "",
+    lost.length ? `Went out, but not seen where: ${lost.join(", ")}.` : "",
+  ].filter(Boolean);
 }
 
 /** Says so if the throw took out stones it wasn't allowed to yet. */

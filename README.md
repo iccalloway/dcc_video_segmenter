@@ -57,7 +57,8 @@ computer.
   already processed are outlined in green.
 - **Games** lists processed games and how far each one's manual corrections are. Open one to see each end's throws in the teams' colours, with the
   team that has the hammer on the right and the other on the left, and to:
-  - watch each throw's clip, or jump to that moment in the full game;
+  - watch the game from any throw on. The timeline under the video shows when each one was thrown, in minutes since the
+    game's first throw; click anywhere on it to play from there. Without the full game video, each throw's clip plays instead;
   - see the score of each end on the scoreboard beside the video, and choose an end there to list its throws below it.
     An end's number has the colour of the team with the hammer. The scores are read from the club's
     scoreboard in the video, which takes a few seconds the first time. The last end often isn't put up

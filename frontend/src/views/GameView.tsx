@@ -10,10 +10,11 @@ import { Scoreboard } from "../components/Scoreboard";
 import { describeFully, summary } from "../components/ShotDiagram";
 import { PopOut } from "../components/PopOut";
 import { GuardRule, ShotNotes, ShotPanel } from "../components/ShotPanel";
+import { Timeline } from "../components/Timeline";
 import { useShots } from "../components/shots";
 import { fmtDraw, usePoll } from "../util";
 
-type Source = "clip" | "game";
+const LEAD = 5;                                    // s a throw is shown from before it's thrown, as in its clip
 
 const TEAM = { yellow: "Yellow", red: "Red", "": "Unknown" };
 
@@ -28,7 +29,8 @@ export function GameView({ id }: { id: string }) {
   });
   const job = jobs.byGame.get(id);
   const [current, setCurrent] = useState<Throw | null>(null);
-  const [source, setSource] = useState<Source>("clip");
+  const [started, setStarted] = useState(false);     // something is playing, or has
+  const goal = useRef<number | null>(null);          // where to play from once the video is ready
   const [stones, setStones] = useState(() => !hidden());
   const shots = useShots(id, game);
   const video = useRef<HTMLVideoElement>(null);
@@ -56,11 +58,6 @@ export function GameView({ id }: { id: string }) {
     setScores(null);
   }, [id]);
 
-  // stepping on into another end shows that end's throws
-  useEffect(() => {
-    if (current) setPicked(current.end);
-  }, [current]);
-
   // the last end's score can be an estimate from its last throw, so analyzing that again may change it
   const final = shots.results[playable.at(-1)?.clip ?? ""];
   useEffect(() => {
@@ -76,26 +73,57 @@ export function GameView({ id }: { id: string }) {
     setCurrent((c) => (c && !names.split(",").includes(c.clip) ? null : c));
   }, [names]);
 
-  // load the chosen throw into the player
+  // the full game video, or the throw's clip where there isn't one
+  const full = !!game?.has_game_video;
+  const starts = (r: Throw) => Math.max(0, parseFloat(r.time_s) - LEAD);
   useEffect(() => {
+    if (video.current && game && full) video.current.src = media.gameVideo(game.id);
+  }, [game?.id, full]);
+
+  /** Plays the game from a moment, once the video is ready. */
+  const playFrom = (t: number) => {
     const v = video.current;
-    if (!v || !current || !game) return;
-    if (source === "clip") {
-      // the time tells apart clips that swapped names in a correction
-      v.src = `${media.clip(game.id, current.clip)}?t=${current.time_s}`;
+    if (!v) return;
+    const waiting = goal.current !== null;
+    goal.current = t;
+    const go = () => {
+      if (goal.current !== null) v.currentTime = goal.current;
+      goal.current = null;
       v.play().catch(() => {});
-    } else {
-      const at = Math.max(0, parseFloat(current.time_s) - 5);
-      const url = media.gameVideo(game.id);
-      if (!v.src.endsWith(url)) v.src = url;
-      const seek = () => {
-        v.currentTime = at;
-        v.play().catch(() => {});
-      };
-      if (v.readyState >= 1) seek();
-      else v.addEventListener("loadedmetadata", seek, { once: true });
-    }
-  }, [current, source, game]);
+    };
+    if (v.readyState >= 1) go();
+    else if (!waiting) v.addEventListener("loadedmetadata", go, { once: true });
+    setStarted(true);
+  };
+  const play = (r: Throw) => {
+    if (!r.clip || !game) return;
+    setCurrent(r);
+    setPicked(r.end);            // stepping on into another end shows that end's throws
+    if (full) return playFrom(starts(r));
+    const v = video.current;
+    if (!v) return;
+    // the time tells apart clips that swapped names in a correction
+    v.src = `${media.clip(game.id, r.clip)}?t=${r.time_s}`;
+    v.play().catch(() => {});
+  };
+  /** The throw being played at a moment: the last one that had started. */
+  const during = (t: number) => playable.filter((r) => starts(r) <= t + 0.5).at(-1) ?? null;
+  const seek = (t: number) => {
+    const r = during(t);
+    if (!full) return play(r ?? playable[0]);
+    setCurrent(r);
+    if (r) setPicked(r.end);
+    playFrom(t);
+  };
+  // as the game plays on, the throw follows; the list does too, unless another end is being looked at
+  const follow = () => {
+    const v = video.current;
+    if (!v || !full || !started || v.seeking || goal.current !== null) return;
+    const r = during(v.currentTime);
+    if (r?.clip === current?.clip) return;
+    if (r && (!current || current.end === end)) setPicked(r.end);
+    setCurrent(r);
+  };
 
   // stepping through the throws keeps the current one in sight; only the list scrolls, not the page
   useEffect(() => {
@@ -109,7 +137,7 @@ export function GameView({ id }: { id: string }) {
   const step = (d: number) => {
     if (!playable.length) return;
     const i = current ? playable.findIndex((r) => r.clip === current.clip) : -1;
-    setCurrent(playable[Math.min(playable.length - 1, Math.max(0, i + d))]);
+    play(playable[Math.min(playable.length - 1, Math.max(0, i + d))]);
   };
 
   useEffect(() => {
@@ -150,7 +178,7 @@ export function GameView({ id }: { id: string }) {
         key={`${r.end}-${r.stone}-${r.time_s}`}
         className={`throw ${r.team || "none"}${current?.clip === r.clip && r.clip ? " playing" : ""}${r.clip ? "" : " noclip"}`}
         title={r.clip ? `Thrown at ${r.timestamp.replace(/\.\d+$/, "")} in the full game` : undefined}
-        onClick={() => r.clip && setCurrent(r)}
+        onClick={() => play(r)}
       >
         <span title={`${TEAM[r.team]} stone`}>S{r.stone}</span>
         <span className="marks">{warn && <span className="warn" title={warn}>⚠</span>}</span>
@@ -158,7 +186,7 @@ export function GameView({ id }: { id: string }) {
         {state ? <span className={`did ${failed ? "err-text" : "muted"}`} title={failed || undefined}>{state}</span>
           : did && sum && (
             <>
-              <span className={`num${/^\d/.test(sum.end) ? "" : " word"}`} title={describeFully(did)}>{sum.end}{did.sure ? "" : "?"}</span>
+              <span className={`num${/^\d/.test(sum.end) ? "" : sum.end.includes("\n") ? " word two" : " word"}`} title={describeFully(did)}>{sum.end}{did.sure ? "" : "?"}</span>
               <span className="num">{sum.moved || <i>–</i>}</span>
               <span className={`num${sum.early ? " err-text" : ""}`} title={sum.early ? "Includes a protected stone (free guard zone rule)" : undefined}>
                 {sum.out || <i>–</i>}{sum.early && "!"}
@@ -264,8 +292,8 @@ export function GameView({ id }: { id: string }) {
         </aside>
         <div className="video-panel">
           <div className="player">
-            <video ref={video} controls playsInline preload="metadata" />
-            {!current && <div className="player-empty">Select a throw to watch it</div>}
+            <video ref={video} controls playsInline preload="metadata" onTimeUpdate={follow} onPlay={() => setStarted(true)} />
+            {!current && !started && <div className="player-empty">Select a throw to watch it</div>}
           </div>
           <div className="player-bar">
             {/* only where the list, which marks the chosen throw, isn't beside the video or shows another end */}
@@ -274,23 +302,17 @@ export function GameView({ id }: { id: string }) {
               {current?.team && <span className={`swatch inline ${current.team}`} />}
               {current && <span className="at muted" title="When it was thrown, in the full game">{current.timestamp.replace(/\.\d+$/, "")}</span>}
             </span>
-            <div className="seg small" role="radiogroup" aria-label="Video">
-              <label><input type="radio" checked={source === "clip"} onChange={() => setSource("clip")} /> Clip</label>
-              <label>
-                <input type="radio" checked={source === "game"} disabled={!game.has_game_video}
-                  onChange={() => setSource("game")} /> Full game
-              </label>
-            </div>
             <button className="btn" onClick={() => step(-1)} title="Previous throw (←)">←</button>
             <button className="btn" onClick={() => step(1)} title="Next throw (→)">→</button>
+            {stones && shot && <ShotNotes shot={shot} gameId={game.id} />}
             <label className="switch" title="Show the stones in play beside the video">
               <input type="checkbox" role="switch" checked={stones} onChange={(e) => showStones(e.target.checked)} /> Throw Analysis
             </label>
           </div>
-          {stones && shot && <ShotNotes shot={shot} gameId={game.id} />}
         </div>
 
         {stones && <ShotPanel shots={shots} clip={current?.clip ?? ""} />}
+        <Timeline ends={ends} end={end} current={current} video={video} offset={full || !current ? 0 : starts(current)} onThrow={play} onSeek={seek} />
       </div>
       </div>
     </div>
