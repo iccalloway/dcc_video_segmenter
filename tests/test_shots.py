@@ -328,6 +328,23 @@ def test_someone_walking_past_a_stone_that_stopped_is_not_the_thrown_one():
     assert P._incoming([late], "red", 18.4, []) is None
 
 
+def test_stone_that_got_to_its_place_comes_before_a_sweeper():
+    down = lambda x, a, b, n: P.Track("red", list(range(150, 150 + n)), [(x, v) for v in np.linspace(a, b, n)])
+    sweeper, thrown = down(1.1, 17.9, 2.7, 30), down(-1, 11.3, -2.3, 29)       # the stone is only made out later on
+    assert P._incoming([sweeper, thrown], "red", 18, [], stone(0.2, -3)) is thrown
+    assert P._incoming([sweeper, thrown], "red", 18, []) is sweeper
+
+
+def test_stone_that_slides_out_of_the_picture_went_over_the_side():
+    straight = P.Track("yellow", list(range(200, 230)), [(6 + 0.004 * i, 17.5 - 0.2 * i) for i in range(30)])
+    out = P._exit(straight, 18, [], (-6.9, 6.4))
+    assert out["over"] == "side" and out["x"] > 7 and abs(out["y"] - 11.7) < 0.1 and out["dx"] > 0.7
+    assert P._exit(straight, 18, [])["over"] == "back"                          # the picture is wider than that
+    drifts = P.Track("red", straight.t, [(-5 - 0.03 * i, 15 - 0.2 * i) for i in range(30)])
+    out = P._exit(drifts, 18, [], (-6.4, 7.2))
+    assert out["over"] == "side" and out["y"] < 4 and out["dx"] < -0.7          # its drift tells where
+
+
 def test_a_gentle_tap_is_a_hit():
     bare = picture()
     house = S.find_house(bare)
@@ -405,6 +422,14 @@ def test_result_is_tied_to_the_neighbouring_throws():
     assert S.key(t, 1) == k
     t[2].t = 21.0
     assert S.key(t, 1) != k
+
+
+def test_clip_after_a_missing_throw_is_not_a_look_at_the_same_stones():
+    t = [Throw(t=10.0 * i, toward=TO, end=1, stone=n, colour="red") for i, n in enumerate((11, 12, 14))]
+    assert S._neighbours(t, 0) == (None, t[1])
+    assert S._neighbours(t, 1) == (t[0], None)                    # stone 13 lies there by then
+    t[2].stone = None
+    assert S._neighbours(t, 1) == (t[0], t[2])
 
 
 def test_stones_a_throw_may_not_take_out_yet():

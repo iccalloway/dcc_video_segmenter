@@ -158,13 +158,16 @@ def _incoming(ts: list[Track], colour: str, hog: float, before: list[S.Stone], r
     walking or sweeping beside it aren't, unless it ends where the thrown stone
     came to rest (`rest`, if known). What starts where a stone of its colour lay
     is that stone: a guard near the hog line that was hit. And a stone doesn't
-    come back up the sheet, so what starts beyond `rest` is someone walking, as is what turns up late."""
-    best = None
+    come back up the sheet, so what starts beyond `rest` is someone walking, as is
+    what turns up late. One that got to `rest` comes before any other: a sweeper
+    may be followed better than the stone."""
+    best = None                                  # (whether it got to `rest`, how far and straight it came), the track
     ts = [t for t in ts if t.t[0] < LATEST_S * FPS and (rest is None or t.p[0][1] > rest.y - 1)]
     ts = [t for t in ts if not any(s.colour == colour and np.hypot(s.x - t.p[0][0], s.y - t.p[0][1]) < 0.6 for s in before)]
     for t in ts:
         p = np.array(t.p)
-        if t.colour != colour or p[0, 1] < hog - 6 or p[0, 1] - p[:, 1].min() < 2:
+        got_there = rest is not None and np.hypot(rest.x - p[-1, 0], rest.y - p[-1, 1]) < 1.5 and p[0, 1] - p[-1, 1] > 5
+        if t.colour != colour or p[0, 1] < hog - (9 if got_there else 6) or p[0, 1] - p[:, 1].min() < 2:
             continue
         q = p[p[:, 1] > p[0, 1] - 5]
         if len(q) < 4 or np.ptp(q[:, 1]) < 1.5:
@@ -172,8 +175,8 @@ def _incoming(ts: list[Track], colour: str, hog: float, before: list[S.Stone], r
         slope, at = np.polyfit(q[:, 1], q[:, 0], 1)
         rough = float(np.abs(q[:, 0] - slope * q[:, 1] - at).mean())
         if abs(slope) < 0.25 and rough < 0.12:
-            score = (p[0, 1] - p[:, 1].min()) / (0.05 + rough)
-            best = max(best or (0, None), (score, t), key=lambda x: x[0])
+            score = got_there, (p[0, 1] - p[:, 1].min()) / (0.05 + rough)
+            best = max(best or (score, t), (score, t), key=lambda x: x[0])
     if best is None and rest is not None:        # a slow stone that curls a lot
         slow = [t for t in ts if t.colour == colour and t.p[0][1] > hog - 3 and t.length > MOVED_FT
                 and np.hypot(rest.x - t.p[-1][0], rest.y - t.p[-1][1]) < 0.5]
@@ -261,19 +264,26 @@ def _over(p, d, hog: float) -> str:
     return min(when, key=when.get) if when else min(left, key=left.get)
 
 
-def _exit(track: Track, hog: float, others: list[S.Stone]) -> dict | None:
+def _exit(track: Track, hog: float, others: list[S.Stone], view: tuple[float, float] = (-np.inf, np.inf)) -> dict | None:
     """Where a stone known to have gone out left play: its last point or, if it
-    was lost while moving, where it was heading. None if that can't be told."""
+    was lost while moving, where it was heading. None if that can't be told.
+    view: how far the picture reaches to the sides, which is short of the side lines."""
     p, v = np.array(track.p[-1]), track.heading()
     edge = p[1] < S.BACK_FT + 0.5 or abs(p[0]) > S.SIDE_FT - 1.2
+    lost, side = p, np.sign(p[0])
     if S.in_play(*p, hog) and not edge:
         if np.hypot(*v) < 0.03 or _near(p, others, 1.5):
             return None                          # stopped, or lost in a collision
         while S.in_play(*p, hog):
             p = p + v
     d = _unit(v) if np.hypot(*v) > 0.02 else np.array([0.0, -1.0 if p[1] < hog / 2 else 1.0])
+    over = _over(p, d, hog)
+    if over == "back" and lost[1] > S.BACK_FT + 3 and side * v[0] > -0.02 and min(lost[0] - view[0], view[1] - lost[0]) < 0.9:
+        over, p = "side", np.array([side * (S.SIDE_FT - S.STONE_FT), lost[1]])      # it left the picture there, and didn't come back into it
+    if over == "side":                           # most drift over it: point across the line, not along it
+        d = _unit(np.array([side * np.abs(d).max(), d[1]]))
     return {"x": round(float(p[0]), 2), "y": round(float(p[1]), 2), "dx": round(float(d[0]), 2), "dy": round(float(d[1]), 2),
-            "over": _over(p, d, hog)}
+            "over": over}
 
 
 def _burned(track: Track, frames: np.ndarray, bare: np.ndarray, house: S.House, hog: float,
@@ -544,10 +554,12 @@ def follow(frames: np.ndarray, bare: np.ndarray, house: S.House, hog: float, bef
       None for the thrown one) and `points`: where it was seen, every half
       second, and where it was when it hit another (`hit`, that one's index).
       t is in seconds from the clip's start."""
+    view = house.feet(0, 0)[0], house.feet(bare.shape[1], 0)[0]
+
     def leaves(track, others) -> tuple[Track, dict | None]:
         k = _burned(track, frames, bare, house, hog, others)
         if k is None:
-            return track, _exit(track, hog, others)
+            return track, _exit(track, hog, others, view)
         x, y = track.p[k - 1]
         return Track(track.colour, track.t[:k], track.p[:k]), {
             "x": round(float(x), 2), "y": round(float(y), 2), "dx": 0.0, "dy": 0.0, "burned": True}

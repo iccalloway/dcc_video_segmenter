@@ -564,10 +564,14 @@ def _brought(at, sheet: Path, throws, i: int, name: str, bare: np.ndarray, house
 
 
 def _neighbours(throws, i):
-    """The throws before and after throw i in its end, or None."""
+    """The throws before and after throw i in its end, or None. None after it
+    too if a throw is missing there: its stone lies there by the next one."""
     def ok(j):
         return 0 <= j < len(throws) and (throws[j].end, throws[j].toward) == (throws[i].end, throws[i].toward)
-    return (throws[i - 1] if ok(i - 1) else None), (throws[i + 1] if ok(i + 1) else None)
+    after = throws[i + 1] if ok(i + 1) else None
+    if after and after.stone and throws[i].stone and after.stone > throws[i].stone + 1:
+        after = None
+    return (throws[i - 1] if ok(i - 1) else None), after
 
 
 def key(throws, i) -> str:
