@@ -169,14 +169,19 @@ def _incoming(ts: list[Track], colour: str, hog: float, before: list[S.Stone], r
         got_there = rest is not None and np.hypot(rest.x - p[-1, 0], rest.y - p[-1, 1]) < 1.5 and p[0, 1] - p[-1, 1] > 5
         if t.colour != colour or p[0, 1] < hog - (9 if got_there else 6) or p[0, 1] - p[:, 1].min() < 2:
             continue
-        q = p[p[:, 1] > p[0, 1] - 5]
-        if len(q) < 4 or np.ptp(q[:, 1]) < 1.5:
-            continue
-        slope, at = np.polyfit(q[:, 1], q[:, 0], 1)
-        rough = float(np.abs(q[:, 0] - slope * q[:, 1] - at).mean())
-        if abs(slope) < 0.25 and rough < 0.12:
-            score = got_there, (p[0, 1] - p[:, 1].min()) / (0.05 + rough)
-            best = max(best or (score, t), (score, t), key=lambda x: x[0])
+        # one that hits a guard soon after the hog line turns there, so then only the way up to that counts,
+        # and it says half as much
+        soon = p[0, 1] > hog - 1.5 and p[0, 1] - p[:, 1].min() > 5
+        for ft in (5, 3) if soon else (5,):
+            q = p[p[:, 1] > p[0, 1] - ft]
+            if len(q) < 4 or np.ptp(q[:, 1]) < 1.5:
+                continue
+            slope, at = np.polyfit(q[:, 1], q[:, 0], 1)
+            rough = float(np.abs(q[:, 0] - slope * q[:, 1] - at).mean())
+            if abs(slope) < 0.25 and rough < 0.12:
+                score = got_there, (1 if ft == 5 else 0.5) * (p[0, 1] - p[:, 1].min()) / (0.05 + rough)
+                best = max(best or (score, t), (score, t), key=lambda x: x[0])
+                break
     if best is None and rest is not None:        # a slow stone that curls a lot
         slow = [t for t in ts if t.colour == colour and t.p[0][1] > hog - 3 and t.length > MOVED_FT
                 and np.hypot(rest.x - t.p[-1][0], rest.y - t.p[-1][1]) < 0.5]

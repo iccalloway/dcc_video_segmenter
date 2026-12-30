@@ -335,6 +335,16 @@ def test_stone_that_got_to_its_place_comes_before_a_sweeper():
     assert P._incoming([sweeper, thrown], "red", 18, []) is sweeper
 
 
+def test_stone_that_turns_at_a_guard_right_after_the_hog_line_is_the_thrown_one():
+    way = [(2 + 0.01 * i, 18.6 - 0.45 * i) for i in range(9)] + [(2.1 - 0.2 * i, 14.7 - 0.27 * i) for i in range(1, 21)]
+    thrown = P.Track("red", list(range(129, 129 + len(way))), way)
+    sweeper = P.Track("red", list(range(137, 154, 3)), [(5 - 0.08 * i, 16.1 - 0.78 * i) for i in range(6)])
+    assert P._incoming([sweeper, thrown], "red", 18.65, [], stone(-1.9, 9.2)) is thrown
+    assert P._incoming([thrown], "red", 18.65, []) is thrown
+    longer = P.Track("red", list(range(129, 159)), [(-4, 18.4 - 0.25 * i) for i in range(30)])
+    assert P._incoming([longer, thrown], "red", 18.65, [], stone(-3, 5)) is longer      # neither got there
+
+
 def test_stone_that_slides_out_of_the_picture_went_over_the_side():
     straight = P.Track("yellow", list(range(200, 230)), [(6 + 0.004 * i, 17.5 - 0.2 * i) for i in range(30)])
     out = P._exit(straight, 18, [], (-6.9, 6.4))
