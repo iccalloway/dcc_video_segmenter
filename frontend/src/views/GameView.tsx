@@ -31,6 +31,8 @@ export function GameView({ id }: { id: string }) {
   const shots = useShots(id, game);
   const video = useRef<HTMLVideoElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  const strip = useRef<HTMLElement>(null);
+  const [picked, setPicked] = useState("");          // the end whose throws are listed
 
   // practice / post-game throws have no clip and aren't part of the game
   const rows = useMemo(
@@ -44,9 +46,23 @@ export function GameView({ id }: { id: string }) {
     return [...m.entries()];
   }, [rows]);
 
+  const [end, rs] = ends.find(([e]) => e === picked) ?? ends[0] ?? ["", []];
+
   useEffect(() => {
     setCurrent(null);
+    setPicked("");
   }, [id]);
+
+  // stepping on into another end shows that end's throws
+  useEffect(() => {
+    if (current) setPicked(current.end);
+  }, [current]);
+
+  // where the ends don't all fit, the listed one stays in sight
+  useEffect(() => {
+    const box = strip.current, at = box?.querySelector<HTMLElement>("[aria-current]");
+    if (box && at) box.scrollLeft = at.offsetLeft - (box.clientWidth - at.offsetWidth) / 2;
+  }, [end]);
 
   // corrections were applied: the clip being watched may have a new name or be gone
   const names = (game?.rows ?? []).map((r) => r.clip).join();
@@ -79,10 +95,10 @@ export function GameView({ id }: { id: string }) {
   useEffect(() => {
     const box = list.current, at = box?.querySelector(".playing")?.getBoundingClientRect();
     if (!box || !at) return;
-    const { top, bottom } = box.getBoundingClientRect(), head = 64;   // the end's heading stays on top
+    const { top, bottom } = box.getBoundingClientRect(), head = 26;   // the heading stays on top
     if (at.top < top + head) box.scrollTop += at.top - top - head;
     else if (at.bottom > bottom) box.scrollTop += at.bottom - bottom;
-  }, [current]);
+  }, [current, end]);
 
   const step = (d: number) => {
     if (!playable.length) return;
@@ -109,8 +125,8 @@ export function GameView({ id }: { id: string }) {
     setStones(on);
     try { localStorage.setItem(HIDE, on ? "" : "1"); } catch { /* it's just not remembered */ }
   };
-  const todo = (end?: string) => playable
-    .filter((r) => (!end || r.end === end) && !shots.results[r.clip]).map((r) => r.clip);
+  const todo = (only?: string) => playable
+    .filter((r) => (!only || r.end === only) && !shots.results[r.clip]).map((r) => r.clip);
 
   const corrected = game.corrections?.state === "applied" && game.corrections.rows > 0;
 
@@ -132,7 +148,7 @@ export function GameView({ id }: { id: string }) {
       >
         <span title={`${TEAM[r.team]} stone`}>S{r.stone}</span>
         <span className="marks">{warn && <span className="warn" title={warn}>⚠</span>}</span>
-        <span className="t" title={r.timestamp}>{r.timestamp.replace(/\.\d+$/, "")}</span>
+        <span className="t">{r.timestamp.replace(/\.\d+$/, "")}</span>
         {state ? <span className={`did ${failed ? "err-text" : "muted"}`} title={failed || undefined}>{state}</span>
           : did && sum && (
             <>
@@ -151,63 +167,37 @@ export function GameView({ id }: { id: string }) {
     );
   };
 
+  const teams = sides(rs);
   return (
+    <>
+    <div className="ends-bar">
+      <nav className="ends" aria-label="Ends" ref={strip}>
+        {ends.map(([e, of]) => {
+          const { hammer } = sides(of);
+          return (
+            <button key={e} aria-current={e === end || undefined} onClick={() => setPicked(e)}
+              title={`${of.length} throw${of.length > 1 ? "s" : ""}${hammer && `, ${hammer} has the hammer`}${of[0].check && `. ${of[0].check}`}`}>
+              <span>End {e}</span>
+              <span className={`disc ${hammer || "none"}`} />
+            </button>
+          );
+        })}
+      </nav>
+      <div className="ends-tools">
+        {shots.busy && shots.total > 1 && (
+          <>
+            <span className="muted small">Analyzing {shots.total - shots.queue.length} of {shots.total}…</span>
+            <button className="link small" onClick={shots.stop}>Stop</button>
+          </>
+        )}
+        {stones && !(shots.busy && shots.total > 1) && todo().length > 0 && (
+          <button className="btn" disabled={shots.busy} onClick={() => shots.analyse(todo())}
+            title={`Analyze the ${todo().length} throws of the game that haven't been yet. Takes a few seconds each; keep this page open.`}>Analyze all</button>
+        )}
+        <a className="btn primary" href={media.exportZip(game.id)} title="Every clip of the game">Download all</a>
+      </div>
+    </div>
     <div className="game-page game-view">
-      <aside className="side" aria-label="Throws">
-        <div className="bar tight">
-          <b>Throws</b>
-          <span className="grow" />
-          {shots.busy && shots.total > 1 && (
-            <>
-              <span className="muted small">Analyzing {shots.total - shots.queue.length} of {shots.total}…</span>
-              <button className="link small" onClick={shots.stop}>Stop</button>
-            </>
-          )}
-          {stones && !(shots.busy && shots.total > 1) && todo().length > 0 && (
-            <button className="btn" disabled={shots.busy} onClick={() => shots.analyse(todo())}
-              title={`Analyze the ${todo().length} throws that haven't been yet. Takes a few seconds each; keep this page open.`}>Analyze all</button>
-          )}
-          <a className="btn primary" href={media.exportZip(game.id)}>Download all</a>
-        </div>
-        <div className="throws" ref={list}>
-          {ends.map(([end, rs]) => {
-            const teams = sides(rs);
-            return (
-            <div key={end}>
-              <div className="end-top">
-                <div className="end-head">
-                  <b>End {end}</b>
-                  <span className="muted">{rs.length} throws</span>
-                  {rs[0].check && <span className="note" title={rs[0].check}>⚠ {rs[0].check}</span>}
-                  <span className="grow" />
-                  {stones && todo(end).length > 0 && (
-                    <button className="link" disabled={shots.busy} onClick={() => shots.analyse(todo(end))}>Analyze throws</button>
-                  )}
-                </div>
-                <div className="pair sides">
-                  {(["first", "hammer"] as const).map((side) => (
-                    <div className={`side-head ${teams[side] || "none"}`} key={side}>
-                      <span className="team" title={`${TEAM[teams[side]]} stones`}>
-                        <span className="unseen">{TEAM[teams[side]]}</span>{side === "hammer" && <HammerIcon />}
-                      </span>
-                      <span className="num" title="The zone the thrown stone stopped in, or how it went out of play">Zone</span>
-                      <span className="num" title="Other stones that moved and are still in play">Moved</span>
-                      <span className="num" title="Other stones that went out of play">Out</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-              {lines(rs).map(({ first, hammer }) => (
-                <div className="pair" key={(first[0] ?? hammer[0]).time_s}>
-                  <div>{first.map((r) => row(r))}</div>
-                  <div>{hammer.map((r) => row(r))}</div>
-                </div>
-              ))}
-            </div>
-            );
-          })}
-        </div>
-      </aside>
       <div className="stage">
       <div className="bar">
         <a href="#games" className="back">← Games</a>
@@ -243,14 +233,48 @@ export function GameView({ id }: { id: string }) {
         </PopOut>
       </div>
       <div className="watch">
+        <aside className="end-list" aria-label={`Throws of end ${end}`}>
+          <div className="throws" ref={list}>
+            {rs.length > 0 && (
+              <>
+                <div className="end-top">
+                  <div className="pair sides">
+                    {(["first", "hammer"] as const).map((side) => (
+                      <div className={`side-head ${teams[side] || "none"}`} key={side}>
+                        <span className="team" title={`${TEAM[teams[side]]} stones`}><span className="name">{TEAM[teams[side]]}</span>{side === "hammer" && <HammerIcon />}</span>
+                        <span className="num" title="The zone the thrown stone stopped in, or how it went out of play">Zone</span>
+                        <span className="num" title="Other stones that moved and are still in play">Moved</span>
+                        <span className="num" title="Other stones that went out of play">Out</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                {lines(rs).map(({ first, hammer }) => (
+                  <div className="pair" key={(first[0] ?? hammer[0]).time_s}>
+                    <div>{first.map((r) => row(r))}</div>
+                    <div>{hammer.map((r) => row(r))}</div>
+                  </div>
+                ))}
+                {(rs[0].check || (stones && todo(end).length > 0)) && (
+                  <div className="end-foot">
+                    {rs[0].check && <span className="warn-text">⚠ {rs[0].check}</span>}
+                    {stones && todo(end).length > 0 && (
+                      <button className="link" disabled={shots.busy} onClick={() => shots.analyse(todo(end))}>Analyze throws</button>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </aside>
         <div>
           <div className="player">
             <video ref={video} controls playsInline preload="metadata" />
             {!current && <div className="player-empty">Select a throw to watch it</div>}
           </div>
           <div className="player-bar">
-            {/* only where the list, which marks the chosen throw, isn't beside the video */}
-            <span className="now">
+            {/* only where the list, which marks the chosen throw, isn't beside the video or shows another end */}
+            <span className={`now${current && current.end !== end ? " elsewhere" : ""}`}>
               {current ? `End ${current.end}, S${current.stone}` : ""}
               {current?.team && <span className={`swatch inline ${current.team}`} />}
               {current && <span className="at muted" title="When it was thrown, in the full game">{current.timestamp.replace(/\.\d+$/, "")}</span>}
@@ -275,5 +299,6 @@ export function GameView({ id }: { id: string }) {
       </div>
       </div>
     </div>
+    </>
   );
 }
