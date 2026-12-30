@@ -17,7 +17,7 @@ export default function App() {
   return (
     <>
       <header className="top">
-        <a className="brand" href="#streams">DCC Stream Segmenter</a>
+        <a className="brand" href="#streams">Detroit CC Stream Analyzer</a>
         <nav>
           <a href="#streams" className={tab === "streams" ? "active" : ""}>Streams</a>
           <a href="#games" className={tab === "games" ? "active" : ""}>Games</a>
