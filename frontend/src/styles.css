@@ -268,9 +268,9 @@ main:has(> .game-page), main:has(> .stream-page) { max-width: none; padding: 0; 
 .side .throws { flex: 1; min-height: 0; max-height: none; border: 0; border-radius: 0; }
 .stage { padding: 16px 24px 48px; max-width: 1700px; container-type: inline-size; }
 /* The drawing ends level with the video. With the page w wide, a gap of 20 and the drawing d wide, the video is
-   (w - 20 - d) * 9/16 tall, and the drawing d * 26.73/15.05 (see ShotDiagram) plus 38 for Before/After above it.
+   (w - 20 - d) * 9/16 tall, and the drawing d * 26.73/15.05 (see ShotDiagram) plus 42.5 for Before/After above it.
    Its place stays empty when it's switched off, so the video keeps its size. */
-.watch { display: grid; gap: 20px; align-items: start; --drawing: calc(((100cqi - 20px) * .5625 - 38px) / 2.3386); grid-template-columns: minmax(0, 1fr) var(--drawing); }
+.watch { display: grid; gap: 20px; align-items: start; --drawing: calc(((100cqi - 20px) * .5625 - 42.5px) / 2.3386); grid-template-columns: minmax(0, 1fr) var(--drawing); }
 .popout { position: relative; }
 .popout-panel { position: absolute; z-index: 4; top: calc(100% + 6px); right: 0; width: max-content; min-width: 230px; max-width: min(340px, 90vw);
   padding: 14px 16px; font-size: 13px;
@@ -284,13 +284,15 @@ main:has(> .game-page), main:has(> .stream-page) { max-width: none; padding: 0; 
 .more dl { align-items: center; display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0; }
 .more dt { color: var(--muted); }
 .more dd { margin: 0; overflow-wrap: anywhere; }
-.shot-tabs { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 30px; margin-bottom: 8px; white-space: nowrap; }
+.shot-tabs { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 44px; padding: 8px 12px 6px 8px; white-space: nowrap; }
 .counts, .counts > span { display: flex; align-items: center; gap: 4px; }
 .counts { gap: 8px; }
 .shot-links { margin: 8px 0 0; }
-.shot-tabs .seg { margin: 0; }
+.shot-tabs .seg { margin: 0; background: var(--panel); }
+/* the ice, with Before/After on it, above the back line so no stone is under them */
+.shot-card { background: #eef3f6; border: 1px solid #c3ced8; border-radius: var(--radius); overflow: hidden; }
 .sheet { width: 100%; display: block; }
-.shot-empty { display: grid; place-items: center; height: calc(var(--drawing) * 1.7761 + 38px); padding: 16px; text-align: center; color: var(--muted);
+.shot-empty { display: grid; place-items: center; height: calc(var(--drawing) * 1.7761 + 42.5px); padding: 16px; text-align: center; color: var(--muted);
   border: 1px dashed var(--line); border-radius: var(--radius); }
 /* two throws to a line: without the hammer on the left, with it on the right */
 .end-top { position: sticky; top: 0; z-index: 1; }
