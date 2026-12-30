@@ -261,10 +261,12 @@ main:has(> .label-page) { max-width: none; padding: 0; }
 /* the game page: the throws in a bar down the left side, the rest beside it */
 main:has(> .game-page), main:has(> .stream-page) { max-width: none; padding: 0; }
 /* the ends of the game, each in the colour of the team with the hammer; the list below has the chosen one's throws */
-.ends-bar { --ends: 62px; position: sticky; top: 52px; z-index: 3; height: var(--ends); padding: 0 24px; display: flex; align-items: center; gap: 16px;
-  background: var(--panel); border-bottom: 1px solid var(--line); }
+.game-bar { gap: 10px 16px; }
+@media (min-width: 1201px) { .game-bar .more { margin-left: -8px; } } /* with the buttons for the game; else it's at the right, where its panel fits */
+.game-name { line-height: 1.25; }
+.game-notes:empty { display: none; }
 .ends { position: relative; display: flex; min-width: 0; margin: 0 auto; overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
-.ends button { flex: none; min-width: 62px; padding: 5px 8px; display: grid; justify-items: center; gap: 3px; border: 0; border-radius: 7px; background: none;
+.ends button { flex: none; min-width: 54px; padding: 4px 6px; display: grid; justify-items: center; gap: 2px; border: 0; border-radius: 7px; background: none;
   color: var(--muted); font: inherit; font-size: 12.5px; line-height: 1.2; white-space: nowrap; cursor: pointer; }
 .ends button:hover { background: #eceef2; color: var(--ink); }
 .ends button[aria-current] { background: var(--panel); color: var(--ink); font-weight: 600; box-shadow: inset 0 0 0 2px var(--accent); }
@@ -313,8 +315,9 @@ main:has(> .game-page), main:has(> .stream-page) { max-width: none; padding: 0; 
 .end-list { max-height: calc((var(--rest) - var(--drawing)) * .5625); border: 1px solid var(--line); border-radius: var(--radius); display: flex; overflow: hidden; background: var(--panel); }
 .end-list .throws { flex: 1; min-width: 0; max-height: none; border: 0; border-radius: 0; }
 .end-top { position: sticky; top: 0; z-index: 1; }
-.end-foot { display: flex; align-items: baseline; gap: 12px; padding: 6px 8px; font-size: 12.5px; }
-.end-foot .link { flex: none; margin-left: auto; }
+.end-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px 8px; padding: 8px; }
+.end-foot .warn-text { flex-basis: 100%; font-size: 12.5px; }
+.end-foot .btn { padding: 4px 9px; font-size: 12.5px; }
 .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); border-bottom: 1px solid var(--line); }
 .pair:last-child { border-bottom: 0; }
 .pair > * { min-width: 0; }
@@ -371,10 +374,9 @@ main:has(> .game-page), main:has(> .stream-page) { max-width: none; padding: 0; 
   .end-list { order: 3; grid-column: 1 / -1; max-height: none; }
   .stage { padding: 16px; }
 }
-@media (max-width: 700px) { /* a phone: the buttons for the whole game go below the ends */
-  .ends-bar { position: static; height: auto; padding: 8px 16px; flex-wrap: wrap; gap: 8px; }
-  .ends { flex-basis: 100%; }
-  .ends-tools { margin-left: auto; }
+@media (max-width: 700px) { /* a phone: the ends on a line of their own */
+  .game-bar { gap: 10px 8px; }
+  .ends { flex-basis: 100%; margin: 0; }
 }
 @media (max-width: 900px) {
   .stream-page { grid-template-columns: minmax(0, 1fr); }

@@ -169,43 +169,39 @@ export function GameView({ id }: { id: string }) {
 
   const teams = sides(rs);
   return (
-    <>
-    <div className="ends-bar">
-      <nav className="ends" aria-label="Ends" ref={strip}>
-        {ends.map(([e, of]) => {
-          const { hammer } = sides(of);
-          return (
-            <button key={e} aria-current={e === end || undefined} onClick={() => setPicked(e)}
-              title={`${of.length} throw${of.length > 1 ? "s" : ""}${hammer && `, ${hammer} has the hammer`}${of[0].check && `. ${of[0].check}`}`}>
-              <span>End {e}</span>
-              <span className={`disc ${hammer || "none"}`} />
-            </button>
-          );
-        })}
-      </nav>
-      <div className="ends-tools">
-        {shots.busy && shots.total > 1 && (
-          <>
-            <span className="muted small">Analyzing {shots.total - shots.queue.length} of {shots.total}…</span>
-            <button className="link small" onClick={shots.stop}>Stop</button>
-          </>
-        )}
-        {stones && !(shots.busy && shots.total > 1) && todo().length > 0 && (
-          <button className="btn" disabled={shots.busy} onClick={() => shots.analyse(todo())}
-            title={`Analyze the ${todo().length} throws of the game that haven't been yet. Takes a few seconds each; keep this page open.`}>Analyze all</button>
-        )}
-        <a className="btn primary" href={media.exportZip(game.id)} title="Every clip of the game">Download all</a>
-      </div>
-    </div>
     <div className="game-page game-view">
       <div className="stage">
-      <div className="bar">
+      <div className="bar game-bar">
         <a href="#games" className="back">← Games</a>
-        <h1>{game.name}</h1>
-        <span className="muted">{fmtDraw(game.draw)} · Sheet {game.sheet}</span>
-        {/* these need attention, so they aren't tucked away */}
-        {!corrected && <CorrectionsNote game={game} reload={reload} />}
-        <RerunStatus job={job} />
+        <div className="game-name">
+          <h1>{game.name}</h1>
+          <span className="muted small">{fmtDraw(game.draw)} · Sheet {game.sheet}</span>
+        </div>
+        <nav className="ends" aria-label="Ends" ref={strip}>
+          {ends.map(([e, of]) => {
+            const { hammer } = sides(of);
+            return (
+              <button key={e} aria-current={e === end || undefined} onClick={() => setPicked(e)}
+                title={`${of.length} throw${of.length > 1 ? "s" : ""}${hammer && `, ${hammer} has the hammer`}${of[0].check && `. ${of[0].check}`}`}>
+                <span>End {e}</span>
+                <span className={`disc ${hammer || "none"}`} />
+              </button>
+            );
+          })}
+        </nav>
+        <div className="ends-tools">
+          {shots.busy && shots.total > 1 && (
+            <>
+              <span className="muted small">Analyzing {shots.total - shots.queue.length} of {shots.total}…</span>
+              <button className="link small" onClick={shots.stop}>Stop</button>
+            </>
+          )}
+          {stones && !(shots.busy && shots.total > 1) && todo().length > 0 && (
+            <button className="btn" disabled={shots.busy} onClick={() => shots.analyse(todo())}
+              title={`Analyze the ${todo().length} throws of the game that haven't been yet. Takes a few seconds each; keep this page open.`}>Analyze game</button>
+          )}
+          <a className="btn primary" href={media.exportZip(game.id)} title="Every clip of the game">Download game</a>
+        </div>
         <PopOut label="More info" className="more">
           <dl>
             <dt>Ends</dt><dd>{game.ends}</dd>
@@ -232,6 +228,11 @@ export function GameView({ id }: { id: string }) {
           )}
         </PopOut>
       </div>
+      {/* these need attention, so they aren't tucked away */}
+      <div className="bar game-notes">
+        {!corrected && <CorrectionsNote game={game} reload={reload} />}
+        <RerunStatus job={job} />
+      </div>
       <div className="watch">
         <aside className="end-list" aria-label={`Throws of end ${end}`}>
           <div className="throws" ref={list}>
@@ -255,14 +256,16 @@ export function GameView({ id }: { id: string }) {
                     <div>{hammer.map((r) => row(r))}</div>
                   </div>
                 ))}
-                {(rs[0].check || (stones && todo(end).length > 0)) && (
-                  <div className="end-foot">
-                    {rs[0].check && <span className="warn-text">⚠ {rs[0].check}</span>}
-                    {stones && todo(end).length > 0 && (
-                      <button className="link" disabled={shots.busy} onClick={() => shots.analyse(todo(end))}>Analyze throws</button>
-                    )}
-                  </div>
-                )}
+                <div className="end-foot">
+                  {rs[0].check && <span className="warn-text">⚠ {rs[0].check}</span>}
+                  {stones && todo(end).length > 0 && (
+                    <button className="btn" disabled={shots.busy} onClick={() => shots.analyse(todo(end))}
+                      title={`Analyze the ${todo(end).length} throws of end ${end} that haven't been yet`}>Analyze end</button>
+                  )}
+                  {rs.some((r) => r.clip) && (
+                    <a className="btn" href={media.exportZip(game.id, rs.flatMap((r) => r.clip || []))} title={`Every clip of end ${end}`}>Download end</a>
+                  )}
+                </div>
               </>
             )}
           </div>
@@ -299,6 +302,5 @@ export function GameView({ id }: { id: string }) {
       </div>
       </div>
     </div>
-    </>
   );
 }
