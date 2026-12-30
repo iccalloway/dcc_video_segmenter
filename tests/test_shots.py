@@ -456,3 +456,28 @@ def test_stones_a_throw_may_not_take_out_yet():
     assert not out(2, "four", y=6.4) and out(2, "four", y=6.55) == "close"
     assert out(3, "doubles", y=0, colour="red") and not out(4, "doubles")
     assert not out(1, "off") and not out(None, "four")
+
+
+def test_last_throw_hits_a_stone_whose_place_someone_passes_later():
+    bare = picture()
+    house = S.find_house(bare)
+    lay, pushed, thrown = (100, 220, RED), (130, 120, RED), (80, 200, YELLOW)
+    frames = np.stack([picture([lay])] * 20 + [picture([pushed, thrown])] * 14
+                      + [picture([pushed, thrown, lay])] + [picture([pushed, thrown])] * 3)
+    before, after = S.before_after(frames, bare, house, 18)
+    assert len(before) == 1 and sorted(s.colour for s in after) == ["red", "yellow"]
+
+
+def test_red_stone_that_hardly_shows_for_a_while_never_left():
+    bare = picture()
+    house = S.find_house(bare)
+    lay, thrown = (100, 220, RED), (80, 200, YELLOW)
+    frames = np.stack([picture([lay])] * 18 + [picture([thrown])] * 4 + [picture([lay, thrown])] * 12)
+    assert sorted(s.colour for s in S.before_after(frames, bare, house, 18)[1]) == ["red", "yellow"]
+
+
+def test_pushed_stone_first_seen_on_its_way_is_followed():
+    lay, end = S.Stone(2.2, 4.9, "red"), np.array([3.4, 1.8])
+    late = P.Track("red", list(range(237, 257)), [(2.9 + 0.025 * k, 2.95 - 0.06 * k) for k in range(20)])
+    beside = P.Track("red", list(range(350, 370)), [(4.1 - 0.035 * k, 3.7 - 0.1 * k) for k in range(20)])
+    assert P._nudged([late, beside], lay, end) == [late]

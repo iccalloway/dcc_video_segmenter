@@ -367,9 +367,15 @@ def _hit(ts: list[Track], stone: S.Stone, others: list[S.Stone]) -> list[Track]:
 
 
 def _nudged(ts: list[Track], stone: S.Stone, end: np.ndarray) -> list[Track]:
-    """Tracks of a stone that was only pushed a little, to a place that's known."""
+    """Tracks of a stone that was only pushed a little, to a place that's known.
+    It may have been seen only from somewhere on its way there."""
     at = np.array([stone.x, stone.y])
-    return [t for t in ts if t.colour == stone.colour and np.hypot(*(at - t.p[0])) < 0.4 and np.hypot(*(end - t.p[-1])) < 0.4]
+
+    def from_there(t: Track) -> bool:
+        step, way = np.array(t.p[0]) - at, end - at
+        along = float(step @ _unit(way))
+        return np.hypot(*step) < 0.4 or (t.length > 0.7 and 0 < along < np.hypot(*way) and np.hypot(*(step - along * _unit(way))) < 0.4)
+    return [t for t in ts if t.colour == stone.colour and np.hypot(*(end - t.p[-1])) < 0.4 and from_there(t)]
 
 
 def _but(ts: list[Track], one: Track | None) -> list[Track]:
