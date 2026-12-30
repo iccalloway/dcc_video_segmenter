@@ -312,7 +312,7 @@ export function GameView({ id }: { id: string }) {
         </div>
 
         {stones && <ShotPanel shots={shots} clip={current?.clip ?? ""} />}
-        <Timeline ends={ends} end={end} current={current} video={video} offset={full || !current ? 0 : starts(current)} onThrow={play} onSeek={seek} />
+        <Timeline ends={ends} end={end} current={current} video={video} offset={full || !current ? 0 : starts(current)} shots={shots.results} onThrow={play} onSeek={seek} />
       </div>
       </div>
     </div>

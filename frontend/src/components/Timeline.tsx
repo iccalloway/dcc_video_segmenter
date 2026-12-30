@@ -1,7 +1,8 @@
 import { RefObject, useEffect, useRef, useState } from "react";
-import { Throw } from "../api";
+import { Shot, Throw } from "../api";
 
 const at = (r: Throw) => parseFloat(r.time_s);
+const TYPICAL = 20;                                // s from the release until the stones lie still; 16 to 25 in the analyzed throws
 const DOTS = 760;                                  // px the throws of an end need; a phone scrolls them
 
 /** 754 → 12:34, 3754 → 1:02:34 */
@@ -11,9 +12,9 @@ const clock = (s: number) => {
 };
 
 /** The game's throws by when they were thrown: all of them, and below that the listed end's.
- *  offset: where in the game the player's video starts. */
-export function Timeline({ ends, end, current, video, offset, onThrow, onSeek }: {
-  ends: [string, Throw[]][]; end: string; current: Throw | null; video: RefObject<HTMLVideoElement | null>; offset: number;
+ *  offset: where in the game the player's video starts. shots: the analyzed throws, by clip. */
+export function Timeline({ ends, end, current, video, offset, shots, onThrow, onSeek }: {
+  ends: [string, Throw[]][]; end: string; current: Throw | null; video: RefObject<HTMLVideoElement | null>; offset: number; shots: Record<string, Shot>;
   onThrow: (r: Throw) => void; onSeek: (t: number) => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -43,14 +44,22 @@ export function Timeline({ ends, end, current, video, offset, onThrow, onSeek }:
   useEffect(() => {
     const s = strip.current, dot = s?.querySelector<HTMLElement>("[aria-current]");
     if (s) s.scrollLeft = dot ? dot.offsetLeft - s.clientWidth / 2 : 0;
-  }, [current, end]);
+  }, [current, end, width]);
 
-  const blocks = ends.map(([e, rs]) => ({ e, rs, from: at(rs[0]), to: at(rs[rs.length - 1]) }));
+  /** When the last stone a throw moved was seen moving, in seconds after the release. */
+  const seen = (r: Throw) => {
+    const last = Math.max(0, ...(shots[r.clip]?.moves ?? []).flatMap((m) => m.points.map((p) => p.t))) - Math.min(5, at(r));      // the clip starts 5 s before
+    return last > 5 ? last : null;
+  };
+  const lasts = (r: Throw) => seen(r) ?? TYPICAL;
+  const stop = (r: Throw) => at(r) + lasts(r);
+
+  const blocks = ends.map(([e, rs]) => ({ e, rs, from: at(rs[0]), to: stop(rs[rs.length - 1]) }));
   const chosen = blocks.find((b) => b.e === end);
   if (!chosen) return null;
   const whole = Math.max(length, blocks[blocks.length - 1].to + 60);
   const x = (t: number) => (100 * t) / whole;                                   // % of the upper line
-  const a = chosen.from - 15, b = chosen.to + 45;                               // the lower one shows the last stone stopping
+  const a = chosen.from - 15, b = chosen.to + 20;                               // the lower one shows the last stone stopping
   const X = (t: number) => 1.5 + (97 * (t - a)) / (b - a);
   const px = (percent: number, of = width) => (percent * of) / 100;
   const zero = blocks[0].from;                                                  // elapsed time counts from the game's first throw
@@ -82,13 +91,13 @@ export function Timeline({ ends, end, current, video, offset, onThrow, onSeek }:
           return (
             <button key={e} className="tl-end" aria-current={e === end || undefined}
               style={{ left: `${x(from)}%`, width: `${x(to) - x(from)}%` }}
-              title={`End ${e}: ${clock(from - zero)} to ${clock(to - zero)} into the game, ${min} min from the first throw to the last`}
+              title={`End ${e}: ${clock(from - zero)} to ${clock(to - zero)} into the game, ${min} min from the first throw until the last stopped`}
               onClick={(ev) => { if (ev.detail === 0) { ev.stopPropagation(); onThrow(rs[0]); } }}>
               <b>{e}</b>
             </button>
           );
         })}
-        {blocks.flatMap(({ rs }) => rs.map((r) => <i key={r.time_s} className={`tl-tick ${r.team || "none"}`} style={{ left: `${x(at(r))}%` }} />))}
+        {blocks.flatMap(({ rs }) => rs.map((r) => <i key={r.time_s} className={`tl-tick ${r.team || "none"}`} style={{ left: `${x(at(r))}%`, width: `${x(stop(r)) - x(at(r))}%` }} />))}
         {started && <i className="tl-now" style={{ left: `${x(now)}%` }} />}
       </div>
       <svg className="tl-zoom" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true">
@@ -101,9 +110,9 @@ export function Timeline({ ends, end, current, video, offset, onThrow, onSeek }:
         <i className="tl-line" />
         {started && now > a && <i className="tl-line seen" style={{ width: `${Math.min(97, X(now) - 1.5)}%` }} />}
         {chosen.rs.map((r, i) => {
-          const before = chosen.rs[i - 1], when = `S${r.stone}, thrown ${clock(at(r) - zero)} into the game${before ? `, ${clock(at(r) - at(before))} after S${before.stone}` : ""}`;
+          const before = chosen.rs[i - 1], when = `S${r.stone}, thrown ${clock(at(r) - zero)} into the game${before ? `, ${clock(at(r) - at(before))} after S${before.stone}` : ""}. ${seen(r) ? `The stones came to rest after ${Math.round(lasts(r))} s` : `Drawn ${TYPICAL} s long, as most are: not analyzed, or not seen stopping`}`;
           return (
-            <button key={r.time_s} className={`tl-throw ${r.team || "none"}`} style={{ left: `${X(at(r))}%` }} disabled={!r.clip}
+            <button key={r.time_s} className={`tl-throw ${r.team || "none"}`} style={{ left: `${X(at(r))}%`, width: `${X(stop(r)) - X(at(r))}%` }} disabled={!r.clip}
               aria-current={(!!r.clip && r.clip === current?.clip) || undefined} aria-label={`End ${end}, ${when}`}
               title={when} onClick={(e) => { e.stopPropagation(); onThrow(r); }}>
               <i /><span>S{r.stone}</span>
