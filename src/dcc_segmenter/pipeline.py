@@ -37,7 +37,8 @@ log = logging.getLogger(__name__)
 #   2  solver
 #   3  overhead slides
 #   4  slides overrule a house clear found too early
-METHOD = 4
+#   5  ends are numbered from 1; practice long after the game isn't one
+METHOD = 5
 ANALYSIS = "analysis.json"
 
 CSV_FIELDS = ["end", "stone", "team", "time_s", "timestamp", "direction", "clip", "check", "flag"]

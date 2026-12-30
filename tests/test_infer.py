@@ -2,10 +2,10 @@ import numpy as np
 
 from dcc_segmenter.infer.candidates import Candidate
 from dcc_segmenter.infer.ends import occ_segments
-from dcc_segmenter.infer.game import end_check
+from dcc_segmenter.infer.game import end_check, of_the_game
 from dcc_segmenter.infer.solver import MIN_GAP, OTHER, margin, solve
 from dcc_segmenter.infer.terms import TERMS
-from dcc_segmenter.model import Slide
+from dcc_segmenter.model import Slide, Throw
 
 
 def end(colours, votes=6, gap=45.0, **kw):
@@ -133,3 +133,13 @@ def test_stone_moved_without_a_slide_is_not_a_throw():
     walk = cand(0, "red", votes=7, slide=False)
     lab = solve([walk] + end(["red", "yellow"] * 8), 16, TERMS)[0]
     assert 0 not in lab.stones and len(lab.stones) == 16
+
+
+def test_practice_long_after_the_game_is_not_an_end():
+    def stretch(minute, n):
+        return [Throw(t=60 * minute + 50 * i, toward="to_window_end") for i in range(n)]
+    game = [stretch(12, 14), stretch(29, 15), stretch(45, 16)]
+    assert of_the_game([[], *game, [], stretch(85, 9)], 16) == [1, 2, 3]    # someone practising
+    assert of_the_game([stretch(-30, 9), *game], 16) == [1, 2, 3]           # the end of the draw before
+    assert of_the_game([*game, stretch(60, 9)], 16) == [0, 1, 2, 3]         # a last end that wasn't played out
+    assert of_the_game([*game, stretch(85, 16)], 16) == [0, 1, 2, 3]        # an end in between wasn't found

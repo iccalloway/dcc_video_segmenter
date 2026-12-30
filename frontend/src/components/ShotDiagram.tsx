@@ -13,14 +13,17 @@ const INK = { red: "#a3241c", yellow: "#a87900", grey: "#5b6670" };
 /** origin: where a stone lay before it was moved, with a dotted rim. */
 function Stone({ s, thrown, faded = 1, origin }: { s: Point & { colour: Colour }; thrown?: boolean; faded?: number; origin?: boolean }) {
   return (
-    <g transform={`translate(${s.x} ${s.y}) scale(${R / 10})`} opacity={faded}>
-      {origin
-        ? <circle r={9.6} fill="none" stroke="#1b1b1b" strokeWidth={2} strokeDasharray="3 3.03" />
-        : <circle r={10} fill="#4a4a4a" />}
-      <circle r={thrown ? 8.5 : 7.5} fill={FILL[s.colour]} />
-      {thrown
-        ? <path d={STAR} fill={s.colour === "yellow" ? "#2c2c2c" : "#fff"} />
-        : <rect x={-1.5} y={-5} width={3} height={10} rx={1.5} fill={s.colour === "yellow" ? "#4a4a4a" : "#fff"} />}
+    <g transform={`translate(${s.x} ${s.y}) scale(${R / 10})`}>
+      {faded < 1 && <circle r={10} fill="#f8fafb" />}{/* so the rings don't show through */}
+      <g opacity={faded}>
+        {origin
+          ? <circle r={9.6} fill="none" stroke="#1b1b1b" strokeWidth={2} strokeDasharray="3 3.03" />
+          : <circle r={10} fill="#4a4a4a" />}
+        <circle r={thrown ? 8.5 : 7.5} fill={FILL[s.colour]} />
+        {thrown
+          ? <path d={STAR} fill={s.colour === "yellow" ? "#2c2c2c" : "#fff"} />
+          : <rect x={-1.5} y={-5} width={3} height={10} rx={1.5} fill={s.colour === "yellow" ? "#4a4a4a" : "#fff"} />}
+      </g>
     </g>
   );
 }
@@ -181,7 +184,7 @@ function Zones({ hog }: { hog: number }) {
     <g aria-hidden="true">
       <path d={edges.map((y, i) => `M-7.5 ${y}${i < 3 ? "H7.5" : "h.6"}`).join("")} stroke="#8496a5" strokeWidth={0.04} strokeDasharray=".2 .2" />
       {all.slice(1).map((y, i) => (
-        <text key={i} x={-7.1} y={(all[i] + y) / 2} dy=".35em" textAnchor="middle" fontSize={0.75} fill="#5f7282">{i + 1}</text>
+        <text key={i} x={-6.9} y={(all[i] + y) / 2} dy=".35em" textAnchor="middle" fontSize={0.75} fill="#5f7282">{i + 1}</text>
       ))}
     </g>
   );
@@ -192,11 +195,12 @@ const BUTTON = 0.8;                                // as painted at the club, me
 function Sheet({ hog, label, children }: { hog: number; label: string; children: ReactNode }) {
   return (
     <svg className="sheet" viewBox={`-7.525 -7.125 15.05 ${bottom(hog) + 7.15}`} role="img" aria-label={label}>
-      <rect x={-7.5} y={-7.1} width={15} height={bottom(hog) + 7.1} rx={0.2} fill="#eef3f6" stroke="#8496a5" strokeWidth={0.05} />
-      <circle r={6} fill="#bccbd8" /><circle r={4} fill="#f8fafb" />
-      <circle r={2} fill="#bccbd8" /><circle r={BUTTON} fill="#f8fafb" />
-      <path d={`M0 -7.1V${bottom(hog)}M-7.5 0H7.5M-7.5 -6H7.5`} stroke="#8496a5" strokeWidth={0.04} />
-      <rect x={-7.5} y={hog} width={15} height={0.33} fill="#5f7282" />
+      <g stroke="#5f7282" strokeWidth={0.04}>
+        <circle r={6} fill="#5b9fc9" /><circle r={4} fill="#f8fafb" />
+        <circle r={2} fill="#df7674" /><circle r={BUTTON} fill="#f8fafb" />
+        <path d={`M0 -7.2V${bottom(hog) + 0.1}M-7.6 0H7.6M-7.6 -6H7.6`} />
+      </g>
+      <rect x={-7.6} y={hog} width={15.2} height={0.33} fill="#5f7282" />
       <Zones hog={hog} />
       {children}
     </svg>
@@ -239,30 +243,32 @@ export function ShotDiagram({ shot, when, onWhen, children }: { shot: Shot; when
   const unseen = !shot.thrown_to?.short && !move(null)?.points.some((p) => p.hit === undefined);
   return (
     <div className="shot">
-      <div className="shot-tabs">
-        <div className="seg small" role="radiogroup" aria-label="Show the stones">
-          <label><input type="radio" checked={when === "before"} onChange={() => onWhen("before")} /> Before</label>
-          <label><input type="radio" checked={when === "after"} onChange={() => onWhen("after")} /> After</label>
+      <div className="shot-card">
+        <div className="shot-tabs">
+          <div className="seg small" role="radiogroup" aria-label="Show the stones">
+            <label><input type="radio" checked={when === "before"} onChange={() => onWhen("before")} /> Before</label>
+            <label><input type="radio" checked={when === "after"} onChange={() => onWhen("after")} /> After</label>
+          </div>
+          <span className="counts small" role="img" aria-label={`In play: ${count(shot[when])}`} title={`In play: ${count(shot[when])}`}>
+            {(["red", "yellow"] as const).map((c) => (
+              <span key={c}><i className={`swatch ${c}`} /> {shot[when].filter((s) => s.colour === c).length}</span>
+            ))}
+          </span>
         </div>
-        <span className="counts small" role="img" aria-label={`In play: ${count(shot[when])}`} title={`In play: ${count(shot[when])}`}>
-          {(["red", "yellow"] as const).map((c) => (
-            <span key={c}><i className={`swatch ${c}`} /> {shot[when].filter((s) => s.colour === c).length}</span>
-          ))}
-        </span>
+        {when === "before" ? (
+          <Sheet hog={shot.hog} label={`Before: ${count(shot.before)}`}>
+            {shot.before.map((s, i) => <Stone key={i} s={s} />)}
+          </Sheet>
+        ) : (
+          <Sheet hog={shot.hog} label={`After: ${count(shot.after)}`}>
+            {trails.map((t, i) => <Trail key={`t${i}`} {...t} hog={shot.hog} />)}
+            {shot.after.map((s, i) => <Stone key={i} s={s} thrown={i === shot.thrown} />)}
+            {crossed.map((o, i) => <CrossedOut key={`b${i}`} {...o} />)}
+            {rings.map((o, i) => <OutOfFrame key={`o${i}`} {...o} />)}
+            {hits.map((h, i) => <Hit key={`h${i}`} {...h} />)}
+          </Sheet>
+        )}
       </div>
-      {when === "before" ? (
-        <Sheet hog={shot.hog} label={`Before: ${count(shot.before)}`}>
-          {shot.before.map((s, i) => <Stone key={i} s={s} />)}
-        </Sheet>
-      ) : (
-        <Sheet hog={shot.hog} label={`After: ${count(shot.after)}`}>
-          {trails.map((t, i) => <Trail key={`t${i}`} {...t} hog={shot.hog} />)}
-          {shot.after.map((s, i) => <Stone key={i} s={s} thrown={i === shot.thrown} />)}
-          {crossed.map((o, i) => <CrossedOut key={`b${i}`} {...o} />)}
-          {rings.map((o, i) => <OutOfFrame key={`o${i}`} {...o} />)}
-          {hits.map((h, i) => <Hit key={`h${i}`} {...h} />)}
-        </Sheet>
-      )}
       {children}
       {when === "after" && unseen && <p className="muted small">The thrown stone wasn't seen on its way, so its path is a guess.</p>}
       {when === "after" && lost.length > 0 && (

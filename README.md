@@ -58,16 +58,17 @@ computer.
 - **Games** lists processed games and how far each one's manual corrections are. Open one to see each end's throws in the teams' colours, with the
   team that has the hammer on the right and the other on the left, and to:
   - watch each throw's clip, or jump to that moment in the full game;
+  - choose an end at the top (its dot has the colour of the team with the hammer) to list its throws;
   - step through throws with ← / →;
-  - download one clip (the arrow at the end of its row), or all clips plus `throws.csv` as a zip;
+  - download one clip (the arrow at the end of its row), or all clips of an end or the game plus `throws.csv` as a zip;
   - **re-run** the detection on the video already downloaded. This replaces
     the clips and `throws.csv` (and the uploaded copy, if `upload` is set).
     Your manual corrections are kept. This, the YouTube link and the review sheet
     (one picture of every throw's delivery and result, to download) are under **More info**.
 
   **Throw analysis** (experimental), beside the video, shows the stones in play before and after
-  the chosen throw. Press **Analyze this throw**, **Analyze throws** for an end, or **Analyze all**
-  above the list for the whole game (a few seconds per throw; keep the page open. What's done is
+  the chosen throw. Press **Analyze Throw**, **Analyze End Throws** under the list, or **Analyze Game Throws**
+  at the top for the whole game (a few seconds per throw; keep the page open. What's done is
   kept, and pressing it again carries on with the rest). The list then shows, for each throw, the zone it
   stopped in (or how it went out), and how many other stones moved and went out. The **Throw Analysis** switch
   under the video hides the drawing. Point at **Legend**, or click it to keep it open, for what the marks mean.
