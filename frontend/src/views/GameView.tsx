@@ -210,11 +210,10 @@ export function GameView({ id }: { id: string }) {
             </PopOut>
           </div>
         </div>
-        <Scoreboard ends={ends} scores={scores} chosen={end} onChoose={setPicked} />
         <div className="ends-tools">
-          <a className="btn primary" href={media.exportZip(game.id)} title="Every clip of the game"><DownloadIcon /> <span>Download Game<span className="wide"> Throws</span></span></a>
           <AnalyzeButton shots={shots} by="game" clips={stones ? todo() : []}
             title={`Analyze the ${todo().length} throws of the game that haven't been yet. Takes a few seconds each; keep this page open.`}>Analyze Game<span className="wide"> Throws</span></AnalyzeButton>
+          <a className="btn primary" href={media.exportZip(game.id)} title="Every clip of the game"><DownloadIcon /> <span>Download Game<span className="wide"> Throws</span></span></a>
         </div>
       </div>
       {/* these need attention, so they aren't tucked away */}
@@ -224,6 +223,7 @@ export function GameView({ id }: { id: string }) {
       </div>
       <div className="watch">
         <aside className="end-side" aria-label={`Throws of end ${end}`}>
+          <Scoreboard ends={ends} scores={scores} chosen={end} onChoose={setPicked} />
           <div className="end-list">
           <div className="throws" ref={list}>
             {rs.length > 0 && (

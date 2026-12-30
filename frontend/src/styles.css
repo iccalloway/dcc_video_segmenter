@@ -264,7 +264,7 @@ main:has(> .game-page), main:has(> .stream-page) { max-width: none; padding: 0; 
 .game-name { position: relative; line-height: 1.25; }        /* the panel of More info starts at its left */
 .game-notes:empty { display: none; }
 /* the score, laid out like a championship scoreboard; an end's number is in the colour of the team with the hammer, and choosing it lists its throws */
-.scoreboard { --row: 23px; display: flex; min-width: 0; margin: 0 auto; border: 1px solid #14181f; border-radius: 6px; overflow: hidden; background: var(--panel);
+.scoreboard { --row: 23px; display: flex; min-width: 0; border: 1px solid #14181f; border-radius: 6px; overflow: hidden; background: var(--panel);
   font-size: 14px; font-variant-numeric: tabular-nums; box-shadow: 0 1px 3px rgba(20,24,31,.18); }
 .scoreboard > div:not(.ends), .scoreboard button { display: grid; grid-template-rows: var(--row) var(--row) var(--row); }
 .scoreboard > div > span, .scoreboard button > span { display: grid; place-items: center; }
@@ -272,13 +272,13 @@ main:has(> .game-page), main:has(> .stream-page) { max-width: none; padding: 0; 
 .scoreboard > div > span:first-child { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
 .scoreboard > div > span:last-child, .scoreboard button > span:last-child { border-top: 1px solid var(--line); }
 .scoreboard .names, .scoreboard .total { flex: none; }
-.scoreboard .names > span { padding: 0 12px; justify-items: start; font-weight: 600; }
+.scoreboard .names > span { padding: 0 8px; justify-items: start; font-weight: 600; }
 .scoreboard .names .red { background: var(--red); color: #fff; }
 .scoreboard .names .yellow { background: #f0bf1f; border: 0; }
-.scoreboard .total > span { min-width: 54px; padding: 0 8px; border-left: 1px solid var(--line); font-weight: 700; }
+.scoreboard .total > span { min-width: 50px; padding: 0 5px; border-left: 1px solid var(--line); font-weight: 700; }
 .scoreboard .total > span:first-child { border-left-color: #14181f; }
-.scoreboard .ends { position: relative; display: flex; min-width: 0; overflow-x: auto; scrollbar-width: none; }
-.scoreboard button { position: relative; flex: none; width: 36px; padding: 0; border: 0; background: none; color: #a3a9b4; font: inherit; cursor: pointer; }
+.scoreboard .ends { position: relative; flex: 1; display: flex; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.scoreboard button { position: relative; flex: 1 0 28px; padding: 0; border: 0; background: none; color: #a3a9b4; font: inherit; cursor: pointer; }
 .scoreboard button + button > span:not(:first-child) { border-left: 1px solid var(--line); }
 .scoreboard button .won { color: var(--ink); font-weight: 700; }
 .scoreboard button > span { grid-auto-flow: column; justify-content: center; }
@@ -290,8 +290,7 @@ main:has(> .game-page), main:has(> .stream-page) { max-width: none; padding: 0; 
 .scoreboard button[aria-current] > span:not(:first-child) { background: #e6edfd; }
 .scoreboard button[aria-current]::after { content: ""; position: absolute; inset: 0; border: 2px solid var(--accent); border-radius: 4px; pointer-events: none; }
 .scoreboard button:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; }
-.ends-tools { flex: none; display: grid; gap: 6px; }
-.ends-tools .btn { padding: 4px 12px; }
+.ends-tools { flex: none; margin-left: auto; display: flex; align-items: center; gap: 8px; }
 .side { position: sticky; top: 52px; height: calc(100vh - 52px); display: flex; flex-direction: column;
   background: var(--panel); border-right: 1px solid var(--line); }
 .side > .bar { margin: 0; padding: 4px 10px; border-bottom: 1px solid var(--line); }
@@ -331,8 +330,8 @@ main:has(> .game-page), main:has(> .stream-page) { max-width: none; padding: 0; 
 .shot-empty { display: grid; place-items: center; height: calc(var(--drawing) * 1.7761 + 42.5px); padding: 16px; text-align: center; color: var(--muted);
   border: 1px dashed var(--line); border-radius: var(--radius); }
 /* the throws of an end, two to a line: without the hammer on the left, with it on the right */
-.end-side { height: calc((var(--rest) - var(--drawing)) * .5625); display: grid; align-content: center; } /* as high as the video, with the list in the middle */
-.end-list { max-height: calc((var(--rest) - var(--drawing)) * .5625); border: 1px solid var(--line); border-radius: var(--radius); display: flex; overflow: hidden; background: var(--panel); }
+.end-side { min-height: calc((var(--rest) - var(--drawing)) * .5625); display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-content: center; } /* beside the middle of the video */
+.end-list { border: 1px solid var(--line); border-radius: var(--radius); display: flex; overflow: hidden; background: var(--panel); }
 .end-list .throws { flex: 1; min-width: 0; max-height: none; border: 0; border-radius: 0; }
 .end-top { position: sticky; top: 0; z-index: 1; }
 .analyzing { display: inline-flex; align-items: center; gap: 8px; padding: 4px 0; color: var(--muted); font-size: 13px; white-space: nowrap; }
@@ -392,16 +391,13 @@ button.link:has(svg) { display: inline-flex; align-items: center; gap: 4px; }
 @media (max-width: 560px) { .game-view .now { flex-basis: 100%; } } /* a phone: the buttons stay on one line */
 @media (max-width: 1200px) {
   .watch { --rest: calc(100cqi - 20px); grid-template-columns: minmax(0, 1fr) var(--drawing); }
-  .end-side { order: 3; grid-column: 1 / -1; height: auto; }
-  .end-list { max-height: none; }
+  .end-side { order: 3; grid-column: 1 / -1; min-height: 0; }
   .stage { padding: 16px; }
 }
-@media (max-width: 700px) { /* a phone: the ends on a line of their own */
+@media (max-width: 700px) { /* a phone */
   .game-bar { gap: 10px 8px; }
-  .ends-tools { grid-auto-flow: column; }
+  .ends-tools { margin-left: 0; }
   .game-bar .wide { display: none; }
-  .scoreboard { flex: 1 0 100%; margin: 0; }
-  .scoreboard .ends { flex: 1; }
 }
 @media (max-width: 900px) {
   .stream-page { grid-template-columns: minmax(0, 1fr); }

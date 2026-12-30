@@ -58,7 +58,7 @@ computer.
 - **Games** lists processed games and how far each one's manual corrections are. Open one to see each end's throws in the teams' colours, with the
   team that has the hammer on the right and the other on the left, and to:
   - watch each throw's clip, or jump to that moment in the full game;
-  - see the score of each end on the scoreboard at the top, and choose an end there to list its throws.
+  - see the score of each end on the scoreboard beside the video, and choose an end there to list its throws below it.
     An end's number has the colour of the team with the hammer. The scores are read from the club's
     scoreboard in the video, which takes a few seconds the first time. The last end often isn't put up
     there: then its score is estimated from where the stones lie, and has a question mark;
