@@ -264,8 +264,7 @@ main:has(> .game-page), main:has(> .stream-page) { max-width: none; padding: 0; 
 .game-name { position: relative; line-height: 1.25; }        /* the panel of More info starts at its left */
 .game-notes:empty { display: none; }
 /* the score, laid out like a championship scoreboard; an end's number is in the colour of the team with the hammer, and choosing it lists its throws */
-.scoreboard { --row: 23px; display: flex; min-width: 0; border: 1px solid #14181f; border-radius: 6px; overflow: hidden; background: var(--panel);
-  font-size: 14px; font-variant-numeric: tabular-nums; box-shadow: 0 1px 3px rgba(20,24,31,.18); }
+.scoreboard { --row: 23px; flex: none; display: flex; overflow: hidden; font-size: 14px; font-variant-numeric: tabular-nums; }
 .scoreboard > div:not(.ends), .scoreboard button { display: grid; grid-template-rows: var(--row) var(--row) var(--row); }
 .scoreboard > div > span, .scoreboard button > span { display: grid; place-items: center; }
 .scoreboard > div > span:first-child, .scoreboard button > span:first-child { background: #14181f; color: #fff; }
@@ -302,7 +301,7 @@ main:has(> .game-page), main:has(> .stream-page) { max-width: none; padding: 0; 
    the video is (w - l - 40 - d) * 9/16 tall, and the drawing d * 26.73/15.05 (see ShotDiagram) plus 42.5 for Before/After above it.
    The drawing's place stays empty when it's switched off, so the video keeps its size. */
 .watch { --list: 360px; --rest: calc(100cqi - var(--list) - 40px); --drawing: calc((var(--rest) * .5625 - 42.5px) / 2.3386);
-  display: grid; gap: 20px; align-items: start; grid-template-columns: var(--list) minmax(0, 1fr) var(--drawing); }
+  display: grid; gap: 20px; grid-template-columns: var(--list) minmax(0, 1fr) var(--drawing); }
 .popout { position: relative; }
 .popout-panel { position: absolute; z-index: 4; top: calc(100% + 6px); right: 0; width: max-content; min-width: 230px; max-width: min(340px, 90vw);
   padding: 14px 16px; font-size: 13px;
@@ -319,24 +318,32 @@ main:has(> .game-page), main:has(> .stream-page) { max-width: none; padding: 0; 
 .shot-tabs { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 44px; padding: 8px 12px 6px 8px; white-space: nowrap; }
 .counts, .counts > span { display: flex; align-items: center; gap: 4px; }
 .counts { gap: 8px; }
-.shot-links { margin: 8px 0 0; }
+.bar.shot-links { min-height: 50px; margin: 0; padding: 0 12px; }
 .shot-links { container-type: inline-size; }              /* not the panel: .shot-empty's height is measured from the page */
 @container (max-width: 300px) { .shot-links .status { display: none; } } /* no room beside the links */
-@container (max-width: 210px) { .shot-links .link { font-size: 12.5px; } .shot-links > button { margin-left: -4px; } .shot-links > button svg { display: none; } }
+@container (max-width: 210px) { .shot-links .wide { display: none; } .shot-links .link { font-size: 12.5px; } .shot-links > button { margin-left: 4px; } .shot-links > button svg { display: none; } }
 .shot-tabs .seg { margin: 0; background: var(--panel); }
 /* the ice, with Before/After on it, above the back line so no stone is under them */
 .shot-card { background: #eef3f6; border: 1px solid #c3ced8; border-radius: var(--radius); overflow: hidden; }
 .sheet { width: 100%; display: block; }
 .shot-empty { display: grid; place-items: center; height: calc(var(--drawing) * 1.7761 + 42.5px); padding: 16px; text-align: center; color: var(--muted);
-  border: 1px dashed var(--line); border-radius: var(--radius); }
+  border-bottom: 1px solid var(--line); }
 /* the throws of an end, two to a line: without the hammer on the left, with it on the right */
-.end-side { min-height: calc((var(--rest) - var(--drawing)) * .5625); display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-content: center; } /* beside the middle of the video */
-.end-list { border: 1px solid var(--line); border-radius: var(--radius); display: flex; overflow: hidden; background: var(--panel); }
-.end-list .throws { flex: 1; min-width: 0; max-height: none; border: 0; border-radius: 0; }
+.end-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+/* the panels end level, each with its own controls in a strip along the bottom */
+.end-side > *, .video-panel, .shot-panel { border: 1px solid #d5dae2; border-radius: 10px; background: var(--panel); box-shadow: 0 1px 3px rgba(20,30,50,.07); }
+.video-panel, .shot-panel { min-width: 0; }
+.video-panel .player { border-radius: 9px 9px 0 0; }
+.video-panel .player-bar { min-height: 50px; margin: 0; padding: 6px 12px; }
+.shot-panel .shot-card { border-width: 0 0 1px; border-radius: 9px 9px 0 0; }
+.shot-panel .notice { margin: 0 12px 12px; }
+.end-list { flex: 1; display: flex; overflow: hidden; }
+.end-list .throws { flex: 1; min-width: 0; max-height: none; border: 0; border-radius: 0; display: flex; flex-direction: column; }
+.end-list .pair:not(.sides) { flex: 1 0 auto; max-height: 56px; }        /* the throws share the height */
 .end-top { position: sticky; top: 0; z-index: 1; }
 .analyzing { display: inline-flex; align-items: center; gap: 8px; padding: 4px 0; color: var(--muted); font-size: 13px; white-space: nowrap; }
 button.link:has(svg) { display: inline-flex; align-items: center; gap: 4px; }
-.end-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px 8px; padding: 8px; }
+.end-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 8px; min-height: 50px; margin-top: auto; padding: 8px 12px; border-top: 1px solid var(--line); }
 .end-foot .warn-text { flex-basis: 100%; font-size: 12.5px; }
 .end-foot .btn { padding: 4px 9px; font-size: 12.5px; }
 .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); border-bottom: 1px solid var(--line); }
@@ -373,7 +380,7 @@ button.link:has(svg) { display: inline-flex; align-items: center; gap: 4px; }
 .get:hover { color: var(--accent); background: var(--panel); }
 @media (max-width: 1599px) { .side-head .name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } } /* the colour says it */
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.shot-notes { margin: 0 0 14px; padding: 0; list-style: none; }
+.shot-notes { margin: 0; padding: 8px 12px; border-top: 1px solid var(--line); list-style: none; }
 @media (min-width: 821px) and (max-width: 1500px) {
   .shot-tabs { padding: 8px 8px 6px; }
   .shot-tabs .seg label { padding: 2px 6px; }
@@ -391,7 +398,7 @@ button.link:has(svg) { display: inline-flex; align-items: center; gap: 4px; }
 @media (max-width: 560px) { .game-view .now { flex-basis: 100%; } } /* a phone: the buttons stay on one line */
 @media (max-width: 1200px) {
   .watch { --rest: calc(100cqi - 20px); grid-template-columns: minmax(0, 1fr) var(--drawing); }
-  .end-side { order: 3; grid-column: 1 / -1; min-height: 0; }
+  .end-side { order: 3; grid-column: 1 / -1; }
   .stage { padding: 16px; }
 }
 @media (max-width: 700px) { /* a phone */

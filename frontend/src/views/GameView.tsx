@@ -262,7 +262,7 @@ export function GameView({ id }: { id: string }) {
           </div>
           </div>
         </aside>
-        <div>
+        <div className="video-panel">
           <div className="player">
             <video ref={video} controls playsInline preload="metadata" />
             {!current && <div className="player-empty">Select a throw to watch it</div>}

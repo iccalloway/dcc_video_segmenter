@@ -17,7 +17,7 @@ export function ShotPanel({ shots, clip }: { shots: ShotResults; clip: string })
       {shot && (
         <>
           <PopOut label="Legend" className="legend-out" link hover><ShotLegend guards={shots.rule !== "off"} /></PopOut>
-          <AnalyzeButton shots={shots} by={`throw ${clip}`} clips={[clip]} className="link small">Re-Analyze Throw</AnalyzeButton>
+          <AnalyzeButton shots={shots} by={`throw ${clip}`} clips={[clip]} className="link small">Re-Analyze<span className="wide"> Throw</span></AnalyzeButton>
         </>
       )}
     </div>
