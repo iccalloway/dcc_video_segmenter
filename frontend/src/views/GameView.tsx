@@ -11,15 +11,18 @@ import { Scoreboard } from "../components/Scoreboard";
 import { describeFully, summary } from "../components/ShotDiagram";
 import { PopOut } from "../components/PopOut";
 import { GuardRule, ShotNotes, ShotPanel } from "../components/ShotPanel";
-import { clock, starts, Timeline } from "../components/Timeline";
+import { clock, over, starts, Timeline } from "../components/Timeline";
 import { useShots } from "../components/shots";
 import { fmtDraw, usePoll } from "../util";
 
 
 const TEAM = { yellow: "Yellow", red: "Red", "": "Unknown" };
 
+const AUTO_STOP = "auto-stop";                     // also this browser's
 const HIDE = "hide-stones";                        // this browser's choice, for every game
 const hidden = () => { try { return localStorage.getItem(HIDE) === "1"; } catch { return false; } };
+
+type Part = { of: "throw" | "end"; from: number; to: number };
 
 export function GameView({ id }: { id: string }) {
   const { data: game, error, reload } = usePoll(() => api.game(id), 0);
@@ -30,6 +33,8 @@ export function GameView({ id }: { id: string }) {
   const job = jobs.byGame.get(id);
   const [current, setCurrent] = useState<Throw | null>(null);
   const [started, setStarted] = useState(false);     // something is playing, or has
+  const [autoStop, setAutoStop] = useState(() => { try { return !!localStorage.getItem(AUTO_STOP); } catch { return false; } });
+  const part = useRef<Part | null>(null);            // what was chosen to be played, for stopping after it
   const goal = useRef<number | null>(null);          // where to play from once the video is ready
   const [stones, setStones] = useState(() => !hidden());
   const shots = useShots(id, game);
@@ -82,7 +87,7 @@ export function GameView({ id }: { id: string }) {
   }, [game?.id, full]);
 
   /** Plays the game from a moment, once the video is ready. */
-  const playFrom = (t: number) => {
+  const playFrom = (t: number, paused = false) => {
     const v = video.current;
     if (!v) return;
     const waiting = goal.current !== null;
@@ -90,17 +95,37 @@ export function GameView({ id }: { id: string }) {
     const go = () => {
       if (goal.current !== null) v.currentTime = goal.current;
       goal.current = null;
-      v.play().catch(() => {});
+      if (!paused) v.play().catch(() => {});
     };
     if (v.readyState >= 1) go();
     else if (!waiting) v.addEventListener("loadedmetadata", go, { once: true });
     setStarted(true);
   };
+  const isOver = (r: Throw) => {
+    const next = playable[playable.indexOf(r) + 1];
+    return Math.min(over(r, shots.results), next ? starts(next) - 0.3 : Infinity);
+  };
+  /** The throw or end that's on at a moment, or the next one. */
+  const partAt = (of: Part["of"], t: number): Part | null => {
+    const parts = of === "throw" ? playable.map((r) => [r, r]) : ends.map(([, rs]) => [rs[0], rs[rs.length - 1]]);
+    const [first, last] = parts.find(([, last]) => isOver(last) > t + 0.3) ?? [];
+    return first && last ? { of, from: Math.min(t, starts(first)), to: isOver(last) } : null;
+  };
+  /** Keeps to the chosen part: playing past it stops, or goes on to the next one if that's what's wanted. */
+  const keepTo = (v: HTMLVideoElement, playing: boolean) => {
+    const p = part.current, t = v.currentTime;
+    if (!full || goal.current !== null || v.seeking || (p && t >= p.from - 0.5 && t < p.to)) return;
+    if (p && playing && autoStop && t >= p.to) return v.pause();
+    part.current = partAt(p?.of ?? "throw", t);
+  };
   const play = (r: Throw) => {
     if (!r.clip || !game) return;
     setCurrent(r);
     setPicked(r.end);            // stepping on into another end shows that end's throws
-    if (full) return playFrom(starts(r));
+    if (full) {
+      part.current = { of: "throw", from: starts(r), to: isOver(r) };
+      return playFrom(starts(r));
+    }
     const v = video.current;
     if (!v) return;
     // the time tells apart clips that swapped names in a correction
@@ -114,7 +139,21 @@ export function GameView({ id }: { id: string }) {
     if (!full) return play(r ?? playable[0]);
     setCurrent(r);
     if (r) setPicked(r.end);
+    part.current = partAt("end", t);
     playFrom(t);
+  };
+  /** Lists an end's throws. With Auto-Stop on, the video goes to its start as well, ready to play just that end. */
+  const choose = (e: string) => {
+    setPicked(e);
+    const first = ends.find(([x]) => x === e)?.[1].find((r) => r.clip);
+    if (!autoStop || !full || !first) return;
+    setCurrent(first);
+    part.current = partAt("end", starts(first));
+    playFrom(starts(first), video.current?.paused ?? true);
+  };
+  const stopAfter = (on: boolean) => {
+    setAutoStop(on);
+    try { localStorage.setItem(AUTO_STOP, on ? "1" : ""); } catch { /* it's just not remembered */ }
   };
   // as the game plays on, the throw follows; the list does too, unless another end is being looked at
   const follow = () => {
@@ -256,7 +295,7 @@ export function GameView({ id }: { id: string }) {
       </div>
       <div className="watch">
         <aside className="end-side" aria-label={`Throws of End ${end}`}>
-          <Scoreboard ends={ends} scores={scores} chosen={end} onChoose={setPicked} />
+          <Scoreboard ends={ends} scores={scores} chosen={end} onChoose={choose} />
           <div className="end-list">
           <div className="throws" ref={list}>
             {rs.length > 0 && (
@@ -294,7 +333,10 @@ export function GameView({ id }: { id: string }) {
         </aside>
         <div className="video-panel">
           <div className="player">
-            <video ref={video} controls playsInline preload="metadata" onTimeUpdate={follow} onPlay={() => setStarted(true)} />
+            <video ref={video} controls playsInline preload="metadata"
+              onTimeUpdate={(e) => { keepTo(e.currentTarget, !e.currentTarget.paused); follow(); }}
+              onSeeked={(e) => keepTo(e.currentTarget, false)}
+              onPlay={(e) => { setStarted(true); keepTo(e.currentTarget, false); }} />
             {!current && !started && <div className="player-empty">Select a throw to watch it</div>}
           </div>
           <div className="player-bar">
@@ -307,6 +349,11 @@ export function GameView({ id }: { id: string }) {
             <button className="btn" onClick={() => step(-1)} title="Previous throw (←)">←</button>
             <button className="btn" onClick={() => step(1)} title="Next throw (→)">→</button>
             {stones && shot && <ShotNotes shot={shot} gameId={game.id} />}
+            {full && (
+              <label className="switch" title="Stop at the end of the chosen throw, or of the chosen end, instead of playing on">
+                <input type="checkbox" role="switch" checked={autoStop} onChange={(e) => stopAfter(e.target.checked)} /> Auto-Stop
+              </label>
+            )}
             <label className="switch" title="Show the stones in play beside the video">
               <input type="checkbox" role="switch" checked={stones} onChange={(e) => showStones(e.target.checked)} /> Throw Analysis
             </label>

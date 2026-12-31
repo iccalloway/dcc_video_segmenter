@@ -8,6 +8,16 @@ const DOTS = 760;                                  // px the throws of an end ne
 /** When a throw's delivery starts, in seconds into the full video. */
 export const starts = (r: Throw) => Math.max(0, parseFloat(r.time_s) - LEAD);
 
+/** How long after its start the last stone a throw moved was seen moving, if the throw is analyzed and that was seen. */
+const seen = (r: Throw, shots: Record<string, Shot>) => {
+  const last = Math.max(0, ...(shots[r.clip]?.moves ?? []).flatMap((m) => m.points.map((p) => p.t)));      // in the clip, which starts with the delivery
+  return last > 2 * LEAD ? last : null;
+};
+
+/** When there's nothing more to see of a throw. A bit after its block on the timeline, so no stone is cut off
+ *  that's still creeping or, if the throw isn't analyzed, that took longer than most. */
+export const over = (r: Throw, shots: Record<string, Shot>) => starts(r) + (seen(r, shots) ?? TYPICAL + 5) + 1.5;
+
 /** 754 → 12:34, 3754 → 62:34: minutes, as on the timeline */
 export const clock = (s: number) => {
   const t = Math.round(s);
@@ -49,12 +59,7 @@ export function Timeline({ ends, end, current, video, offset, shots, onThrow, on
     if (s) s.scrollLeft = dot ? dot.offsetLeft - s.clientWidth / 2 : 0;
   }, [current, end, width]);
 
-  /** How long until the last stone a throw moved was seen moving. */
-  const seen = (r: Throw) => {
-    const last = Math.max(0, ...(shots[r.clip]?.moves ?? []).flatMap((m) => m.points.map((p) => p.t)));      // in the clip, which starts with the delivery
-    return last > 2 * LEAD ? last : null;
-  };
-  const stop = (r: Throw) => starts(r) + (seen(r) ?? TYPICAL);
+  const stop = (r: Throw) => starts(r) + (seen(r, shots) ?? TYPICAL);
 
   const blocks = ends.map(([e, rs]) => ({ e, rs, from: starts(rs[0]), to: stop(rs[rs.length - 1]) }));
   const chosen = blocks.find((b) => b.e === end);
@@ -90,13 +95,13 @@ export function Timeline({ ends, end, current, video, offset, shots, onThrow, on
       <div className="tl-game" ref={box} onClick={(e) => seek(e, (p) => (p * whole) / 100)}>
         <i className="tl-line" />
         {ticks(300, 60, zero, whole, x, width)}
-        {blocks.map(({ e, rs, from, to }) => {
+        {blocks.map(({ e, from, to }) => {
           const min = Math.max(1, Math.round((to - from) / 60));
           return (
             <button key={e} className="tl-end" aria-current={e === end || undefined}
               style={{ left: `${x(from)}%`, width: `${x(to) - x(from)}%` }}
               title={`End ${e}: ${clock(from - zero)} to ${clock(to - zero)} into the game, ${min} min from the first throw until the last stopped`}
-              onClick={(ev) => { if (ev.detail === 0) { ev.stopPropagation(); onThrow(rs[0]); } }}>
+              onClick={(ev) => { if (ev.detail === 0) { ev.stopPropagation(); onSeek(from); } }}>
               <b>{e}</b>
             </button>
           );
@@ -115,7 +120,7 @@ export function Timeline({ ends, end, current, video, offset, shots, onThrow, on
         {ticks(60, 15, a, b, X, Math.max(width, DOTS))}
         {chosen.rs.map((r, i) => {
           const before = chosen.rs[i - 1];
-          const when = `S${r.stone}, ${clock(starts(r) - zero)} to ${clock(stop(r) - zero)}${seen(r) ? "" : " (typical length: not analyzed, or not seen stopping)"}${before ? `, ${clock(starts(r) - starts(before))} after S${before.stone}` : ""}`;
+          const when = `S${r.stone}, ${clock(starts(r) - zero)} to ${clock(stop(r) - zero)}${seen(r, shots) ? "" : " (typical length: not analyzed, or not seen stopping)"}${before ? `, ${clock(starts(r) - starts(before))} after S${before.stone}` : ""}`;
           return (
             <button key={r.time_s} className={`tl-throw ${r.team || "none"}`} style={{ left: `${X(starts(r))}%`, width: `${X(stop(r)) - X(starts(r))}%` }} disabled={!r.clip}
               aria-current={(!!r.clip && r.clip === current?.clip) || undefined} aria-label={`End ${end}, ${when}`}

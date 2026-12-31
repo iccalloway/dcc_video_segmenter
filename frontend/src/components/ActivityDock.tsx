@@ -5,7 +5,7 @@ import { isActive, Kind, useActivity } from "./activity";
 import { AnalyzeIcon } from "./AnalyzeIcon";
 import { DownloadIcon } from "./DownloadIcon";
 
-const SEEN = "activity-seen";
+const SEEN = "activity-seen", CLEARED = "activity-cleared";
 const TABS: [Kind, string][] = [["streams", "Streams"], ["analyses", "Analyses"], ["downloads", "Downloads"]];
 
 function StreamIcon() {
@@ -32,8 +32,13 @@ const progress: { [K in Kind]: (tasks: Task[]) => string } = {
   downloads: (ts) => `${Math.floor((100 * sum(ts as Download[], (d) => d.sent)) / Math.max(1, sum(ts as Download[], (d) => d.size)))}%`,
 };
 
-function readSeen(): Partial<Record<Kind, number>> {
-  try { return JSON.parse(localStorage.getItem(SEEN) ?? "{}"); } catch { return {}; }
+/** Per tab, up to when what ended has been looked at, or cleared. Only this browser's: the list is everyone's. */
+type Upto = Partial<Record<Kind, number>>;
+function read(key: string): Upto {
+  try { return JSON.parse(localStorage.getItem(key) ?? "{}"); } catch { return {}; }
+}
+function write(key: string, upto: Upto) {
+  try { localStorage.setItem(key, JSON.stringify(upto)); } catch { /* it's shown again next time */ }
 }
 
 /** Everything the server is doing, in the corner of every page: shrunk to its progress, or open at one of its tabs. */
@@ -41,7 +46,9 @@ export function ActivityDock() {
   const activity = useActivity();
   const { open, setOpen } = activity;
   const [last, setLast] = useState<Kind>("streams");
-  const [seen, setSeen] = useState(readSeen);          // per tab, up to when its failures have been looked at
+  const [seen, setSeen] = useState(() => read(SEEN));
+  const [cleared, setCleared] = useState(() => read(CLEARED));
+  const listed = (k: Kind) => (activity[k] as Task[]).filter((t) => isActive(t) || t.finished > (cleared[k] ?? 0));
 
   const latest = open ? Math.max(0, ...activity[open].map((t) => t.finished)) : 0;
   useEffect(() => {
@@ -50,8 +57,14 @@ export function ActivityDock() {
     if (latest <= (seen[open] ?? 0)) return;
     const now = { ...seen, [open]: latest };
     setSeen(now);
-    try { localStorage.setItem(SEEN, JSON.stringify(now)); } catch { /* it's marked again next time */ }
+    write(SEEN, now);
   }, [open, latest]);
+
+  const clear = (k: Kind) => {
+    const now = { ...cleared, [k]: Math.max(cleared[k] ?? 0, ...activity[k].map((t) => t.finished)) };
+    setCleared(now);
+    write(CLEARED, now);
+  };
 
   const active = (k: Kind) => (activity[k] as Task[]).filter(isActive);
   const failed = (k: Kind) => activity[k].some((t) => t.status === "failed" && t.finished > (seen[k] ?? 0));
@@ -60,7 +73,7 @@ export function ActivityDock() {
 
   return (
     <section className={`dock${open ? " open" : ""}`} aria-label="Activity">
-      {open && <div className="dock-list"><List kind={open} /></div>}
+      {open && <div className="dock-list"><List kind={open} tasks={listed(open)} onClear={() => clear(open)} /></div>}
       <div className="dock-bar">
         {!open && idle ? <button className="dock-tab" onClick={toggle}>Activity</button> : TABS.map(([k, name]) => {
           const n = active(k).length;
@@ -83,20 +96,25 @@ export function ActivityDock() {
 }
 
 const EMPTY: Record<Kind, string> = {
-  streams: "Games you process or re-run show up here.",
-  analyses: "Throws being analyzed show up here. They carry on when you leave the game's page.",
-  downloads: "Downloads of a game's or an end's throws show up here.",
+  streams: "No Streams Processing",
+  analyses: "No Analyses Running",
+  downloads: "No Downloads Running",
 };
 
-function List({ kind }: { kind: Kind }) {
+function List({ kind, tasks, onClear }: { kind: Kind; tasks: Task[]; onClear: () => void }) {
   const activity = useActivity();
-  const tasks = activity[kind] as Task[];
-  if (!activity.known) return <p className="muted small">{activity.error || "Loading…"}</p>;
-  if (!tasks.length) return <p className="muted small">{EMPTY[kind]}</p>;
+  if (!activity.known) return <p className="muted">{activity.error || "Loading…"}</p>;
   // running first, then waiting in the order they'll run, then the latest that ended
   const running = tasks.filter((t) => t.status === "running"), waiting = tasks.filter((t) => t.status === "queued").reverse();
   const over = tasks.filter((t) => !isActive(t)).slice(0, 12);
-  return <>{[...running, ...waiting, ...over].map((t) => <Item key={t.id} kind={kind} task={t} />)}</>;
+  return (
+    <>
+      {!running.length && !waiting.length && <p className="muted">{EMPTY[kind]}</p>}
+      {[...running, ...waiting].map((t) => <Item key={t.id} kind={kind} task={t} />)}
+      {over.length > 0 && <div className="dock-row dock-over"><span className="muted">Completed</span><button className="link" onClick={onClear}>Clear Completed</button></div>}
+      {over.map((t) => <Item key={t.id} kind={kind} task={t} />)}
+    </>
+  );
 }
 
 function Item({ kind, task }: { kind: Kind; task: Task }) {

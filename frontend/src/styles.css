@@ -428,6 +428,8 @@ button.link:has(svg) { display: inline-flex; align-items: center; gap: 4px; }
 /* the list goes below the video and the stones */
 @media (min-width: 1201px) { .game-view .now:not(.elsewhere) { display: none; } } /* the list beside the video shows which throw it is */
 .game-view .player-bar .switch { margin-left: auto; }
+.game-view .player-bar .switch + .switch { margin-left: 10px; }
+@media (max-width: 480px) { .game-view .player-bar .switch + .switch { margin-left: auto; } } /* on a line of its own */
 @media (max-width: 560px) { .game-view .now { flex-basis: 100%; } } /* a phone: the buttons stay on one line */
 @media (max-width: 1200px) {
   .watch { --rest: calc(100cqi - 20px); grid-template-columns: minmax(0, 1fr) var(--drawing); }
@@ -480,6 +482,7 @@ button.link:has(svg) { display: inline-flex; align-items: center; gap: 4px; }
 .dock-list > p { margin: 0; padding: 14px; }
 .dock-item { padding: 9px 14px; line-height: 1.45; overflow-wrap: anywhere; }
 .dock-item + .dock-item { border-top: 1px solid var(--line); }
+.dock-over { padding: 6px 14px; border-top: 1px solid var(--line); background: #f8f9fb; }
 .dock-row { display: flex; justify-content: space-between; gap: 12px; }
 .dock-row > :last-child:not(:first-child) { flex: none; }
 .dock-part { height: 4px; margin: 5px 0 2px; border-radius: 2px; background: var(--line); overflow: hidden; }

@@ -58,11 +58,12 @@ computer.
   processed, throws being analyzed and zips of clips being downloaded. Shrunk, it shows how far they are. Anything there can
   be cancelled, by anyone who can open the app. Streams are processed one at a time; cancelling one removes what
   it had downloaded and leaves earlier results as they were, but it can't be cancelled while its results are being written.
-  Cancelled analyses finish the throw they're at. The list, and what's waiting in it, is lost when the app restarts.
+  **Clear Completed** takes what has ended off your own list. Cancelled analyses finish the throw they're at. The list, and what's waiting in it, is lost when the app restarts.
 - **Games** lists processed games and how far each one's manual corrections are. Open one to see each end's throws in the teams' colours, with the
   team that has the hammer on the right and the other on the left, and to:
   - watch the game from any throw on. The timeline under the video shows each one from the start of the delivery until the
-    stones lie still (25 s if it isn't analyzed), in minutes since the game's first throw; click anywhere on it to play from there. Without the full game video, each throw's clip plays instead;
+    stones lie still (25 s if it isn't analyzed), in minutes since the game's first throw; click anywhere on it to play from there. With
+    **Auto-Stop** on, the video stops when the chosen throw is over, and choosing an end cues up just that end; press play to go on with the next. Without the full game video, each throw's clip plays instead;
   - see the score of each end on the scoreboard beside the video, and choose an end there to list its throws below it.
     An end's number has the colour of the team with the hammer. The scores are read from the club's
     scoreboard in the video, which takes a few seconds the first time. The last end often isn't put up
