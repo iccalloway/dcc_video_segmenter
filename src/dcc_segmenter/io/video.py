@@ -14,6 +14,8 @@ from pathlib import Path
 
 import numpy as np
 
+from .. import stopping
+
 
 class GameVideo:
     def __init__(self, path: str | Path, cache_size: int = 64):
@@ -54,6 +56,7 @@ class GameVideo:
     def frame_at(self, t: float) -> np.ndarray | None:
         """BGR frame at t seconds (clamped at 0), or None past the end."""
         import cv2
+        stopping.check()
         ms = max(0.0, t) * 1000
         key = round(ms, 3)
         if key in self._cache:
@@ -75,6 +78,7 @@ class GameVideo:
         """The frames `frame_at` gives for closely spaced, increasing times, read
         with one seek and then forwards: much cheaper than a seek per frame."""
         import cv2
+        stopping.check()
         times, fps = list(times), self.fps
         if not times or not fps:
             return [self.frame_at(t) for t in times]
@@ -125,6 +129,7 @@ class GameVideo:
         n, done = 0, False
         try:
             while True:
+                stopping.check()
                 buf = p.stdout.read(n_bytes)
                 if len(buf) < n_bytes:
                     done = True

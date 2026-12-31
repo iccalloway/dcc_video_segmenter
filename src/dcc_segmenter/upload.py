@@ -20,7 +20,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from . import config
+from . import config, stopping
 
 log = logging.getLogger(__name__)
 MARKER = "upload.json"
@@ -67,7 +67,7 @@ def upload_sheet(sheet_dir: Path, settings: config.Settings) -> bool:
     cmd = [RCLONE, "sync", str(sheet_dir), dest, *files_filter(settings.upload_video)]
     log.info("  uploading %s -> %s", sheet_dir, dest)
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=4 * 3600)
+        r = stopping.run(cmd, capture_output=True, text=True, timeout=4 * 3600)
     except subprocess.TimeoutExpired:
         log.error("  upload to %s timed out", dest)
         return False

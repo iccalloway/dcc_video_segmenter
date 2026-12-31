@@ -1,15 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { api, GameSummary, Job } from "../api";
-import { usePoll } from "../util";
-
-const active = (j?: Job) => j?.status === "queued" || j?.status === "running";
+import { isActive, useActivity } from "./activity";
 
 /** The newest job per game; calls onFinished when one of them ends. */
 export function useGameJobs(onFinished: () => void) {
-  const { data, reload } = usePoll(api.jobs, 3000);
+  const { streams, reload } = useActivity();
   const byGame = new Map<string, Job>();
-  (data ?? []).forEach((j) => byGame.has(j.game_id) || byGame.set(j.game_id, j)); // newest first
-  const busy = (data ?? []).filter(active).map((j) => j.id).join();
+  streams.forEach((j) => byGame.has(j.game_id) || byGame.set(j.game_id, j)); // newest first
+  const busy = streams.filter(isActive).map((j) => j.id).join();
   const before = useRef("");
   useEffect(() => {
     const now = busy.split(",");
@@ -18,8 +16,6 @@ export function useGameJobs(onFinished: () => void) {
   }, [busy]);
   return { byGame, reload };
 }
-
-export const isActive = active;
 
 /** Button that asks first, then re-runs the given games. */
 export function RerunButton({ games, text, onQueued }: { games: GameSummary[]; text: string; onQueued: () => void }) {

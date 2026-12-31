@@ -27,7 +27,7 @@ export function ShotPanel({ shots, clip }: { shots: ShotResults; clip: string })
       {shot ? <ShotDiagram shot={shot} when={when} onWhen={setWhen}>{links}</ShotDiagram> : (<>
         <div className="shot-empty">
           {!clip ? "Select a throw to see what it did"
-            : shots.running === clip ? "Finding the stones…"
+            : shots.running.includes(clip) ? "Finding the stones…"
             : shots.queue.includes(clip) ? "Waiting to be analyzed"
             : <AnalyzeButton shots={shots} by={`throw ${clip}`} clips={[clip]} className="btn primary">Analyze Throw</AnalyzeButton>}
         </div>

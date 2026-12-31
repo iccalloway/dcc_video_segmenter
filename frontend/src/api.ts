@@ -16,19 +16,45 @@ export type StreamList = {
   error: string;
 };
 
-export type Job = {
+/** Something the server is doing, waiting to do, or has done since it started. */
+export type Task = {
   id: number;
+  game_id: string;
   name: string;
-  start: string;
   sheet: number;
+  status: "queued" | "running" | "done" | "failed" | "cancelled";
+  message: string;
+  created: number; // epoch seconds, as are the next two; 0 if not yet
+  started: number;
+  finished: number;
+  cancelling: boolean;
+  can_cancel: boolean;
+};
+
+/** Processing a stream, or re-running a game. */
+export type Job = Task & {
+  start: string;
   stones_per_end: number;
   duration_min: number;
   preroll_min: number;
-  status: "queued" | "running" | "done" | "failed";
-  game_id: string;
-  message: string;
+  step: string; // what it's doing, when running
   log: string[];
 };
+
+/** Throws of a game to analyse. */
+export type Batch = Task & {
+  label: string; // the button that started it: "game", "end 3" or "throw <clip>"
+  clips: string[]; // still waiting
+  running: string; // the clip being analysed
+  total: number;
+  done: number; // with those that failed
+  failed: Record<string, string>; // clip -> why
+};
+
+/** A zip of clips being sent. */
+export type Download = Task & { label: string; clips: number; size: number; sent: number };
+
+export type Activity = { streams: Job[]; analyses: Batch[]; downloads: Download[] };
 
 export type JobRequest = {
   start: string; // "YYYY-MM-DDTHH:MM", local time
@@ -166,7 +192,8 @@ async function call<T>(url: string, init?: RequestInit): Promise<T> {
 export const api = {
   streams: () => call<StreamList>("api/streams"),
   refreshStreams: () => call<{ refreshing: boolean }>("api/streams/refresh", { method: "POST" }),
-  jobs: () => call<Job[]>("api/jobs"),
+  activity: () => call<Activity>("api/activity"),
+  cancel: (kind: keyof Activity, id: number) => call<unknown>(`api/activity/${kind}/${id}`, { method: "DELETE" }),
   submitJob: (req: JobRequest) =>
     call<Job>("api/jobs", {
       method: "POST",
@@ -194,8 +221,13 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ rule }),
     }),
-  analyseShot: (id: string, clip: string) =>
-    call<Shot>(`api/shots/${id}/${encodeURIComponent(clip)}`, { method: "POST" }),
+  /** One after the other, on the server; the results are in `shots` as they come. */
+  analyseShots: (id: string, clips: string[], label: string) =>
+    call<Batch>(`api/shots/${id}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ clips, label }),
+    }),
   labels: (id: string) => call<Labels>(`api/labels/${id}`),
   saveLabels: (id: string, version: string, rows: LabelRow[]) =>
     call<{ version: string }>(`api/labels/${id}`, {
@@ -210,7 +242,7 @@ export const media = {
   clipDownload: (gameId: string, clip: string) => `${media.clip(gameId, clip)}?download=true`,
   gameVideo: (gameId: string) => `media/${gameId}/game.mp4`,
   review: (gameId: string) => `media/${gameId}/review.jpg`,
-  /** clips: only these, instead of the whole game's */
-  exportZip: (gameId: string, clips?: string[]) =>
-    `api/games/${gameId}/export.zip${clips ? `?clips=${encodeURIComponent(clips.join(","))}` : ""}`,
+  /** clips: only these, instead of the whole game's. label: which they are, for the activity list */
+  exportZip: (gameId: string, clips?: string[], label = "") =>
+    `api/games/${gameId}/export.zip${clips ? `?clips=${encodeURIComponent(clips.join(","))}&label=${encodeURIComponent(label)}` : ""}`,
 };

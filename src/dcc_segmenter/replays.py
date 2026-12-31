@@ -19,7 +19,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import config, pipeline, upload
+from . import config, pipeline, stopping, upload
 from .eval.labels import file_for as labels_file
 
 log = logging.getLogger(__name__)
@@ -32,7 +32,7 @@ MAX_REFUSED = 4                          # failed stream lookups in a row before
 # ---------------------------------------------------------------- streams
 def stream_list(channel: str) -> list[tuple[str, int, str]]:
     """[(video id, sheet, live status)] of the channel's streams, newest first."""
-    out = subprocess.run([*YTDLP, "--flat-playlist", "--playlist-end", "150", "--print",
+    out = stopping.run([*YTDLP, "--flat-playlist", "--playlist-end", "150", "--print",
                           "%(id)s\t%(live_status)s\t%(title)s", channel],
                          capture_output=True, text=True, timeout=300).stdout
     res = []
@@ -48,7 +48,7 @@ def stream_info(vid: str, cache: dict) -> dict | None:
     """{'start': epoch, 'duration': s, 'status': ...}; cached once it's a replay."""
     if vid in cache and cache[vid].get("status") == "was_live":
         return cache[vid]
-    out = subprocess.run([*YTDLP, "--print", "%(release_timestamp)s\t%(duration)s\t%(live_status)s",
+    out = stopping.run([*YTDLP, "--print", "%(release_timestamp)s\t%(duration)s\t%(live_status)s",
                           f"https://www.youtube.com/watch?v={vid}"],
                          capture_output=True, text=True, timeout=120).stdout.strip()
     try:
@@ -69,12 +69,14 @@ def stream_layout(vid: str, info: dict, at: float) -> str:
         return info["layout"]
     import numpy as np
     try:
-        hls = subprocess.run([*YTDLP, "-g", "-f", FORMAT, f"https://www.youtube.com/watch?v={vid}"],
+        hls = stopping.run([*YTDLP, "-g", "-f", FORMAT, f"https://www.youtube.com/watch?v={vid}"],
                              capture_output=True, text=True, timeout=120).stdout.split()[0]
-        raw = subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-ss", f"{max(0, at):.0f}",
+        raw = stopping.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-ss", f"{max(0, at):.0f}",
                               "-i", hls, "-frames:v", "1", "-vf", "scale=320:180", "-f", "rawvideo",
                               "-pix_fmt", "gray", "-"], capture_output=True, timeout=120).stdout
         g = np.frombuffer(raw, np.uint8).reshape(180, 320).astype(float)
+    except stopping.Stopped:
+        raise
     except Exception:  # noqa: BLE001  (network hiccup: decide on a later run)
         return "unknown"
     bars = [g[:, int(320 * f) - 2:int(320 * f) + 2].mean() for f in (0.25, 0.5, 0.75)]
@@ -122,9 +124,14 @@ def download(vid: str, info: dict, t0: float, t1: float, dest: Path):
     dest.parent.mkdir(parents=True, exist_ok=True)
     tmp = dest.with_suffix(".part.mp4")
     log.info("  downloading %s %s-%s", vid, _hms(a), _hms(b))
-    subprocess.run([*YTDLP, "-q", "-f", FORMAT, "--download-sections", f"*{_hms(a)}-{_hms(b)}",
-                    "--force-overwrites", "-o", str(tmp), f"https://www.youtube.com/watch?v={vid}"],
-                   check=True, timeout=3 * 3600)
+    try:
+        stopping.run([*YTDLP, "-q", "-f", FORMAT, "--download-sections", f"*{_hms(a)}-{_hms(b)}",
+                      "--force-overwrites", "-o", str(tmp), f"https://www.youtube.com/watch?v={vid}"],
+                     check=True, timeout=3 * 3600)
+    except stopping.Stopped:
+        for f in dest.parent.glob(f"{dest.stem}.part*"):
+            f.unlink()
+        raise
     tmp.rename(dest)
 
 

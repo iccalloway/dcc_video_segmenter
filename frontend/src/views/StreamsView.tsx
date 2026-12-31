@@ -3,7 +3,7 @@ import { api, GameSummary, League, Stream, StreamList } from "../api";
 import { DAYS, Draw, drawsOn, gameLength, hasDraw, NEAR } from "../leagues";
 import { ago, fmtDay, fmtTime, hhmm, isoDate, usePoll } from "../util";
 import { RunForm, Pick } from "../components/RunForm";
-import { JobsPanel } from "../components/JobsPanel";
+import { useActivity } from "../components/activity";
 
 type Day = { date: string; label: string; t0: number; t1: number; lanes: Map<number, Stream[]> };
 
@@ -40,7 +40,7 @@ let last: StreamList | null = null; // shown at once when coming back to this pa
 export function StreamsView({ games }: { games: GameSummary[] }) {
   const streams = usePoll(() => api.streams().then((s) => (last = s)), 4000);
   const data = streams.data ?? last;
-  const jobs = usePoll(api.jobs, 2000);
+  const activity = useActivity();
   const leagues = usePoll(api.leagues, 0);
   const [pick, setPick] = useState<Pick | null>(null);
   const [refreshErr, setRefreshErr] = useState("");
@@ -77,8 +77,7 @@ export function StreamsView({ games }: { games: GameSummary[] }) {
   return (
     <div className="stream-page">
       <aside className="side" ref={side} aria-label="Process a game">
-        <RunForm pick={pick} sheets={sheets} onSubmitted={jobs.reload} />
-        <JobsPanel jobs={jobs.data ?? []} />
+        <RunForm pick={pick} sheets={sheets} onSubmitted={() => { activity.setOpen("streams"); activity.reload(); }} />
       </aside>
       <div className="stage">
         <div className="bar">

@@ -13,11 +13,12 @@ from pathlib import Path
 from typing import Callable
 
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from .. import pipeline, shots
 from ..infer.scores import end_scores, from_stones
 from . import leagues
+from .activity import Analyses
 
 log = logging.getLogger(__name__)
 
@@ -36,6 +37,11 @@ def _load(d: Path) -> dict:
 
 class Rule(BaseModel):
     rule: leagues.Rule
+
+
+class Wanted(BaseModel):
+    clips: list[str] = Field(min_length=1, max_length=400)
+    label: str = Field(default="", max_length=40)          # which throws they are, for the activity list
 
 
 LeagueRule = Callable[[Path], str | None]
@@ -65,7 +71,7 @@ def _write(f: Path, data) -> None:
 
 
 def add_shot_routes(app: FastAPI, sheet_dir: Callable[[str, str], Path], league_rule: LeagueRule,
-                    stones_per_end: Callable[[Path], int]) -> None:
+                    stones_per_end: Callable[[Path], int], summary: Callable[[Path], dict]) -> Analyses:
     busy = threading.Lock()                       # one analysis at a time
 
     @app.get("/api/shots/{folder}/{sheet}")
@@ -103,6 +109,23 @@ def add_shot_routes(app: FastAPI, sheet_dir: Callable[[str, str], Path], league_
             _write(d / "shots" / "shots.json", {"version": shots.VERSION, "shots": saved})
         return {**r, **shots.protected(r, throws[i].stone, game_rule(d, league_rule, throws))}
 
+    def analyse_at(game_id: str, t: float):
+        d = sheet_dir(*game_id.split("/"))
+        clip = next((x.clip for x in _throws(d) if x.t == t), None)
+        if clip is None:
+            raise HTTPException(404, "this throw was corrected or removed")
+        result(d, clip)
+    analyses = Analyses(analyse_at)
+
+    @app.post("/api/shots/{folder}/{sheet}", status_code=202)
+    def queue(folder: str, sheet: str, body: Wanted):
+        """Have throws analysed one after the other, also after the page is left."""
+        d = sheet_dir(folder, sheet)
+        times, g = {t.clip: t.t for t in _throws(d)}, summary(d)
+        if missing := [c for c in body.clips if c not in times]:
+            raise HTTPException(404, f"clip not found: {missing[0]}")
+        return analyses.add(g["id"], g["name"], g["sheet"], body.label, {c: times[c] for c in body.clips})
+
     @app.post("/api/shots/{folder}/{sheet}/{clip}")
     def analyse(folder: str, sheet: str, clip: str):
         return result(sheet_dir(folder, sheet), clip)
@@ -134,3 +157,4 @@ def add_shot_routes(app: FastAPI, sheet_dir: Callable[[str, str], Path], league_
                     found[n] = "stones", s
         return [{"end": str(e), "source": source, "colour": s.colour, "points": s.points}
                 for n, e in enumerate(ends, 1) if n in found for source, s in [found[n]]]
+    return analyses

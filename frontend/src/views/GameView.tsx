@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, EndScore, media, Throw } from "../api";
 import { CorrectionsNote } from "../components/CorrectionsNote";
-import { isActive, RerunButton, RerunStatus, useGameJobs } from "../components/Rerun";
-import { AnalyzeButton, AnalyzeProgress } from "../components/AnalyzeButton";
+import { isActive, useActivity } from "../components/activity";
+import { RerunButton, RerunStatus, useGameJobs } from "../components/Rerun";
+import { AnalyzeButton } from "../components/AnalyzeButton";
 import { DownloadIcon } from "../components/DownloadIcon";
 import { HammerIcon } from "../components/HammerIcon";
 import { lines, sides } from "../components/hammer";
@@ -32,6 +33,8 @@ export function GameView({ id }: { id: string }) {
   const goal = useRef<number | null>(null);          // where to play from once the video is ready
   const [stones, setStones] = useState(() => !hidden());
   const shots = useShots(id, game);
+  const activity = useActivity();
+  const downloading = () => setTimeout(activity.reload, 700);      // so it shows up without waiting for the next look
   const video = useRef<HTMLVideoElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const [scores, setScores] = useState<EndScore[] | null>(null);          // null: still being read
@@ -158,7 +161,7 @@ export function GameView({ id }: { id: string }) {
     try { localStorage.setItem(HIDE, on ? "" : "1"); } catch { /* it's just not remembered */ }
   };
   const todo = (only?: string) => playable
-    .filter((r) => (!only || r.end === only) && !shots.results[r.clip]).map((r) => r.clip);
+    .filter((r) => (!only || r.end === only) && !shots.results[r.clip] && !shots.queue.includes(r.clip) && !shots.running.includes(r.clip)).map((r) => r.clip);
 
   const corrected = game.corrections?.state === "applied" && game.corrections.rows > 0;
 
@@ -170,7 +173,7 @@ export function GameView({ id }: { id: string }) {
   const row = (r: Throw) => {
     const did = shots.results[r.clip];
     const failed = shots.failed[r.clip];
-    const state = shots.running === r.clip ? "Analyzing…" : failed ? "Failed"
+    const state = shots.running.includes(r.clip) ? "Analyzing…" : failed ? "Failed"
       : !did && shots.queue.includes(r.clip) ? "Waiting" : "";
     const sum = did && summary(did);
     const warn = [r.flag, did && did.colour !== did.listed && `The throw list says ${did.listed}, but a ${did.colour} stone arrived`]
@@ -242,8 +245,8 @@ export function GameView({ id }: { id: string }) {
         </div>
         <div className="ends-tools">
           <AnalyzeButton shots={shots} by="game" clips={stones ? todo() : []}
-            title={`Analyze the ${todo().length} throws of the game that haven't been yet. Takes a few seconds each; keep this page open.`}>Analyze Game<span className="wide"> Throws</span></AnalyzeButton>
-          <a className="btn primary" href={media.exportZip(game.id)} title="Every clip of the game"><DownloadIcon /> <span>Download Game<span className="wide"> Throws</span></span></a>
+            title={`Analyze the ${todo().length} throws of the game that haven't been yet. Takes a few seconds each, and carries on if you leave this page.`}>Analyze Game<span className="wide"> Throws</span></AnalyzeButton>
+          <a className="btn primary" href={media.exportZip(game.id)} onClick={downloading} title="Every clip of the game"><DownloadIcon /> <span>Download Game<span className="wide"> Throws</span></span></a>
         </div>
       </div>
       {/* these need attention, so they aren't tucked away */}
@@ -278,13 +281,10 @@ export function GameView({ id }: { id: string }) {
                 ))}
                 <div className="end-foot">
                   {rs[0].check && <span className="warn-text">⚠ {rs[0].check}</span>}
-                  {shots.by.startsWith("end ") && shots.by !== `end ${end}` && (
-                    <AnalyzeProgress shots={shots} by={shots.by} of={`End ${shots.by.slice(4)}`} />
-                  )}
                   <AnalyzeButton shots={shots} by={`end ${end}`} clips={stones ? todo(end) : []}
                     title={`Analyze the ${todo(end).length} throws of end ${end} that haven't been yet`}>Analyze End Throws</AnalyzeButton>
                   {rs.some((r) => r.clip) && (
-                    <a className="btn" href={media.exportZip(game.id, rs.flatMap((r) => r.clip || []))} title={`Every clip of end ${end}`}><DownloadIcon /> <span>Download End Throws</span></a>
+                    <a className="btn" href={media.exportZip(game.id, rs.flatMap((r) => r.clip || []), `end ${end}`)} onClick={downloading} title={`Every clip of end ${end}`}><DownloadIcon /> <span>Download End Throws</span></a>
                   )}
                 </div>
               </>

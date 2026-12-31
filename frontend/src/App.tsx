@@ -1,4 +1,6 @@
 import { api } from "./api";
+import { ActivityProvider } from "./components/activity";
+import { ActivityDock } from "./components/ActivityDock";
 import { useHashRoute, usePoll } from "./util";
 import { LeaguesView } from "./views/LeaguesView";
 import { StreamsView } from "./views/StreamsView";
@@ -15,7 +17,7 @@ export default function App() {
   const tab = view === "game" || view === "corrections" ? "games" : view === "leagues" ? "streams" : view;
 
   return (
-    <>
+    <ActivityProvider>
       <header className="top">
         <a className="brand" href="#streams">Detroit CC Stream Analyzer</a>
         <nav>
@@ -30,6 +32,7 @@ export default function App() {
         {view === "leagues" && <LeaguesView />}
         {!["games", "game", "corrections", "leagues"].includes(view) && <StreamsView games={games.data ?? []} />}
       </main>
-    </>
+      <ActivityDock />
+    </ActivityProvider>
   );
 }

@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { GameSummary } from "../api";
-import { isActive, RerunButton, RerunStatus, useGameJobs } from "../components/Rerun";
+import { isActive } from "../components/activity";
+import { RerunButton, RerunStatus, useGameJobs } from "../components/Rerun";
 import { fmtDraw } from "../util";
 
 export function GamesView({ games, error, reload }: { games: GameSummary[] | null; error: string; reload: () => void }) {

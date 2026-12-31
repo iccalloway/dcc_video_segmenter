@@ -53,8 +53,12 @@ computer.
   league's day, draw times, format, free guard zone rule and, if they aren't the usual ones, the
   game length and how early the video starts. Unless a length is set, a game is cut off when the
   next draw starts. The app comes with the club's 2026–27 leagues, and your changes are kept in `games/leagues.json`.
-  The form is on the left, with the jobs below it. Jobs run one at a time. Games
-  already processed are outlined in green.
+  Games already processed are outlined in green.
+- **Activity**, in the bottom right corner of every page, shows what the app is doing, with a tab each for streams being
+  processed, throws being analyzed and zips of clips being downloaded. Shrunk, it shows how far they are. Anything there can
+  be cancelled, by anyone who can open the app. Streams are processed one at a time; cancelling one removes what
+  it had downloaded and leaves earlier results as they were, but it can't be cancelled while its results are being written.
+  Cancelled analyses finish the throw they're at. The list, and what's waiting in it, is lost when the app restarts.
 - **Games** lists processed games and how far each one's manual corrections are. Open one to see each end's throws in the teams' colours, with the
   team that has the hammer on the right and the other on the left, and to:
   - watch the game from any throw on. The timeline under the video shows each one from the start of the delivery until the
@@ -72,7 +76,7 @@ computer.
 
   **Throw analysis** (experimental), beside the video, shows the stones in play before and after
   the chosen throw. Press **Analyze Throw**, **Analyze End Throws** under the list, or **Analyze Game Throws**
-  at the top for the whole game (a few seconds per throw; keep the page open. What's done is
+  at the top for the whole game (a few seconds per throw, also after you leave the page. What's done is
   kept, and pressing it again carries on with the rest). The list then shows, for each throw, the zone it
   stopped in (or how it went out), and how many other stones moved and went out. The **Throw Analysis** switch
   under the video hides the drawing. Point at **Legend**, or click it to keep it open, for what the marks mean.
