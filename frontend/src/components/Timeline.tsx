@@ -1,14 +1,17 @@
 import { RefObject, useEffect, useRef, useState } from "react";
 import { Shot, Throw } from "../api";
 
-const at = (r: Throw) => parseFloat(r.time_s);
-const TYPICAL = 20;                                // s from the release until the stones lie still; 16 to 25 in the analyzed throws
+const LEAD = 5;                                    // s from the start of a delivery, and of its clip, to the time in the throw list: the stone nearing the hog line
+const TYPICAL = 25;                                // s from the start of a delivery until the stones lie still; 21 to 30 in the analyzed throws
 const DOTS = 760;                                  // px the throws of an end need; a phone scrolls them
 
-/** 754 → 12:34, 3754 → 1:02:34 */
-const clock = (s: number) => {
-  const t = Math.round(s), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, two = (n: number) => String(n).padStart(2, "0");
-  return h ? `${h}:${two(m)}:${two(t % 60)}` : `${m}:${two(t % 60)}`;
+/** When a throw's delivery starts, in seconds into the full video. */
+export const starts = (r: Throw) => Math.max(0, parseFloat(r.time_s) - LEAD);
+
+/** 754 → 12:34, 3754 → 62:34: minutes, as on the timeline */
+export const clock = (s: number) => {
+  const t = Math.round(s);
+  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
 };
 
 /** The game's throws by when they were thrown: all of them, and below that the listed end's.
@@ -46,31 +49,31 @@ export function Timeline({ ends, end, current, video, offset, shots, onThrow, on
     if (s) s.scrollLeft = dot ? dot.offsetLeft - s.clientWidth / 2 : 0;
   }, [current, end, width]);
 
-  /** When the last stone a throw moved was seen moving, in seconds after the release. */
+  /** How long until the last stone a throw moved was seen moving. */
   const seen = (r: Throw) => {
-    const last = Math.max(0, ...(shots[r.clip]?.moves ?? []).flatMap((m) => m.points.map((p) => p.t))) - Math.min(5, at(r));      // the clip starts 5 s before
-    return last > 5 ? last : null;
+    const last = Math.max(0, ...(shots[r.clip]?.moves ?? []).flatMap((m) => m.points.map((p) => p.t)));      // in the clip, which starts with the delivery
+    return last > 2 * LEAD ? last : null;
   };
-  const lasts = (r: Throw) => seen(r) ?? TYPICAL;
-  const stop = (r: Throw) => at(r) + lasts(r);
+  const stop = (r: Throw) => starts(r) + (seen(r) ?? TYPICAL);
 
-  const blocks = ends.map(([e, rs]) => ({ e, rs, from: at(rs[0]), to: stop(rs[rs.length - 1]) }));
+  const blocks = ends.map(([e, rs]) => ({ e, rs, from: starts(rs[0]), to: stop(rs[rs.length - 1]) }));
   const chosen = blocks.find((b) => b.e === end);
   if (!chosen) return null;
   const whole = Math.max(length, blocks[blocks.length - 1].to + 60);
   const x = (t: number) => (100 * t) / whole;                                   // % of the upper line
-  const a = chosen.from - 15, b = chosen.to + 20;                               // the lower one shows the last stone stopping
+  const a = chosen.from - 10, b = chosen.to + 20;                               // the lower one shows the last stone stopping
   const X = (t: number) => 1.5 + (97 * (t - a)) / (b - a);
   const px = (percent: number, of = width) => (percent * of) / 100;
   const zero = blocks[0].from;                                                  // elapsed time counts from the game's first throw
 
-  /** Marks every `each` minutes from a moment to another, with as many of them numbered as fit. */
-  const marks = (each: number, from: number, to: number, place: (t: number) => number, of: number) => {
-    const step = [1, 2, 3, 6].find((n) => px(place(zero + n * each * 60) - place(zero), of) >= 26) ?? 12;
-    const first = Math.max(0, Math.ceil((from - zero) / 60 / each)), last = Math.floor((to - zero) / 60 / each);
-    const numbered = Math.ceil(first / step) * step;
-    return Array.from({ length: Math.max(0, last - first + 1) }, (_, k) => first + k).map((n) => (
-      <i key={n} className="tl-mark" style={{ left: `${place(zero + n * each * 60)}%` }}>{n % step === 0 && <span>{n * each}{n === numbered && " min"}</span>}</i>
+  /** The line's ticks from a moment to another: long ones every `each` seconds, with as many numbered as fit, and short ones between. */
+  const ticks = (each: number, short: number, from: number, to: number, place: (t: number) => number, of: number) => {
+    const wide = (s: number) => px(place(zero + s) - place(zero), of);
+    const step = each * ([1, 2, 3, 6].find((n) => wide(n * each) >= 26) ?? 12), every = wide(short) >= 5 ? short : each;
+    const first = Math.max(0, Math.ceil((from - zero) / every)), last = Math.floor((to - zero) / every);
+    const numbered = Math.ceil((first * every) / step) * step;
+    return Array.from({ length: Math.max(0, last - first + 1) }, (_, k) => (first + k) * every).map((s) => (
+      <i key={s} className={`tl-mark${s % each ? " short" : ""}`} style={{ left: `${place(zero + s)}%` }}>{s % step === 0 && <span>{s / 60}{s === numbered && " min"}</span>}</i>
     ));
   };
   const started = !!current || now > 0;
@@ -83,9 +86,10 @@ export function Timeline({ ends, end, current, video, offset, shots, onThrow, on
 
   return (
     <section className="timeline" aria-label="Timeline">
-      <div className="tl-clock" ref={box} title="Minutes since the game's first throw">{marks(5, zero, whole, x, width)}</div>
       <span className="tl-name">Game</span>
-      <div className="tl-game" onClick={(e) => seek(e, (p) => (p * whole) / 100)}>
+      <div className="tl-game" ref={box} onClick={(e) => seek(e, (p) => (p * whole) / 100)}>
+        <i className="tl-line" />
+        {ticks(300, 60, zero, whole, x, width)}
         {blocks.map(({ e, rs, from, to }) => {
           const min = Math.max(1, Math.round((to - from) / 60));
           return (
@@ -97,7 +101,7 @@ export function Timeline({ ends, end, current, video, offset, shots, onThrow, on
             </button>
           );
         })}
-        {blocks.flatMap(({ rs }) => rs.map((r) => <i key={r.time_s} className={`tl-tick ${r.team || "none"}`} style={{ left: `${x(at(r))}%`, width: `${x(stop(r)) - x(at(r))}%` }} />))}
+        {blocks.flatMap(({ rs }) => rs.map((r) => <i key={r.time_s} className={`tl-tick ${r.team || "none"}`} style={{ left: `${x(starts(r))}%`, width: `${x(stop(r)) - x(starts(r))}%` }} />))}
         {started && <i className="tl-now" style={{ left: `${x(now)}%` }} />}
       </div>
       <svg className="tl-zoom" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true">
@@ -106,13 +110,14 @@ export function Timeline({ ends, end, current, video, offset, shots, onThrow, on
       <span className="tl-name">End {end}</span>
       <div className="tl-scroll" ref={strip}>
       <div className="tl-throws" style={{ minWidth: DOTS }} onClick={(e) => seek(e, line)}>
-        {marks(1, a, b, X, Math.max(width, DOTS))}
         <i className="tl-line" />
         {started && now > a && <i className="tl-line seen" style={{ width: `${Math.min(97, X(now) - 1.5)}%` }} />}
+        {ticks(60, 15, a, b, X, Math.max(width, DOTS))}
         {chosen.rs.map((r, i) => {
-          const before = chosen.rs[i - 1], when = `S${r.stone}, thrown ${clock(at(r) - zero)} into the game${before ? `, ${clock(at(r) - at(before))} after S${before.stone}` : ""}. ${seen(r) ? `The stones came to rest after ${Math.round(lasts(r))} s` : `Drawn ${TYPICAL} s long, as most are: not analyzed, or not seen stopping`}`;
+          const before = chosen.rs[i - 1];
+          const when = `S${r.stone}, ${clock(starts(r) - zero)} to ${clock(stop(r) - zero)}${seen(r) ? "" : " (typical length: not analyzed, or not seen stopping)"}${before ? `, ${clock(starts(r) - starts(before))} after S${before.stone}` : ""}`;
           return (
-            <button key={r.time_s} className={`tl-throw ${r.team || "none"}`} style={{ left: `${X(at(r))}%`, width: `${X(stop(r)) - X(at(r))}%` }} disabled={!r.clip}
+            <button key={r.time_s} className={`tl-throw ${r.team || "none"}`} style={{ left: `${X(starts(r))}%`, width: `${X(stop(r)) - X(starts(r))}%` }} disabled={!r.clip}
               aria-current={(!!r.clip && r.clip === current?.clip) || undefined} aria-label={`End ${end}, ${when}`}
               title={when} onClick={(e) => { e.stopPropagation(); onThrow(r); }}>
               <i /><span>S{r.stone}</span>

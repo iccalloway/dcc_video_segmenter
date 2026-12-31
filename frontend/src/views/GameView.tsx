@@ -10,11 +10,10 @@ import { Scoreboard } from "../components/Scoreboard";
 import { describeFully, summary } from "../components/ShotDiagram";
 import { PopOut } from "../components/PopOut";
 import { GuardRule, ShotNotes, ShotPanel } from "../components/ShotPanel";
-import { Timeline } from "../components/Timeline";
+import { clock, starts, Timeline } from "../components/Timeline";
 import { useShots } from "../components/shots";
 import { fmtDraw, usePoll } from "../util";
 
-const LEAD = 5;                                    // s a throw is shown from before it's thrown, as in its clip
 
 const TEAM = { yellow: "Yellow", red: "Red", "": "Unknown" };
 
@@ -75,7 +74,6 @@ export function GameView({ id }: { id: string }) {
 
   // the full game video, or the throw's clip where there isn't one
   const full = !!game?.has_game_video;
-  const starts = (r: Throw) => Math.max(0, parseFloat(r.time_s) - LEAD);
   useEffect(() => {
     if (video.current && game && full) video.current.src = media.gameVideo(game.id);
   }, [game?.id, full]);
@@ -107,7 +105,7 @@ export function GameView({ id }: { id: string }) {
     v.play().catch(() => {});
   };
   /** The throw being played at a moment: the last one that had started. */
-  const during = (t: number) => playable.filter((r) => starts(r) <= t + 0.5).at(-1) ?? null;
+  const during = (t: number) => playable.filter((r) => starts(r) <= t + 0.1).at(-1) ?? null;
   const seek = (t: number) => {
     const r = during(t);
     if (!full) return play(r ?? playable[0]);
@@ -164,6 +162,10 @@ export function GameView({ id }: { id: string }) {
 
   const corrected = game.corrections?.state === "applied" && game.corrections.rows > 0;
 
+  // the timeline's clock: from the start of the game's first throw
+  const elapsed = (r: Throw) => clock(starts(r) - starts(ends[0][1][0]));
+  const thrown = (r: Throw) => `Thrown ${elapsed(r)} into the game, ${clock(starts(r))} in the full video`;
+
   // one throw, in its own colour, so one that isn't its column's stands out
   const row = (r: Throw) => {
     const did = shots.results[r.clip];
@@ -177,12 +179,12 @@ export function GameView({ id }: { id: string }) {
       <div
         key={`${r.end}-${r.stone}-${r.time_s}`}
         className={`throw ${r.team || "none"}${current?.clip === r.clip && r.clip ? " playing" : ""}${r.clip ? "" : " noclip"}`}
-        title={r.clip ? `Thrown at ${r.timestamp.replace(/\.\d+$/, "")} in the full game` : undefined}
+        title={r.clip ? thrown(r) : undefined}
         onClick={() => play(r)}
       >
         <span title={`${TEAM[r.team]} stone`}>S{r.stone}</span>
         <span className="marks">{warn && <span className="warn" title={warn}>⚠</span>}</span>
-        <span className="t">{r.timestamp.replace(/\.\d+$/, "")}</span>
+        <span className="t">{elapsed(r)}</span>
         {state ? <span className={`did ${failed ? "err-text" : "muted"}`} title={failed || undefined}>{state}</span>
           : did && sum && (
             <>
@@ -300,7 +302,7 @@ export function GameView({ id }: { id: string }) {
             <span className={`now${current && current.end !== end ? " elsewhere" : ""}`}>
               {current ? `End ${current.end}, S${current.stone}` : ""}
               {current?.team && <span className={`swatch inline ${current.team}`} />}
-              {current && <span className="at muted" title="When it was thrown, in the full game">{current.timestamp.replace(/\.\d+$/, "")}</span>}
+              {current && <span className="at muted" title={thrown(current)}>{elapsed(current)}</span>}
             </span>
             <button className="btn" onClick={() => step(-1)} title="Previous throw (←)">←</button>
             <button className="btn" onClick={() => step(1)} title="Next throw (→)">→</button>

@@ -333,26 +333,27 @@ main:has(> .game-page), main:has(> .stream-page) { max-width: none; padding: 0; 
   border: 1px solid #d5dae2; border-radius: 10px; background: var(--panel); box-shadow: 0 1px 3px rgba(20,30,50,.07); font-variant-numeric: tabular-nums; }
 .tl-name { font-size: 12px; font-weight: 600; color: var(--muted); }
 .timeline button { font: inherit; cursor: pointer; }
-.timeline .red { --dot: var(--red); --faint: #f6cdc9; }
-.timeline .yellow { --dot: #e2ad00; --faint: #fcebad; }
-.timeline .none { --dot: #9aa3b0; --faint: #e3e7ec; }
+.timeline .red { --dot: var(--red); --faint: #c8352d40; }
+.timeline .yellow { --dot: #e2ad00; --faint: #f5c21b66; }
+.timeline .none { --dot: #9aa3b0; --faint: #9aa3b040; }
 .tl-game, .tl-throws { position: relative; cursor: pointer; }
-.tl-game { height: 34px; background: linear-gradient(var(--line), var(--line)) center / 100% 4px no-repeat; }
-.tl-end { position: absolute; top: 0; height: 34px; padding: 1px 0 0; display: flex; justify-content: center; gap: 6px; line-height: 17px; white-space: nowrap; box-sizing: content-box; margin-left: -2px;
-  padding-inline: 1px; border: 1px solid #d5dae2; border-radius: 4px; background: #f2f4f7; color: #4a5363; }
-.timeline .tl-end { height: 32px; font-size: 11.5px; }
-.tl-end:hover { background: #e9edf4; }
-.tl-end[aria-current] { z-index: 1; border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: #e6edfd; }
+/* both rows: a line, its ticks across it, and see-through blocks on top */
+.tl-game { height: 58px; --y: 42px; }
+.tl-end { position: absolute; top: 18px; height: 36px; padding: 0; display: flex; justify-content: center; white-space: nowrap; border: 1px solid #c3cad5; border-radius: 4px; background: #8c99ad1f; color: #4a5363; }
+.timeline .tl-end { font-size: 11.5px; line-height: 14px; }
+.tl-end:hover { background: #8c99ad3d; }
+.tl-end[aria-current] { z-index: 1; border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: #2457d61f; }
 .tl-end[aria-current] b { color: var(--accent); }
 .tl-tick, .tl-now { z-index: 2; }
-.tl-tick { position: absolute; top: 21px; min-width: 2px; height: 8px; border-radius: 1px; background: var(--dot); pointer-events: none; }
-.tl-now { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--ink); pointer-events: none; }
+.tl-tick { position: absolute; top: 37px; min-width: 2px; height: 10px; border-radius: 1px; background: var(--dot); pointer-events: none; }
+.tl-now { position: absolute; top: 15px; bottom: 1px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--ink); pointer-events: none; }
 .tl-zoom { grid-column: 2; width: 100%; height: 16px; display: block; fill: #e6edfd; }
 .tl-scroll { min-width: 0; overflow-x: auto; scrollbar-width: none; }
-.tl-throws { height: 70px; background: #f6f8fd; }
-.tl-line { position: absolute; top: 36px; left: 1.5%; width: 97%; height: 4px; border-radius: 2px; background: #c9d0da; pointer-events: none; }
+.tl-throws { height: 74px; --y: 40px; background: #f6f8fd; }
+.tl-line { position: absolute; top: calc(var(--y) - 2px); left: 0; width: 100%; height: 4px; border-radius: 2px; background: #c9d0da; pointer-events: none; }
+.tl-throws .tl-line { left: 1.5%; width: 97%; }
 .tl-line.seen { background: var(--accent); }
-.tl-throw { position: absolute; top: 28px; padding: 0; border: 0; background: none; color: #4a5363; }
+.tl-throw { position: absolute; top: 30px; padding: 0; border: 0; background: none; color: #4a5363; }
 .timeline .tl-throw { font-size: 12px; line-height: 18px; }
 .tl-throw i { display: block; box-sizing: border-box; height: 20px; border: 1px solid var(--dot); border-radius: 3px; background: var(--faint); }
 .tl-throw span { position: absolute; top: 22px; left: 50%; transform: translateX(-50%); }
@@ -360,12 +361,12 @@ main:has(> .game-page), main:has(> .stream-page) { max-width: none; padding: 0; 
 .tl-throw[aria-current] i { box-shadow: 0 0 0 2px var(--accent); }
 .tl-throw[aria-current] { color: var(--accent); font-weight: 700; }
 .tl-throw:disabled { cursor: default; opacity: .6; }
-.tl-throws .tl-now { top: 24px; bottom: 18px; }
-.tl-clock { grid-column: 2; position: relative; height: 22px; }
-.tl-mark { position: absolute; bottom: 0; height: 5px; border-left: 1px solid #b6bfcc; font-style: normal; pointer-events: none; }
-.tl-mark span { position: absolute; bottom: 5px; left: 0; transform: translateX(-50%); font-size: 11px; line-height: 14px; white-space: nowrap; color: var(--muted); }
-.tl-throws .tl-mark { top: 20px; bottom: auto; height: 10px; }
-.tl-throws .tl-mark span { bottom: 10px; }
+.tl-throws .tl-now { top: 26px; bottom: 20px; }
+.tl-mark { position: absolute; top: calc(var(--y) - 7px); height: 14px; border-left: 1px solid #8f9bab; font-style: normal; pointer-events: none; }
+.tl-mark.short { top: calc(var(--y) - 4px); height: 8px; border-color: #aab4c1; }
+.tl-mark span { position: absolute; bottom: 33px; left: 0; transform: translateX(-50%); font-size: 11px; line-height: 14px; white-space: nowrap; color: var(--muted); }
+.tl-throws .tl-mark:not(.short) { top: calc(var(--y) - 13px); height: 26px; }
+.tl-throws .tl-mark span { bottom: 26px; }
 .timeline button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 4px; }
 /* the throws of an end, two to a line: without the hammer on the left, with it on the right */
 .end-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
