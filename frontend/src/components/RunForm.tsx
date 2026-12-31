@@ -68,7 +68,7 @@ export function RunForm({
 
   return (
     <form className="card" onSubmit={submit}>
-      <h2>Process a game</h2>
+      <h2>Process a Game</h2>
       {league && <p className="muted small filled">Filled in for {league}. <a href="#leagues">Edit league</a></p>}
       <label>
         Date <input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
@@ -115,7 +115,7 @@ export function RunForm({
       </p>
       {error && <div className="notice error">{error}</div>}
       <button className="btn primary" type="submit" disabled={busy || !date}>
-        {busy ? "Adding…" : "Process game"}
+        {busy ? "Adding…" : "Process Game"}
       </button>
     </form>
   );

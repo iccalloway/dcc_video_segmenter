@@ -76,7 +76,7 @@ export function StreamsView({ games }: { games: GameSummary[] }) {
 
   return (
     <div className="stream-page">
-      <aside className="side" ref={side} aria-label="Process a game">
+      <aside className="side" ref={side} aria-label="Process a Game">
         <RunForm pick={pick} sheets={sheets} onSubmitted={() => { activity.setOpen("streams"); activity.reload(); }} />
       </aside>
       <div className="stage">

@@ -46,7 +46,7 @@ computer.
 
 - **Streams** shows every recent sheet stream on the club's channel as a
   timeline per day. Click a sheet's bar at roughly the time your game started
-  to fill in the form, choose fours or doubles, and press **Process game**.
+  to fill in the form, choose fours or doubles, and press **Process Game**.
   Opening the page updates the list if it's more than 15 minutes old.
   The draws of known leagues are hatched on the bars, with the league's name and draw time: click one and the form is filled in
   with its time, sheet, name, format and rules, ready to process. **Leagues** is where you set each

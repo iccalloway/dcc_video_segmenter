@@ -200,7 +200,7 @@ export function GameView({ id }: { id: string }) {
           )}
         {r.clip && (
           <a className="get" href={media.clipDownload(game.id, r.clip)} onClick={(e) => e.stopPropagation()}
-            title="Download this clip" aria-label={`Download end ${r.end} stone ${r.stone}`}><DownloadIcon /></a>
+            title="Download this clip" aria-label={`Download End ${r.end} stone ${r.stone}`}><DownloadIcon /></a>
         )}
       </div>
     );
@@ -255,7 +255,7 @@ export function GameView({ id }: { id: string }) {
         <RerunStatus job={job} />
       </div>
       <div className="watch">
-        <aside className="end-side" aria-label={`Throws of end ${end}`}>
+        <aside className="end-side" aria-label={`Throws of End ${end}`}>
           <Scoreboard ends={ends} scores={scores} chosen={end} onChoose={setPicked} />
           <div className="end-list">
           <div className="throws" ref={list}>
@@ -282,9 +282,9 @@ export function GameView({ id }: { id: string }) {
                 <div className="end-foot">
                   {rs[0].check && <span className="warn-text">⚠ {rs[0].check}</span>}
                   <AnalyzeButton shots={shots} by={`end ${end}`} clips={stones ? todo(end) : []}
-                    title={`Analyze the ${todo(end).length} throws of end ${end} that haven't been yet`}>Analyze End Throws</AnalyzeButton>
+                    title={`Analyze the ${todo(end).length} throws of End ${end} that haven't been yet`}>Analyze End Throws</AnalyzeButton>
                   {rs.some((r) => r.clip) && (
-                    <a className="btn" href={media.exportZip(game.id, rs.flatMap((r) => r.clip || []), `end ${end}`)} onClick={downloading} title={`Every clip of end ${end}`}><DownloadIcon /> <span>Download End Throws</span></a>
+                    <a className="btn" href={media.exportZip(game.id, rs.flatMap((r) => r.clip || []), `end ${end}`)} onClick={downloading} title={`Every clip of End ${end}`}><DownloadIcon /> <span>Download End Throws</span></a>
                   )}
                 </div>
               </>

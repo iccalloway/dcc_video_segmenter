@@ -18,11 +18,12 @@ function StreamIcon() {
 const ICON: Record<Kind, ReactNode> = { streams: <StreamIcon />, analyses: <AnalyzeIcon />, downloads: <DownloadIcon /> };
 
 const sum = <T,>(xs: T[], of: (x: T) => number) => xs.reduce((n, x) => n + of(x), 0);
-const throwOf = (clip: string) => clip.replace(/^E0*(\d+)_S0*(\d+).*$/, "end $1, S$2");
+const throwOf = (clip: string) => clip.replace(/^E0*(\d+)_S0*(\d+).*$/, "End $1, S$2");
 const megabytes = (b: number) => b < 1e9 ? `${Math.round(b / 1e6)} MB` : `${(b / 1e9).toFixed(1)} GB`;
 
 /** Which throws of the game it's about. */
-const which = (label: string) => label === "game" ? "all throws" : label.startsWith("throw ") ? throwOf(label.slice(6)) : label || "selected throws";
+const which = (label: string) => label === "game" ? "Game Throws" : label.startsWith("throw ") ? throwOf(label.slice(6))
+  : label.startsWith("end ") ? `End ${label.slice(4)} Throws` : label || "Selected Throws";
 
 /** How far the active ones are, short enough for the shrunk dock. */
 const progress: { [K in Kind]: (tasks: Task[]) => string } = {
@@ -139,13 +140,13 @@ function Item({ kind, task }: { kind: Kind; task: Task }) {
   return (
     <div className="dock-item">
       <div className="dock-row">
-        <b>{task.name}, sheet {task.sheet}</b>
+        <b>{task.name}, Sheet {task.sheet}</b>
         {task.can_cancel && !sure && (
           // a stream can be minutes in, and others may be waiting for it
           <button className="link" onClick={() => (kind === "streams" && task.status === "running" ? setSure(true) : cancel())}
-            aria-label={`Cancel ${task.name}, sheet ${task.sheet}, ${what}`}>Cancel</button>
+            aria-label={`Cancel ${task.name}, Sheet ${task.sheet}, ${what}`}>Cancel</button>
         )}
-        {task.status === "done" && kind !== "downloads" && <a href={`#game/${task.game_id}`}>Open game</a>}
+        {task.status === "done" && kind !== "downloads" && <a href={`#game/${task.game_id}`}>Open Game</a>}
       </div>
       <div className="dock-row muted">
         <span>{what} · <span className={task.status === "failed" ? "err-text" : ""}>{state}</span></span>
