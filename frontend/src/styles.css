@@ -17,6 +17,8 @@
   --board: #26241f;     /* the scoreboard's top row */
   --shade: 45, 40, 30;
   --replay: #d3cdc1;
+  --draw: #cfe0f6;      /* a league's draw on a stream */
+  --draw-edge: #4f7cb8;
   --live: #fbd3a3;
   --mosaic: #edebe6;
   --stone-yellow: #f0bf1f;
@@ -107,12 +109,11 @@ form .btn.primary { width: 100%; justify-content: center; padding: 9px; margin-t
 .stream.mosaic { background: var(--mosaic); border-color: var(--edge-2); cursor: not-allowed; }
 .game-mark { position: absolute; top: -2px; height: 22px; border-radius: 4px; border: 2px solid var(--ok);
   background: rgba(31, 138, 76, .12); pointer-events: auto; cursor: pointer; }
-/* league draws: hatched, the other way for every other league of the day */
-.draw { --hatch: 45deg; position: absolute; top: 0; height: 18px; padding: 0 3px; overflow: hidden; cursor: pointer;
+/* league draws */
+.draw { position: absolute; top: 0; height: 18px; padding: 0 3px; overflow: hidden; cursor: pointer;
   display: flex; align-items: center; justify-content: center; container-type: inline-size;
-  border: 1px solid #8d867a; border-radius: 4px; color: var(--ink); font: inherit; font-size: 11px; line-height: 1; white-space: nowrap;
-  background: repeating-linear-gradient(var(--hatch), #f5f3ef 0 5px, #dcd7cd 5px 7px); }
-.draw.odd { --hatch: -45deg; background: repeating-linear-gradient(var(--hatch), #e9edee 0 5px, #c8d1d4 5px 7px); border-color: #76858b; color: #26343a; }
+  border: 1px solid var(--draw-edge); border-radius: 4px; color: #17345c; font: inherit; font-size: 11px; line-height: 1; white-space: nowrap;
+  background: var(--draw); }
 .draw .who { overflow: hidden; text-overflow: ellipsis; font-weight: 550; line-height: 16px; }
 .draw .at { flex: none; }
 .draw .who::after { content: " –"; }
@@ -122,8 +123,7 @@ form .btn.primary { width: 100%; justify-content: center; padding: 9px; margin-t
 .draw:hover { filter: brightness(.95); }
 .draw.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .draw:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.legend i.draw-key { background: repeating-linear-gradient(45deg, #f5f3ef 0 3px, #c9c3b7 3px 5px); border: 1px solid #8d867a; }
-.legend i.draw-key.odd { background: repeating-linear-gradient(-45deg, #e9edee 0 3px, #b3bfc3 3px 5px); border-color: #76858b; }
+.legend i.draw-key { background: var(--draw); border: 1px solid var(--draw-edge); }
 .legend i.replay-key { background: var(--replay); border: 1px solid var(--edge-2); }
 .legend i.live-key { background: repeating-linear-gradient(45deg, #fde3c4 0 3px, var(--live) 3px 6px); border: 1px solid #f0b46c; }
 .legend i.mosaic-key { background: var(--mosaic); border: 1px solid var(--edge-2); }

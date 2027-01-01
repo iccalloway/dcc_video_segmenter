@@ -95,7 +95,7 @@ export function StreamsView({ games }: { games: GameSummary[] }) {
         </p>
         <div className="legend">
           <span><i className="replay-key" />Replay available</span>
-          <span><i className="draw-key" /><i className="draw-key odd" />League draws (alternating)</span>
+          <span><i className="draw-key" />League draw</span>
           <span><i className="live-key" />Still live</span>
           <span><i className="mosaic-key" />All sheets in one video (can't be analyzed)</span>
           <span><i style={{ border: "2px solid var(--ok)", background: "rgba(31,138,76,.12)" }} />Already processed</span>
@@ -183,7 +183,7 @@ function DayTimeline({
               return (
                 <button
                   key={`${d.league.name} ${d.time}`}
-                  className={`draw${d.odd ? " odd" : ""}${on ? " on" : ""}`}
+                  className={`draw${on ? " on" : ""}`}
                   style={{ left: pct(d.start), width: `calc(${pct(end)} - ${pct(d.start)} - 2px)` }}
                   title={`${d.league.name}, ${time} draw. Click to fill in the form.`}
                   aria-label={`${d.league.name}, ${day.label} ${time}, sheet ${sheet}`}
