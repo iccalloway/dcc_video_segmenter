@@ -3,7 +3,7 @@ import { Shot } from "../api";
 import { AnalyzeButton } from "./AnalyzeButton";
 import { PopOut } from "./PopOut";
 import { RuleSelect } from "./RuleSelect";
-import { protectedOut, ShotDiagram, ShotLegend, When } from "./ShotDiagram";
+import { notDrawn, protectedOut, ShotDiagram, ShotLegend, When } from "./ShotDiagram";
 import { ShotResults } from "./shots";
 
 /** The stones before and after the chosen throw, beside the video. */
@@ -17,7 +17,7 @@ export function ShotPanel({ shots, clip }: { shots: ShotResults; clip: string })
       {shot && (
         <>
           <PopOut label="Legend" className="legend-out" link hover><ShotLegend guards={shots.rule !== "off"} /></PopOut>
-          <AnalyzeButton shots={shots} by={`throw ${clip}`} clips={[clip]} className="link small">Re-Analyze Throw</AnalyzeButton>
+          <AnalyzeButton shots={shots} by={`throw ${clip}`} clips={[clip]} className="link small">Re-Analyze<span className="wide"> Throw</span></AnalyzeButton>
         </>
       )}
     </div>
@@ -27,7 +27,7 @@ export function ShotPanel({ shots, clip }: { shots: ShotResults; clip: string })
       {shot ? <ShotDiagram shot={shot} when={when} onWhen={setWhen}>{links}</ShotDiagram> : (<>
         <div className="shot-empty">
           {!clip ? "Select a throw to see what it did"
-            : shots.running === clip ? "Finding the stones…"
+            : shots.running.includes(clip) ? "Finding the stones…"
             : shots.queue.includes(clip) ? "Waiting to be analyzed"
             : <AnalyzeButton shots={shots} by={`throw ${clip}`} clips={[clip]} className="btn primary">Analyze Throw</AnalyzeButton>}
         </div>
@@ -45,7 +45,7 @@ export function GuardRule({ shots }: { shots: ShotResults }) {
   return <RuleSelect value={shots.rule} disabled={shots.busy} onChange={shots.setRule} />;
 }
 
-/** Under the video: only what the throw list and the drawing can't say, so usually nothing. */
+/** Beside the player's buttons: only what the throw list and the drawing can't say, so usually nothing. */
 export function ShotNotes({ shot, gameId }: { shot: Shot; gameId: string }) {
   const early = protectedOut(shot);
   const correct = (text: string) => <a href={`#corrections/${gameId}`}>{text}</a>;
@@ -56,7 +56,8 @@ export function ShotNotes({ shot, gameId }: { shot: Shot; gameId: string }) {
       ? "a stone turned up that this throw doesn't explain."
       : "another stone of the same colour moved too, so which is which isn't certain."}</>,
     early,
+    ...notDrawn(shot),
   ].filter(Boolean);
   if (!notes.length) return null;
-  return <ul className="shot-notes warn-text">{notes.map((n, i) => <li key={i}>{n}</li>)}</ul>;
+  return <ul className="shot-notes warn-text">{notes.map((n, i) => <li key={i}>{n} </li>)}</ul>;
 }

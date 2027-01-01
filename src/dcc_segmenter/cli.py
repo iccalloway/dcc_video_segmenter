@@ -6,7 +6,7 @@
     dcc-segment upload CONFIG [--game TEXT] [--to REMOTE] [--force] [--dry-run]
     dcc-segment web [--config CONFIG] [--output-dir games] [--host H] [--port 8765]
     dcc-segment record --name NAME --sheet N [--start ...]   (live fallback)
-    dcc-segment eval pipeline|detectors|counts [--game TEXT] [-v]   (developer checks)
+    dcc-segment eval pipeline|detectors|counts|scores [--game TEXT] [-v]   (developer checks)
     dcc-segment doctor
 """
 from __future__ import annotations
@@ -77,9 +77,10 @@ def main(argv=None):
     p.add_argument("--no-browser", action="store_true", help="don't open a browser tab")
 
     p = sub.add_parser("eval", help="measure the pipeline or its detectors against hand-checked labels")
-    p.add_argument("what", choices=("pipeline", "detectors", "counts"),
+    p.add_argument("what", choices=("pipeline", "detectors", "counts", "scores"),
                    help="pipeline: throws, numbers, colours, ends vs labels; detectors: one detector "
-                        "at a time vs labels; counts: throws per end on every analysed sheet")
+                        "at a time vs labels; counts: throws per end on every analysed sheet; "
+                        "scores: the scoreboard vs labels/scores.csv")
     p.add_argument("--labels", default="labels", help="labels folder (default: labels)")
     p.add_argument("--games", default="games", help="games folder (default: games)")
     p.add_argument("--game", metavar="TEXT", help="only games whose name contains TEXT")
@@ -119,6 +120,10 @@ def main(argv=None):
         from .eval import pipeline as EP
         if a.what == "counts":
             print("\n".join(ED.end_counts(Path(a.games), a.game)))
+            return 0
+        if a.what == "scores":
+            from .eval import scores as ES
+            print("\n".join(ES.evaluate(Path(a.labels), Path(a.games), a.game)))
             return 0
         if a.what == "detectors":
             print("\n".join(ED.evaluate(Path(a.labels), Path(a.games), a.detector or list(ED.DETECTORS), a.game)))

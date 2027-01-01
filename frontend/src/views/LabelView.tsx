@@ -269,12 +269,12 @@ export function LabelView({ id }: { id: string }) {
                       <span className="grow" />
                       <span className="muted" title="Number this end's throws 1, 2, 3… in time order, alternating colours">Renumber</span>
                       {(["yellow", "red"] as const).map((c) => (
-                        <button key={c} className={`swatch ${c}`} aria-label={`Renumber end ${s.end}, ${c} first`}
-                          title={`Renumber end ${s.end} from stone 1, ${c} first`}
+                        <button key={c} className={`swatch ${c}`} aria-label={`Renumber End ${s.end}, ${c} first`}
+                          title={`Renumber End ${s.end} from stone 1, ${c} first`}
                           onClick={() => update((rs) => renumber(rs, s.end!, c))} />
                       ))}
                       <button className="link" disabled={all.every((r) => r.checked) || all.some(incomplete)}
-                        title={`Mark all ${all.length} throws of end ${s.end} as checked`}
+                        title={`Mark all ${all.length} throws of End ${s.end} as checked`}
                         onClick={() => update((rs) => rs.map((r) =>
                           r.kind === "throw" && r.end === s.end ? { ...r, checked: true } : r))}>
                         Check all
@@ -403,8 +403,8 @@ function RowEditor({ row, size, edit, setKind, confirm, remove, now, numberRest,
       <div className="fields">
         <label>Toward
           <select value={row.direction} onChange={(e) => edit({ direction: e.target.value as Row["direction"] })}>
-            <option value="to_scoreboard_end">Scoreboard end</option>
-            <option value="to_window_end">Window end</option>
+            <option value="to_scoreboard_end">Scoreboard End</option>
+            <option value="to_window_end">Window End</option>
           </select>
         </label>
         <label>Time

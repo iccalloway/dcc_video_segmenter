@@ -19,7 +19,7 @@ import hashlib
 import json
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from functools import lru_cache
 from pathlib import Path
 from typing import Callable
@@ -294,6 +294,19 @@ def _hidden(frames, spot: Spot, bare, house: House) -> bool:
     return not _empty(frames, spot, bare, house)
 
 
+def _stay(spot: Spot, frames, bare, house: House) -> Spot:
+    """The spot without a sighting or two before or after the bare sheet was
+    seen there: that was someone passing by. A stone seen there for longer on
+    both sides never left: a red one hardly shows on red paint."""
+    runs = [[spot.frames[0]]]
+    for a, b in zip(spot.frames, spot.frames[1:]):
+        if b - a > 2 and _empty(frames[a + 1:b], spot, bare, house) >= 2:
+            runs.append([])
+        runs[-1].append(b)
+    long = [r for r in runs if len(r) >= 3]
+    return replace(spot, frames=sum(long, [])) if long else spot
+
+
 def _between(earlier: list[Spot], later: list[Spot], view, bare, house: House) -> list[Spot]:
     """Stones between two throws, seen at the end of one clip and the start of
     the next. view: the frames of each. A stone seen in only one counts if it's
@@ -334,7 +347,7 @@ def before_after(frames: np.ndarray, bare: np.ndarray, house: House, hog: float,
         spots = [s for s in find_spots(late, bare, house) if is_stone(s)]
         stop = rests(_stones(before, house, hog, before))
         t = settled(spots, len(late), stop and stop[0] - BEFORE_S)
-        after = [s for s in spots if s.frames[0] <= t + 1 and s.frames[-1] >= t - 1]
+        after = [s for s in (_stay(s, late, bare, house) for s in spots) if s.frames[0] <= t + 1 and s.frames[-1] >= t - 1]
         if stop and abs(stop[0] - BEFORE_S - t) <= 3:                 # someone may stand too close to it for a spot
             x, y = stop[1] * house.r / HOUSE_FT + (house.x, house.y)
             if all(np.hypot(s.x - x, s.y - y) > house.stone * 1.5 for s in after):

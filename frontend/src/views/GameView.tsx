@@ -1,23 +1,28 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, media, Throw } from "../api";
+import { api, EndScore, media, Throw } from "../api";
 import { CorrectionsNote } from "../components/CorrectionsNote";
-import { isActive, RerunButton, RerunStatus, useGameJobs } from "../components/Rerun";
-import { AnalyzeButton, AnalyzeProgress } from "../components/AnalyzeButton";
+import { isActive, useActivity } from "../components/activity";
+import { RerunButton, RerunStatus, useGameJobs } from "../components/Rerun";
+import { AnalyzeButton } from "../components/AnalyzeButton";
 import { DownloadIcon } from "../components/DownloadIcon";
 import { HammerIcon } from "../components/HammerIcon";
 import { lines, sides } from "../components/hammer";
+import { Scoreboard } from "../components/Scoreboard";
 import { describeFully, summary } from "../components/ShotDiagram";
 import { PopOut } from "../components/PopOut";
 import { GuardRule, ShotNotes, ShotPanel } from "../components/ShotPanel";
+import { clock, over, starts, Timeline } from "../components/Timeline";
 import { useShots } from "../components/shots";
 import { fmtDraw, usePoll } from "../util";
 
-type Source = "clip" | "game";
 
 const TEAM = { yellow: "Yellow", red: "Red", "": "Unknown" };
 
+const AUTO_STOP = "auto-stop";                     // also this browser's
 const HIDE = "hide-stones";                        // this browser's choice, for every game
 const hidden = () => { try { return localStorage.getItem(HIDE) === "1"; } catch { return false; } };
+
+type Part = { of: "throw" | "end"; from: number; to: number };
 
 export function GameView({ id }: { id: string }) {
   const { data: game, error, reload } = usePoll(() => api.game(id), 0);
@@ -27,12 +32,17 @@ export function GameView({ id }: { id: string }) {
   });
   const job = jobs.byGame.get(id);
   const [current, setCurrent] = useState<Throw | null>(null);
-  const [source, setSource] = useState<Source>("clip");
+  const [started, setStarted] = useState(false);     // something is playing, or has
+  const [autoStop, setAutoStop] = useState(() => { try { return !!localStorage.getItem(AUTO_STOP); } catch { return false; } });
+  const part = useRef<Part | null>(null);            // what was chosen to be played, for stopping after it
+  const goal = useRef<number | null>(null);          // where to play from once the video is ready
   const [stones, setStones] = useState(() => !hidden());
   const shots = useShots(id, game);
+  const activity = useActivity();
+  const downloading = () => setTimeout(activity.reload, 700);      // so it shows up without waiting for the next look
   const video = useRef<HTMLVideoElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  const strip = useRef<HTMLElement>(null);
+  const [scores, setScores] = useState<EndScore[] | null>(null);          // null: still being read
   const [picked, setPicked] = useState("");          // the end whose throws are listed
 
   // practice / post-game throws have no clip and aren't part of the game
@@ -52,18 +62,17 @@ export function GameView({ id }: { id: string }) {
   useEffect(() => {
     setCurrent(null);
     setPicked("");
+    setScores(null);
   }, [id]);
 
-  // stepping on into another end shows that end's throws
+  // the last end's score can be an estimate from its last throw, so analyzing that again may change it
+  const final = shots.results[playable.at(-1)?.clip ?? ""];
   useEffect(() => {
-    if (current) setPicked(current.end);
-  }, [current]);
-
-  // where the ends don't all fit, the listed one stays in sight
-  useEffect(() => {
-    const box = strip.current, at = box?.querySelector<HTMLElement>("[aria-current]");
-    if (box && at) box.scrollLeft = at.offsetLeft - (box.clientWidth - at.offsetWidth) / 2;
-  }, [end]);
+    if (!game) return;
+    let on = true;
+    api.scores(id).then((s) => on && setScores(s), () => on && setScores([]));    // without them it's still where you choose an end
+    return () => { on = false; };
+  }, [id, game, final]);
 
   // corrections were applied: the clip being watched may have a new name or be gone
   const names = (game?.rows ?? []).map((r) => r.clip).join();
@@ -71,26 +80,90 @@ export function GameView({ id }: { id: string }) {
     setCurrent((c) => (c && !names.split(",").includes(c.clip) ? null : c));
   }, [names]);
 
-  // load the chosen throw into the player
+  // the full game video, or the throw's clip where there isn't one
+  const full = !!game?.has_game_video;
   useEffect(() => {
+    if (video.current && game && full) video.current.src = media.gameVideo(game.id);
+  }, [game?.id, full]);
+
+  /** Plays the game from a moment, once the video is ready. */
+  const playFrom = (t: number, paused = false) => {
     const v = video.current;
-    if (!v || !current || !game) return;
-    if (source === "clip") {
-      // the time tells apart clips that swapped names in a correction
-      v.src = `${media.clip(game.id, current.clip)}?t=${current.time_s}`;
-      v.play().catch(() => {});
-    } else {
-      const at = Math.max(0, parseFloat(current.time_s) - 5);
-      const url = media.gameVideo(game.id);
-      if (!v.src.endsWith(url)) v.src = url;
-      const seek = () => {
-        v.currentTime = at;
-        v.play().catch(() => {});
-      };
-      if (v.readyState >= 1) seek();
-      else v.addEventListener("loadedmetadata", seek, { once: true });
+    if (!v) return;
+    const waiting = goal.current !== null;
+    goal.current = t;
+    const go = () => {
+      if (goal.current !== null) v.currentTime = goal.current;
+      goal.current = null;
+      if (!paused) v.play().catch(() => {});
+    };
+    if (v.readyState >= 1) go();
+    else if (!waiting) v.addEventListener("loadedmetadata", go, { once: true });
+    setStarted(true);
+  };
+  const isOver = (r: Throw) => {
+    const next = playable[playable.indexOf(r) + 1];
+    return Math.min(over(r, shots.results), next ? starts(next) - 0.3 : Infinity);
+  };
+  /** The throw or end that's on at a moment, or the next one. */
+  const partAt = (of: Part["of"], t: number): Part | null => {
+    const parts = of === "throw" ? playable.map((r) => [r, r]) : ends.map(([, rs]) => [rs[0], rs[rs.length - 1]]);
+    const [first, last] = parts.find(([, last]) => isOver(last) > t + 0.3) ?? [];
+    return first && last ? { of, from: Math.min(t, starts(first)), to: isOver(last) } : null;
+  };
+  /** Keeps to the chosen part: playing past it stops, or goes on to the next one if that's what's wanted. */
+  const keepTo = (v: HTMLVideoElement, playing: boolean) => {
+    const p = part.current, t = v.currentTime;
+    if (!full || goal.current !== null || v.seeking || (p && t >= p.from - 0.5 && t < p.to)) return;
+    if (p && playing && autoStop && t >= p.to) return v.pause();
+    part.current = partAt(p?.of ?? "throw", t);
+  };
+  const play = (r: Throw) => {
+    if (!r.clip || !game) return;
+    setCurrent(r);
+    setPicked(r.end);            // stepping on into another end shows that end's throws
+    if (full) {
+      part.current = { of: "throw", from: starts(r), to: isOver(r) };
+      return playFrom(starts(r));
     }
-  }, [current, source, game]);
+    const v = video.current;
+    if (!v) return;
+    // the time tells apart clips that swapped names in a correction
+    v.src = `${media.clip(game.id, r.clip)}?t=${r.time_s}`;
+    v.play().catch(() => {});
+  };
+  /** The throw being played at a moment: the last one that had started. */
+  const during = (t: number) => playable.filter((r) => starts(r) <= t + 0.1).at(-1) ?? null;
+  const seek = (t: number) => {
+    const r = during(t);
+    if (!full) return play(r ?? playable[0]);
+    setCurrent(r);
+    if (r) setPicked(r.end);
+    part.current = partAt("end", t);
+    playFrom(t);
+  };
+  /** Lists an end's throws. With Auto-Stop on, the video goes to its start as well, ready to play just that end. */
+  const choose = (e: string) => {
+    setPicked(e);
+    const first = ends.find(([x]) => x === e)?.[1].find((r) => r.clip);
+    if (!autoStop || !full || !first) return;
+    setCurrent(first);
+    part.current = partAt("end", starts(first));
+    playFrom(starts(first), video.current?.paused ?? true);
+  };
+  const stopAfter = (on: boolean) => {
+    setAutoStop(on);
+    try { localStorage.setItem(AUTO_STOP, on ? "1" : ""); } catch { /* it's just not remembered */ }
+  };
+  // as the game plays on, the throw follows; the list does too, unless another end is being looked at
+  const follow = () => {
+    const v = video.current;
+    if (!v || !full || !started || v.seeking || goal.current !== null) return;
+    const r = during(v.currentTime);
+    if (r?.clip === current?.clip) return;
+    if (r && (!current || current.end === end)) setPicked(r.end);
+    setCurrent(r);
+  };
 
   // stepping through the throws keeps the current one in sight; only the list scrolls, not the page
   useEffect(() => {
@@ -104,7 +177,7 @@ export function GameView({ id }: { id: string }) {
   const step = (d: number) => {
     if (!playable.length) return;
     const i = current ? playable.findIndex((r) => r.clip === current.clip) : -1;
-    setCurrent(playable[Math.min(playable.length - 1, Math.max(0, i + d))]);
+    play(playable[Math.min(playable.length - 1, Math.max(0, i + d))]);
   };
 
   useEffect(() => {
@@ -126,16 +199,32 @@ export function GameView({ id }: { id: string }) {
     setStones(on);
     try { localStorage.setItem(HIDE, on ? "" : "1"); } catch { /* it's just not remembered */ }
   };
-  const todo = (only?: string) => playable
-    .filter((r) => (!only || r.end === only) && !shots.results[r.clip]).map((r) => r.clip);
+  /** What there is to analyze in an end or the game: the throws that haven't been or, once all have, all of them again. */
+  const analysis = (only?: string) => {
+    const clips = playable.filter((r) => !only || r.end === only).map((r) => r.clip);
+    const free = clips.filter((c) => !shots.queue.includes(c) && !shots.running.includes(c));
+    const left = free.filter((c) => !shots.results[c]), again = left.every((c) => shots.failed[c]);
+    const where = only ? `End ${only}` : "the game";
+    if (!stones || (again && free.length < clips.length)) return { clips: [], again, word: "", title: "" };
+    return {
+      clips: again ? clips : left, again, word: again ? "Re-Analyze" : "Analyze",
+      title: (again ? `Analyze all ${clips.length} throws of ${where} again. What's known now stays until each is done.`
+        : `Analyze the ${left.length} throws of ${where} that haven't been yet.`) + " Takes a few seconds each, and carries on if you leave this page.",
+    };
+  };
+  const wholeGame = analysis(), wholeEnd = analysis(end);
 
   const corrected = game.corrections?.state === "applied" && game.corrections.rows > 0;
+
+  // the timeline's clock: from the start of the game's first throw
+  const elapsed = (r: Throw) => clock(starts(r) - starts(ends[0][1][0]));
+  const thrown = (r: Throw) => `Thrown ${elapsed(r)} into the game, ${clock(starts(r))} in the full video`;
 
   // one throw, in its own colour, so one that isn't its column's stands out
   const row = (r: Throw) => {
     const did = shots.results[r.clip];
     const failed = shots.failed[r.clip];
-    const state = shots.running === r.clip ? "Analyzing…" : failed ? "Failed"
+    const state = shots.running.includes(r.clip) ? "Analyzing…" : failed ? "Failed"
       : !did && shots.queue.includes(r.clip) ? "Waiting" : "";
     const sum = did && summary(did);
     const warn = [r.flag, did && did.colour !== did.listed && `The throw list says ${did.listed}, but a ${did.colour} stone arrived`]
@@ -144,16 +233,16 @@ export function GameView({ id }: { id: string }) {
       <div
         key={`${r.end}-${r.stone}-${r.time_s}`}
         className={`throw ${r.team || "none"}${current?.clip === r.clip && r.clip ? " playing" : ""}${r.clip ? "" : " noclip"}`}
-        title={r.clip ? `Thrown at ${r.timestamp.replace(/\.\d+$/, "")} in the full game` : undefined}
-        onClick={() => r.clip && setCurrent(r)}
+        title={r.clip ? thrown(r) : undefined}
+        onClick={() => play(r)}
       >
         <span title={`${TEAM[r.team]} stone`}>S{r.stone}</span>
         <span className="marks">{warn && <span className="warn" title={warn}>⚠</span>}</span>
-        <span className="t">{r.timestamp.replace(/\.\d+$/, "")}</span>
+        <span className="t">{elapsed(r)}</span>
         {state ? <span className={`did ${failed ? "err-text" : "muted"}`} title={failed || undefined}>{state}</span>
           : did && sum && (
             <>
-              <span className={`num${/^\d/.test(sum.end) ? "" : " word"}`} title={describeFully(did)}>{sum.end}{did.sure ? "" : "?"}</span>
+              <span className={`num${/^\d/.test(sum.end) ? "" : sum.end.includes("\n") ? " word two" : " word"}`} title={describeFully(did)}>{sum.end}{did.sure ? "" : "?"}</span>
               <span className="num">{sum.moved || <i>–</i>}</span>
               <span className={`num${sum.early ? " err-text" : ""}`} title={sum.early ? "Includes a protected stone (free guard zone rule)" : undefined}>
                 {sum.out || <i>–</i>}{sum.early && "!"}
@@ -161,8 +250,8 @@ export function GameView({ id }: { id: string }) {
             </>
           )}
         {r.clip && (
-          <a className="get" href={media.clipDownload(game.id, r.clip)} onClick={(e) => e.stopPropagation()}
-            title="Download this clip" aria-label={`Download end ${r.end} stone ${r.stone}`}><DownloadIcon /></a>
+          <a className="get" href={media.clipDownload(game.id, r.clip)} onClick={(e) => { e.stopPropagation(); downloading(); }}
+            title="Download this clip" aria-label={`Download End ${r.end} stone ${r.stone}`}><DownloadIcon /></a>
         )}
       </div>
     );
@@ -176,50 +265,39 @@ export function GameView({ id }: { id: string }) {
         <a href="#games" className="back">← Games</a>
         <div className="game-name">
           <h1>{game.name}</h1>
-          <span className="muted small">{fmtDraw(game.draw)} · Sheet {game.sheet}</span>
+          <div className="muted small">
+            {fmtDraw(game.draw)} · Sheet {game.sheet} ·{" "}
+            <PopOut label="More info" className="more" link>
+              <dl>
+                <dt>Ends</dt><dd>{game.ends}</dd>
+                <dt>Throws</dt><dd>{game.throws}</dd>
+                {shots.rule && (
+                  <>
+                    <dt>Free guard zone</dt>
+                    <dd><GuardRule shots={shots} />{shots.error && <div className="err-text" role="alert">{shots.error}</div>}</dd>
+                  </>
+                )}
+                {corrected && <><dt>Corrections</dt><dd><CorrectionsNote game={game} reload={reload} /></dd></>}
+                {game.uploaded && <><dt>Saved to</dt><dd title="Uploaded with rclone">{game.uploaded}</dd></>}
+              </dl>
+              {game.video && (
+                <a href={`https://youtu.be/${game.video}`} target="_blank" rel="noreferrer">YouTube replay ↗</a>
+              )}
+              {game.has_review && (
+                <a href={media.review(game.id)} download={`${game.name} review sheet.jpg`}
+                  title="One picture with the delivery and result of every throw">Download review sheet ↓</a>
+              )}
+              <a href={`#corrections/${game.id}`}>Correct these throws</a>
+              {game.has_game_video && !isActive(job) && (
+                <RerunButton games={[game]} text={game.outdated ? "Re-run with improved detection" : "Re-run"} onQueued={jobs.reload} />
+              )}
+            </PopOut>
+          </div>
         </div>
-        <nav className="ends" aria-label="Ends" ref={strip}>
-          {ends.map(([e, of]) => {
-            const { hammer } = sides(of);
-            return (
-              <button key={e} aria-current={e === end || undefined} onClick={() => setPicked(e)}
-                title={`${of.length} throw${of.length > 1 ? "s" : ""}${hammer && `, ${hammer} has the hammer`}${of[0].check && `. ${of[0].check}`}`}>
-                <span>End {e}</span>
-                <span className={`disc ${hammer || "none"}`} />
-              </button>
-            );
-          })}
-        </nav>
         <div className="ends-tools">
-          <AnalyzeButton shots={shots} by="game" clips={stones ? todo() : []}
-            title={`Analyze the ${todo().length} throws of the game that haven't been yet. Takes a few seconds each; keep this page open.`}>Analyze Game<span className="wide"> Throws</span></AnalyzeButton>
-          <a className="btn primary" href={media.exportZip(game.id)} title="Every clip of the game"><DownloadIcon /> <span>Download Game<span className="wide"> Throws</span></span></a>
+          <AnalyzeButton shots={shots} by="game" clips={wholeGame.clips} title={wholeGame.title}>{wholeGame.word} Game{!wholeGame.again && <span className="wide"> Throws</span>}</AnalyzeButton>
+          <a className="btn primary" href={media.exportZip(game.id)} onClick={downloading} title="Every clip of the game"><DownloadIcon /> <span>Download Game<span className="wide"> Throws</span></span></a>
         </div>
-        <PopOut label="More info" className="more">
-          <dl>
-            <dt>Ends</dt><dd>{game.ends}</dd>
-            <dt>Throws</dt><dd>{game.throws}</dd>
-            {shots.rule && (
-              <>
-                <dt>Free guard zone</dt>
-                <dd><GuardRule shots={shots} />{shots.error && <div className="err-text" role="alert">{shots.error}</div>}</dd>
-              </>
-            )}
-            {corrected && <><dt>Corrections</dt><dd><CorrectionsNote game={game} reload={reload} /></dd></>}
-            {game.uploaded && <><dt>Saved to</dt><dd title="Uploaded with rclone">{game.uploaded}</dd></>}
-          </dl>
-          {game.video && (
-            <a href={`https://youtu.be/${game.video}`} target="_blank" rel="noreferrer">YouTube replay ↗</a>
-          )}
-          {game.has_review && (
-            <a href={media.review(game.id)} download={`${game.name} review sheet.jpg`}
-              title="One picture with the delivery and result of every throw">Download review sheet ↓</a>
-          )}
-          <a href={`#corrections/${game.id}`}>Correct these throws</a>
-          {game.has_game_video && !isActive(job) && (
-            <RerunButton games={[game]} text={game.outdated ? "Re-run with improved detection" : "Re-run"} onQueued={jobs.reload} />
-          )}
-        </PopOut>
       </div>
       {/* these need attention, so they aren't tucked away */}
       <div className="bar game-notes">
@@ -227,7 +305,9 @@ export function GameView({ id }: { id: string }) {
         <RerunStatus job={job} />
       </div>
       <div className="watch">
-        <aside className="end-list" aria-label={`Throws of end ${end}`}>
+        <aside className="end-side" aria-label={`Throws of End ${end}`}>
+          <Scoreboard ends={ends} scores={scores} chosen={end} onChoose={choose} />
+          <div className="end-list">
           <div className="throws" ref={list}>
             {rs.length > 0 && (
               <>
@@ -251,48 +331,47 @@ export function GameView({ id }: { id: string }) {
                 ))}
                 <div className="end-foot">
                   {rs[0].check && <span className="warn-text">⚠ {rs[0].check}</span>}
-                  {shots.by.startsWith("end ") && shots.by !== `end ${end}` && (
-                    <AnalyzeProgress shots={shots} by={shots.by} of={`End ${shots.by.slice(4)}`} />
-                  )}
-                  <AnalyzeButton shots={shots} by={`end ${end}`} clips={stones ? todo(end) : []}
-                    title={`Analyze the ${todo(end).length} throws of end ${end} that haven't been yet`}>Analyze End Throws</AnalyzeButton>
+                  <AnalyzeButton shots={shots} by={`end ${end}`} clips={wholeEnd.clips} title={wholeEnd.title}>{wholeEnd.word} End{!wholeEnd.again && " Throws"}</AnalyzeButton>
                   {rs.some((r) => r.clip) && (
-                    <a className="btn" href={media.exportZip(game.id, rs.flatMap((r) => r.clip || []))} title={`Every clip of end ${end}`}><DownloadIcon /> <span>Download End Throws</span></a>
+                    <a className="btn" href={media.exportZip(game.id, rs.flatMap((r) => r.clip || []), `end ${end}`)} onClick={downloading} title={`Every clip of End ${end}`}><DownloadIcon /> <span>Download End Throws</span></a>
                   )}
                 </div>
               </>
             )}
           </div>
+          </div>
         </aside>
-        <div>
+        <div className="video-panel">
           <div className="player">
-            <video ref={video} controls playsInline preload="metadata" />
-            {!current && <div className="player-empty">Select a throw to watch it</div>}
+            <video ref={video} controls playsInline preload="metadata"
+              onTimeUpdate={(e) => { keepTo(e.currentTarget, !e.currentTarget.paused); follow(); }}
+              onSeeked={(e) => keepTo(e.currentTarget, false)}
+              onPlay={(e) => { setStarted(true); keepTo(e.currentTarget, false); }} />
+            {!current && !started && <div className="player-empty">Select a throw to watch it</div>}
           </div>
           <div className="player-bar">
             {/* only where the list, which marks the chosen throw, isn't beside the video or shows another end */}
             <span className={`now${current && current.end !== end ? " elsewhere" : ""}`}>
               {current ? `End ${current.end}, S${current.stone}` : ""}
               {current?.team && <span className={`swatch inline ${current.team}`} />}
-              {current && <span className="at muted" title="When it was thrown, in the full game">{current.timestamp.replace(/\.\d+$/, "")}</span>}
+              {current && <span className="at muted" title={thrown(current)}>{elapsed(current)}</span>}
             </span>
-            <div className="seg small" role="radiogroup" aria-label="Video">
-              <label><input type="radio" checked={source === "clip"} onChange={() => setSource("clip")} /> Clip</label>
-              <label>
-                <input type="radio" checked={source === "game"} disabled={!game.has_game_video}
-                  onChange={() => setSource("game")} /> Full game
-              </label>
-            </div>
             <button className="btn" onClick={() => step(-1)} title="Previous throw (←)">←</button>
             <button className="btn" onClick={() => step(1)} title="Next throw (→)">→</button>
+            {stones && shot && <ShotNotes shot={shot} gameId={game.id} />}
+            {full && (
+              <label className="switch" title="Stop at the end of the chosen throw, or of the chosen end, instead of playing on">
+                <input type="checkbox" role="switch" checked={autoStop} onChange={(e) => stopAfter(e.target.checked)} /> Auto-Stop
+              </label>
+            )}
             <label className="switch" title="Show the stones in play beside the video">
               <input type="checkbox" role="switch" checked={stones} onChange={(e) => showStones(e.target.checked)} /> Throw Analysis
             </label>
           </div>
-          {stones && shot && <ShotNotes shot={shot} gameId={game.id} />}
         </div>
 
         {stones && <ShotPanel shots={shots} clip={current?.clip ?? ""} />}
+        <Timeline ends={ends} end={end} current={current} video={video} offset={full || !current ? 0 : starts(current)} shots={shots.results} onThrow={play} onSeek={seek} />
       </div>
       </div>
     </div>

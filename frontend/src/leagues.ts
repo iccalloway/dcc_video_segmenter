@@ -10,7 +10,6 @@ export type Draw = {
   league: League; time: string;
   start: number; end: number; // epoch seconds
   minutes: number; // how long its games last
-  odd: boolean; // every other league of the day, to tell them apart
 };
 
 /** The draws the leagues play on a day ("YYYY-MM-DD"). A game lasts as long as its league
@@ -21,12 +20,11 @@ export function drawsOn(leagues: League[], date: string): Draw[] {
   const draws = leagues.filter((l) => l.weekday === weekday)
     .flatMap((league) => league.times.map((time) => ({ league, time, start: at(time) })))
     .sort((a, b) => a.start - b.start);
-  const names = [...new Set(draws.map((d) => d.league.name))];
   return draws.map((d) => {
     const next = draws.find((x) => x.start > d.start)?.start ?? Infinity;
     const usual = gameLength(d.league.stones_per_end);
     const minutes = d.league.duration_min ?? Math.max(30, Math.min(usual, (next - d.start) / 60));
-    return { ...d, minutes, end: Math.min(d.start + minutes * 60, next), odd: names.indexOf(d.league.name) % 2 === 1 };
+    return { ...d, minutes, end: Math.min(d.start + minutes * 60, next) };
   });
 }
 

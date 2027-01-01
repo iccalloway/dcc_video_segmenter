@@ -313,3 +313,30 @@ def test_processed_game_keeps_a_rule_that_isnt_its_leagues(client, tmp_path, mon
     assert client.get("/api/jobs").json()[0]["status"] == "done"
     assert (tmp_path / job["game_id"] / "shots" / "rule.json").exists() == kept
     assert client.get(f"/api/shots/{job['game_id']}").json()["rule"] == (asked or "four")
+
+
+def test_scores_come_from_the_board_and_the_last_end_from_the_stones(client, tmp_path, monkeypatch):
+    from dcc_segmenter import pipeline, shots
+    from dcc_segmenter.infer.scores import Card
+    sheet = tmp_path / "2026-12-03_1900_Test-Game" / "sheet2"
+    # ends 2 and 3, as games made with an older method can have it
+    rows = "".join(f"{e},10,red,{e}00.0,,to_window_end,E0{e}_S10_red.mp4,,\n" for e in (2, 3))
+    (sheet / "throws.csv").write_text(ROWS.splitlines()[0] + "\n" + rows)
+    for e in (2, 3):
+        (sheet / "clips" / f"E0{e}_S10_red.mp4").write_bytes(b"\0")
+    asked = []
+
+    def analyse(d, throws, i):
+        asked.append(throws[i].clip)
+        return {"colour": "red", "before": [], "gone": [], "after": [{"x": 0.5, "y": 0.5, "colour": "red"}]}
+    monkeypatch.setattr(shots, "analyse", analyse)
+    monkeypatch.setattr(pipeline, "board_cards", lambda d: [Card("yellow", 2, 1, 50)])
+    want = [{"end": "2", "source": "board", "colour": "yellow", "points": 2},
+            {"end": "3", "source": "stones", "colour": "red", "points": 1}]
+    url = "/api/scores/2026-12-03_1900_Test-Game/sheet2"
+    assert client.get(url).json() == want and client.get(url).json() == want
+    assert asked == ["E03_S10_red.mp4"]                              # only the end the board lacks, and once
+
+
+def test_no_scores_without_a_video(client):
+    assert client.get("/api/scores/2026-12-03_1900_Test-Game/sheet2").json() == []

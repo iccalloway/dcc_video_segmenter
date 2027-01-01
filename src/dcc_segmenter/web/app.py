@@ -15,6 +15,7 @@ import itertools
 import json
 import logging
 import queue
+import shutil
 import threading
 import time
 import zipfile
@@ -27,9 +28,10 @@ from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from .. import config, corrections, pipeline, replays, upload
+from .. import config, corrections, pipeline, replays, stopping, upload
 from ..eval import labels as L
 from . import leagues
+from .activity import Downloads
 from .label_api import add_label_routes
 from .shots_api import add_shot_routes, game_rule, keep_rule
 
@@ -54,8 +56,11 @@ class Job:
     redo: bool = False
     rule: str = ""                  # free guard zone rule; "" = the league's
     rerun: bool = False             # analyse the video already on disk again
-    status: str = "queued"          # queued | running | done | failed
+    status: str = "queued"          # queued | running | done | failed | cancelled
+    step: str = ""                  # what a running job is doing
     created: float = field(default_factory=time.time)
+    started: float = 0.0
+    finished: float = 0.0
     game_id: str = ""               # "<folder>/sheet<N>", the results' location
     message: str = ""
     log: list[str] = field(default_factory=list)
@@ -64,6 +69,12 @@ class Job:
         return config.Game(name=self.name, start=dt.datetime.fromisoformat(self.start),
                            sheets=[self.sheet], stones_per_end=self.stones_per_end,
                            duration_min=self.duration_min, preroll_min=self.preroll_min)
+
+
+# what the log says -> what a running job is doing
+STEPS = {"checking the channel": "Looking for the replay", "sheet": "Looking for the replay", "downloading": "Downloading the video",
+         "motion and": "Finding the throws", "applying manual": "Applying corrections", "cutting": "Cutting clips",
+         "reading the scoreboard": "Reading the scoreboard", "uploading": "Uploading"}
 
 
 class JobRequest(BaseModel):
@@ -89,6 +100,8 @@ class _JobLog(logging.Handler):
         if job and record.threadName == "dcc-worker":
             job.log.append(f"{time.strftime('%H:%M:%S')} {record.getMessage()}")
             del job.log[:-200]
+            said = record.getMessage().strip()
+            job.step = next((step for start, step in STEPS.items() if said.startswith(start)), job.step)
 
 
 class State:
@@ -103,6 +116,7 @@ class State:
         self.ids = itertools.count(1)
         self.queue: queue.Queue[Job] = queue.Queue()
         self.current: Job | None = None
+        self.stop = stopping.Stop()       # the current job's
         self.game_locks: dict[str, threading.Lock] = {}   # held while a game's files are rewritten
         self.applying: dict[str, threading.Timer] = {}    # games whose corrections are being applied
         self.apply_errors: dict[str, str] = {}
@@ -164,6 +178,25 @@ class State:
         self.jobs[job.id] = job
         self.queue.put(job)
         return job
+
+    def view(self, job: Job) -> dict:
+        running = job.status == "running"
+        return {**asdict(job), "cancelling": running and self.stop.requested,
+                "can_cancel": job.status == "queued" or (running and self.stop.possible)}
+
+    def views(self) -> list[dict]:
+        with self.lock:
+            return [self.view(j) for j in sorted(self.jobs.values(), key=lambda j: -j.id)]
+
+    def cancel(self, id_: int):
+        with self.lock:
+            job = self.jobs.get(id_)
+            if job is None:
+                raise HTTPException(404, "that isn't listed any more")
+            if job.status == "queued":
+                job.status, job.finished = "cancelled", time.time()
+            elif job.status == "running" and not self.stop.request():
+                raise HTTPException(409, "The results are being written, so it's about to finish.")
 
     def game_lock(self, game_id: str) -> threading.Lock:
         with self.lock:
@@ -238,15 +271,43 @@ class State:
     def _worker(self):
         while True:
             job = self.queue.get()
-            self.current, job.status = job, "running"
+            with self.lock:
+                if job.status != "queued":           # cancelled while it waited
+                    continue
+                self.stop = stopping.Stop()
+                self.current, job.status, job.started = job, "running", time.time()
             try:
-                with self.game_lock(job.game_id):
-                    self._run(job)
+                with self.game_lock(job.game_id), stopping.stoppable(self.stop):
+                    self._run_or_undo(job)
             except Exception as e:  # noqa: BLE001
                 log.exception("job %s failed", job.id)
                 job.status, job.message = "failed", str(e)
             finally:
-                self.current = None
+                self.current, job.finished = None, time.time()
+
+    def _run_or_undo(self, job: Job):
+        """Run a job. If it's cancelled, nothing it added stays; what was there before does."""
+        d = self.out / job.game_id
+        new, source, video = not d.exists(), d / "source.json", d / "game.mp4"
+        before, had_video = source.read_bytes() if source.exists() else None, video.exists()
+        try:
+            self._run(job)
+        except stopping.Stopped:
+            if self.stop.kept:                       # only the upload was left
+                job.status, job.message = "done", "finished, but not uploaded"
+                return
+            if new:
+                shutil.rmtree(d, ignore_errors=True)
+                if d.parent.is_dir() and not any(d.parent.iterdir()):
+                    d.parent.rmdir()
+            else:
+                if not had_video:
+                    video.unlink(missing_ok=True)
+                if before is not None:
+                    source.write_bytes(before)
+                else:
+                    source.unlink(missing_ok=True)
+            job.status = "cancelled"
 
     def _run(self, job: Job):
         if job.rerun:
@@ -346,6 +407,12 @@ class _Sink(io.RawIOBase):
         return data
 
 
+def _file_stream(path: Path):
+    with open(path, "rb") as f:
+        while chunk := f.read(1 << 18):
+            yield chunk
+
+
 def _zip_stream(files: list[tuple[str, Path | bytes]]):
     """Yield a ZIP (stored: clips are already compressed video) as it's built."""
     sink = _Sink()
@@ -365,7 +432,7 @@ def _zip_stream(files: list[tuple[str, Path | bytes]]):
 
 # ------------------------------------------------------------------ app
 def create_app(settings: config.Settings) -> FastAPI:
-    app = FastAPI(title="DCC Stream Segmenter", docs_url="/api/docs", openapi_url="/api/openapi.json")
+    app = FastAPI(title="Detroit CC Stream Analyzer", docs_url="/api/docs", openapi_url="/api/openapi.json")
     state = State(settings)
     out = settings.output_dir.resolve()
     app.state.dcc = state
@@ -392,7 +459,7 @@ def create_app(settings: config.Settings) -> FastAPI:
 
     @app.get("/api/jobs")
     def jobs():
-        return [asdict(j) for j in sorted(state.jobs.values(), key=lambda j: -j.id)]
+        return state.views()
 
     @app.post("/api/jobs", status_code=202)
     def submit(req: JobRequest):
@@ -400,6 +467,17 @@ def create_app(settings: config.Settings) -> FastAPI:
         if dt.datetime.now() < req.start + dt.timedelta(minutes=dur):
             raise HTTPException(400, "That game hasn't finished yet, so its replay isn't complete.")
         return asdict(state.submit(req))
+
+    @app.get("/api/activity")
+    def activity():
+        """Everything that's running, waiting or done since the app started, newest first."""
+        jobs = [{**j, "log": j["log"][-6:]} for j in state.views()]
+        return {"streams": jobs, "analyses": analyses.view(), "downloads": downloads.view()}
+
+    @app.delete("/api/activity/{kind}/{id_}", status_code=202)
+    def cancel(kind: Literal["streams", "analyses", "downloads"], id_: int):
+        {"streams": state, "analyses": analyses, "downloads": downloads}[kind].cancel(id_)
+        return {"cancelling": True}
 
     @app.get("/api/games")
     def games():
@@ -429,7 +507,8 @@ def create_app(settings: config.Settings) -> FastAPI:
         return {"state": "updating"}
 
     @app.get("/api/games/{folder}/{sheet}/export.zip")
-    def export(folder: str, sheet: str, clips: str | None = Query(None, description="comma-separated clip names")):
+    def export(folder: str, sheet: str, clips: str | None = Query(None, description="comma-separated clip names"),
+               label: str = Query("", max_length=40)):
         d = sheet_dir(folder, sheet)
         rows = _read_throws(d / "throws.csv")
         if clips:
@@ -446,11 +525,15 @@ def create_app(settings: config.Settings) -> FastAPI:
         files: list[tuple[str, Path | bytes]] = [(f"{base}/throws.csv", buf.getvalue().encode())]
         files += [(f"{base}/{r['clip']}", d / "clips" / r["clip"]) for r in rows]
         fname = f"{base}{'_selection' if clips else ''}.zip"
-        return StreamingResponse(_zip_stream(files), media_type="application/zip",
+        g = _game_summary(d)
+        data = downloads.send(g["id"], g["name"], g["sheet"], label or ("" if clips else "game"),
+                              [f for _, f in files[1:]], _zip_stream(files))
+        return StreamingResponse(data, media_type="application/zip",
                                  headers={"Content-Disposition": f'attachment; filename="{fname}"'})
 
     add_label_routes(app, settings.labels_dir, out, sheet_dir, changed=state.apply_soon)
-    add_shot_routes(app, sheet_dir, state.league_rule)
+    analyses = add_shot_routes(app, sheet_dir, state.league_rule, _stones_per_end, _game_summary)
+    downloads = Downloads()
     leagues.add_league_routes(app, state.leagues_path)
 
     @app.get("/media/{path:path}")
@@ -458,6 +541,12 @@ def create_app(settings: config.Settings) -> FastAPI:
         full = (out / path).resolve()
         if out not in full.parents or not full.is_file() or full.suffix not in (".mp4", ".jpg"):
             raise HTTPException(404)
+        if download and full.parent.name == "clips":     # followed like the zips
+            d = full.parent.parent
+            g = _game_summary(d)
+            data = downloads.send(g["id"], g["name"], g["sheet"], f"throw {full.name}", [full], _file_stream(full))
+            return StreamingResponse(data, media_type="video/mp4", headers={
+                "Content-Disposition": f'attachment; filename="{full.name}"', "Content-Length": str(full.stat().st_size)})
         return FileResponse(full, filename=full.name if download else None,
                             content_disposition_type="attachment" if download else "inline")
 

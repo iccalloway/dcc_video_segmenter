@@ -474,7 +474,8 @@ next is a stone. For the same reason each state is read from both clips around i
 A stone can't vanish before the next throw arrives, so a spot where the empty sheet shows a moment
 later was a person. A stone on the hog line is out unless it hit
 another stone. Players take a hogged one off, so one still there at the next throw is in play; after an
-end's last throw, it's in play if another stone moved.
+end's last throw, it's in play if another stone moved. A player may push a hogged stone off along
+the side: one that turns with nothing to hit, without slowing down, is that, not the throw.
 
 The overhead ends just behind the back line, so a stone biting it from behind is partly cut off,
 sometimes with its whole handle. Those are found separately: a disc that explains the change at the

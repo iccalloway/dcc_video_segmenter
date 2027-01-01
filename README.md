@@ -46,19 +46,28 @@ computer.
 
 - **Streams** shows every recent sheet stream on the club's channel as a
   timeline per day. Click a sheet's bar at roughly the time your game started
-  to fill in the form, choose fours or doubles, and press **Process game**.
+  to fill in the form, choose fours or doubles, and press **Process Game**.
   Opening the page updates the list if it's more than 15 minutes old.
-  The draws of known leagues are hatched on the bars, with the league's name and draw time: click one and the form is filled in
+  The draws of known leagues are marked in blue on the bars, with the league's name and draw time: click one and the form is filled in
   with its time, sheet, name, format and rules, ready to process. **Leagues** is where you set each
   league's day, draw times, format, free guard zone rule and, if they aren't the usual ones, the
   game length and how early the video starts. Unless a length is set, a game is cut off when the
   next draw starts. The app comes with the club's 2026–27 leagues, and your changes are kept in `games/leagues.json`.
-  The form is on the left, with the jobs below it. Jobs run one at a time. Games
-  already processed are outlined in green.
+  Games already processed are in green: click one to open it.
+- **Activity**, in the bottom right corner of every page, shows what the app is doing, with a tab each for streams being
+  processed, throws being analyzed and clips being downloaded. Shrunk, it shows how far they are. Anything there can
+  be cancelled, by anyone who can open the app. Streams are processed one at a time; cancelling one removes what
+  it had downloaded and leaves earlier results as they were, but it can't be cancelled while its results are being written.
+  **Clear Completed** takes what has ended off your own list. Cancelled analyses finish the throw they're at. The list, and what's waiting in it, is lost when the app restarts.
 - **Games** lists processed games and how far each one's manual corrections are. Open one to see each end's throws in the teams' colours, with the
   team that has the hammer on the right and the other on the left, and to:
-  - watch each throw's clip, or jump to that moment in the full game;
-  - choose an end at the top (its dot has the colour of the team with the hammer) to list its throws;
+  - watch the game from any throw on. The timeline under the video shows each one from the start of the delivery until the
+    stones lie still (25 s if it isn't analyzed), in minutes since the game's first throw; click anywhere on it to play from there. With
+    **Auto-Stop** on, the video stops when the chosen throw is over, and choosing an end cues up just that end; press play to go on with the next. Without the full game video, each throw's clip plays instead;
+  - see the score of each end on the scoreboard beside the video, and choose an end there to list its throws below it.
+    An end's number has the colour of the team with the hammer. The scores are read from the club's
+    scoreboard in the video, which takes a few seconds the first time. The last end often isn't put up
+    there: then its score is estimated from where the stones lie, and has a question mark;
   - step through throws with ← / →;
   - download one clip (the arrow at the end of its row), or all clips of an end or the game plus `throws.csv` as a zip;
   - **re-run** the detection on the video already downloaded. This replaces
@@ -68,8 +77,9 @@ computer.
 
   **Throw analysis** (experimental), beside the video, shows the stones in play before and after
   the chosen throw. Press **Analyze Throw**, **Analyze End Throws** under the list, or **Analyze Game Throws**
-  at the top for the whole game (a few seconds per throw; keep the page open. What's done is
-  kept, and pressing it again carries on with the rest). The list then shows, for each throw, the zone it
+  at the top for the whole game (a few seconds per throw, also after you leave the page. What's done is
+  kept, and pressing it again carries on with the rest). Once a whole end or game is done, its button becomes
+  **Re-Analyze**, for example after the analysis has been improved. The list then shows, for each throw, the zone it
   stopped in (or how it went out), and how many other stones moved and went out. The **Throw Analysis** switch
   under the video hides the drawing. Point at **Legend**, or click it to keep it open, for what the marks mean.
 
@@ -492,6 +502,7 @@ pytest                              # unit tests (no video needed)
 dcc-segment eval counts             # throws per end on every analysed sheet in games/
 dcc-segment eval pipeline -v        # the pipeline vs hand-checked labels (labels/)
 dcc-segment eval detectors          # each detector vs the labels
+dcc-segment eval scores             # the end scores read from the scoreboard vs labels/scores.csv
 ```
 
 `eval pipeline` runs the current code on each labelled sheet (without
