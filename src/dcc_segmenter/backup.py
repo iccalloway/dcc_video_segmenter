@@ -4,6 +4,7 @@ With `video_store` set, these go to the same bucket as the videos (videostore.py
 
     results/games/<game folder>/sheet<N>/   throws.csv, review.jpg, shots/, ...
     results/games/leagues.json              the league settings
+    results/games/cancelled_leagues.json    the days they don't play
     results/labels/                         the manual corrections
     replaced/<time>/...                     earlier versions of any of them
 
@@ -21,10 +22,11 @@ from pathlib import Path
 from . import config, videostore
 
 log = logging.getLogger(__name__)
-GAMES = ["- upload.json", "+ /leagues.json", "+ /*/DONE", "+ /*/GAVE_UP", "+ /*/sheet*/*.json", "+ /*/sheet*/*.csv",
+GAMES = ["- upload.json", "+ /leagues.json", "+ /cancelled_leagues.json",
+         "+ /*/DONE", "+ /*/GAVE_UP", "+ /*/sheet*/*.json", "+ /*/sheet*/*.csv",
          "+ /*/sheet*/review.jpg", "+ /*/sheet*/shots/*.json", "- **"]
 LABELS = ["+ /*.csv", "- **"]
-LOCAL = ["leagues.json", "*/DONE", "*/GAVE_UP", "*/sheet*/*.json", "*/sheet*/*.csv", "*/sheet*/review.jpg",
+LOCAL = ["leagues.json", "cancelled_leagues.json", "*/DONE", "*/GAVE_UP", "*/sheet*/*.json", "*/sheet*/*.csv", "*/sheet*/review.jpg",
          "*/sheet*/shots/*.json"]                        # GAMES, as patterns for glob
 
 

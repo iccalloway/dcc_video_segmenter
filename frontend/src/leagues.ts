@@ -12,12 +12,17 @@ export type Draw = {
   minutes: number; // how long its games last
 };
 
-/** The draws the leagues play on a day ("YYYY-MM-DD"). A game lasts as long as its league
+/** The leagues that usually play on a day ("YYYY-MM-DD"), by their first draw. */
+export function leaguesOn(leagues: League[], date: string): League[] {
+  const weekday = (new Date(`${date}T12:00`).getDay() + 6) % 7; // 0 is Monday
+  return leagues.filter((l) => l.weekday === weekday).sort((a, b) => a.times[0].localeCompare(b.times[0]));
+}
+
+/** The draws the leagues play on a day. A game lasts as long as its league
     says, else the usual time, or until the next draw if that comes sooner. */
 export function drawsOn(leagues: League[], date: string): Draw[] {
-  const weekday = (new Date(`${date}T12:00`).getDay() + 6) % 7; // 0 is Monday
   const at = (time: string) => new Date(`${date}T${time}`).getTime() / 1000;
-  const draws = leagues.filter((l) => l.weekday === weekday)
+  const draws = leaguesOn(leagues, date)
     .flatMap((league) => league.times.map((time) => ({ league, time, start: at(time) })))
     .sort((a, b) => a.start - b.start);
   return draws.map((d) => {

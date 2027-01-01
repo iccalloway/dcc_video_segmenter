@@ -18,7 +18,7 @@ def settings(tmp_path, monkeypatch):
     d = tmp_path / "games" / GAME / "sheet2"
     for name, text in {"throws.csv": "throws", "detected.csv": "d", "video.json": "{}", "review.jpg": "picture", "game.mp4": "big",
                        "upload.json": "{}", "clips/E01_S01_red.mp4": "big", "features/motion.npz": "big", "motion.npy": "big",
-                       "shots/shots.json": "shots", "shots/over_red.png": "big", "../DONE": "", "../../leagues.json": "leagues",
+                       "shots/shots.json": "shots", "shots/over_red.png": "big", "../DONE": "", "../../leagues.json": "leagues", "../../cancelled_leagues.json": "off",
                        "../../logs/streams.json": "list", "../../../labels/x__sheet2.csv": "labels"}.items():
         (d / name).parent.mkdir(parents=True, exist_ok=True)
         (d / name).write_text(text)
@@ -29,7 +29,7 @@ def files(root):
     return {f.relative_to(root).as_posix(): f.read_text() for f in root.rglob("*") if f.is_file()}
 
 
-KEPT = {"leagues.json": "leagues", f"{GAME}/DONE": "", **{f"{GAME}/sheet2/{n}": t for n, t in {
+KEPT = {"leagues.json": "leagues", "cancelled_leagues.json": "off", f"{GAME}/DONE": "", **{f"{GAME}/sheet2/{n}": t for n, t in {
     "throws.csv": "throws", "detected.csv": "d", "video.json": "{}", "review.jpg": "picture", "shots/shots.json": "shots"}.items()}}
 
 

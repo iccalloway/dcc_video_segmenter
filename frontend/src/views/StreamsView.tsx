@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { api, GameSummary, League, Stream, StreamList } from "../api";
-import { DAYS, Draw, drawsOn, gameLength, hasDraw, NEAR } from "../leagues";
+import { useMemo, useRef, useState } from "react";
+import { api, Cancelled, GameSummary, League, Stream, StreamList } from "../api";
+import { DAYS, Draw, drawsOn, gameLength, hasDraw, leaguesOn, NEAR } from "../leagues";
 import { ago, fmtDay, fmtTime, hhmm, isoDate, undated, usePoll } from "../util";
 import { RunForm, Pick } from "../components/RunForm";
 import { useActivity } from "../components/activity";
@@ -43,13 +43,17 @@ export function StreamsView({ games }: { games: GameSummary[] }) {
   const activity = useActivity();
   const leagues = usePoll(api.leagues, 0);
   const [pick, setPick] = useState<Pick | null>(null);
+  const stored = usePoll(api.cancelledLeagues, 0);
+  const [changed, setChanged] = useState<Cancelled | null>(null);
+  const cancelled = changed ?? stored.data ?? {};
   const [refreshErr, setRefreshErr] = useState("");
 
   const side = useRef<HTMLElement>(null);
-  // in a narrow window the form is below the streams: go to it
-  useEffect(() => {
-    if (pick && side.current && getComputedStyle(side.current).position === "static") side.current.scrollIntoView({ behavior: "smooth" });
-  }, [pick]);
+  const choose = (p: Pick) => {
+    setPick(p);
+    // in a narrow window the form is below the streams: go to it
+    if (side.current && getComputedStyle(side.current).position === "static") side.current.scrollIntoView({ behavior: "smooth" });
+  };
 
   const list = data?.streams ?? [];
   const updated = data?.updated ?? 0;
@@ -68,6 +72,12 @@ export function StreamsView({ games }: { games: GameSummary[] }) {
     } catch (e) {
       setRefreshErr((e as Error).message);
     }
+  };
+
+  const cancel = async (date: string, names: string[], off: boolean) => {
+    setChanged(await api.cancelLeagues(date, names, off));
+    // the form isn't for that league any more
+    setPick((p) => (off && p?.league && p.date === date && names.includes(p.league.name) ? { ...p, league: undefined, minutes: undefined } : p));
   };
 
   const status = !data ? (streams.error ? "" : "Loading…") : data.refreshing
@@ -100,15 +110,15 @@ export function StreamsView({ games }: { games: GameSummary[] }) {
           <span><i className="mosaic-key" />All sheets in one video (can't be analyzed)</span>
           <span><i className="game-key" />Already processed</span>
         </div>
-        {(streams.error || data?.error || refreshErr || leagues.error) && (
-          <div className="notice error">{streams.error || data?.error || refreshErr || leagues.error}</div>
+        {(streams.error || data?.error || refreshErr || leagues.error || stored.error) && (
+          <div className="notice error">{streams.error || data?.error || refreshErr || leagues.error || stored.error}</div>
         )}
         {!list.length && data?.refreshing && (
           <p className="empty">Listing streams; this takes a few minutes the first time.</p>
         )}
         {days.map((d) => (
           <DayTimeline key={d.date} day={d} updated={updated} games={games} leagues={leagues.data ?? []}
-            pick={pick} onPick={setPick} />
+            cancelled={cancelled[d.date] ?? []} onCancel={(names, off) => cancel(d.date, names, off)} pick={pick} onPick={choose} />
         ))}
       </div>
     </div>
@@ -124,9 +134,52 @@ function Label({ name, at }: { name: string; at: number }) {
   </>;
 }
 
+/** Which of a day's streamed leagues play. Cancelled ones aren't marked on its streams. */
+function DayLeagues({ label, leagues, cancelled, onCancel }: {
+  label: string; leagues: League[]; cancelled: string[]; onCancel: (names: string[], off: boolean) => Promise<void>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const names = leagues.map((l) => l.name);
+  const off = names.filter((n) => cancelled.includes(n)), none = off.length === names.length;
+
+  const save = async (which: string[], cancel: boolean) => {
+    setBusy(true);
+    setError("");
+    try {
+      await onCancel(which, cancel);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="day-head">
+      <h3>{label}</h3>
+      {names.length > 0 && <>
+        {off.length > 0 && <span className="muted small">{none ? "No leagues this day" : `Cancelled: ${off.join(", ")}`}</span>}
+        <button className="link small" aria-expanded={open} aria-label={`Leagues on ${label}`} onClick={() => setOpen(!open)}>{open ? "Done" : "Leagues This Day"}</button>
+        {open && (
+          <div className="day-leagues small" role="group" aria-label={`Leagues playing on ${label}`}>
+            <span className="muted">Playing:</span>
+            {names.map((n) => (
+              <label key={n}><input type="checkbox" checked={!off.includes(n)} disabled={busy} onChange={(e) => save([n], !e.target.checked)} /> {n}</label>
+            ))}
+            {names.length > 1 && <button className="btn" disabled={busy} onClick={() => save(names, !none)}>{none ? "All Playing" : "Cancel All"}</button>}
+          </div>
+        )}
+        {error && <div className="err-text small" role="alert">{error}</div>}
+      </>}
+    </div>
+  );
+}
+
 function DayTimeline({
-  day, updated, games, leagues, pick, onPick,
-}: { day: Day; updated: number; games: GameSummary[]; leagues: League[]; pick: Pick | null; onPick: (p: Pick) => void }) {
+  day, updated, games, leagues, cancelled, onCancel, pick, onPick,
+}: { day: Day; updated: number; games: GameSummary[]; leagues: League[]; cancelled: string[]; onCancel: (names: string[], off: boolean) => Promise<void>; pick: Pick | null; onPick: (p: Pick) => void }) {
   const span = day.t1 - day.t0;
   const pct = (t: number) => `${((t - day.t0) / span) * 100}%`;
   const hours: number[] = [];
@@ -141,11 +194,15 @@ function DayTimeline({
     onPick({ date: isoDate(d), time: hhmm(d), sheet: s.sheet, at: snapped });
   };
 
+  // leagues to choose from: those with a draw on the day's streams, and any that's cancelled
+  const streamed = drawsOn(leagues, day.date).filter((d) => [...day.lanes.values()].some((ss) => ss.some((s) => hasDraw(s, d))));
+  const listed = leaguesOn(leagues, day.date).filter((l) => cancelled.includes(l.name) || streamed.some((d) => d.league === l));
+
   const sheetGames = (sheet: number) =>
     games.filter((g) => g.sheet === sheet && g.draw.startsWith(day.date));
 
   // league draws with a replay on this sheet that aren't processed yet
-  const draws = drawsOn(leagues, day.date);
+  const draws = drawsOn(leagues.filter((l) => !cancelled.includes(l.name)), day.date);
   const open = (sheet: number, ss: Stream[]) => draws.filter((d) => ss.some((s) => hasDraw(s, d))
     && !sheetGames(sheet).some((g) => Math.abs(new Date(g.draw).getTime() / 1000 - d.start) <= NEAR));
   const pickDraw = (sheet: number, d: Draw) =>
@@ -153,7 +210,7 @@ function DayTimeline({
 
   return (
     <div className="day">
-      <h3>{day.label}</h3>
+      <DayLeagues label={day.label} leagues={listed} cancelled={cancelled} onCancel={onCancel} />
       <div className="axis" style={{ ["--hour" as string]: `${(3600 / span) * 100}%` }}>
         {hours.map((t, i) =>
           i % step ? null : (

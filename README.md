@@ -53,6 +53,8 @@ computer.
   league's day, draw times, format, free guard zone rule and, if they aren't the usual ones, the
   game length and how early the video starts. Unless a length is set, a game is cut off when the
   next draw starts. The app comes with the club's 2026–27 leagues, and your changes are kept in `games/leagues.json`.
+  If a league doesn't play on some day, such as a holiday, uncheck it under **Leagues This Day** there: its draws
+  aren't marked on that day's streams, and games played then don't follow its rule. The streams can still be processed.
   Games already processed are in green: click one to open it.
 - **Activity**, in the bottom right corner of every page, shows what the app is doing, with a tab each for streams being
   processed, throws being analyzed and clips being downloaded. Shrunk, it shows how far they are. Anything there can

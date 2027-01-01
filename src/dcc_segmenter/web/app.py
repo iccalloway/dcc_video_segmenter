@@ -110,6 +110,7 @@ class State:
         self.cache_path = self.out / "logs" / "stream_cache.json"
         self.list_path = self.out / "logs" / "streams.json"
         self.leagues_path = self.out / "leagues.json"
+        self.cancelled_path = self.out / "cancelled_leagues.json"
         self.lock = threading.Lock()
         self.jobs: dict[int, Job] = {}
         self.ids = itertools.count(1)
@@ -261,7 +262,8 @@ class State:
             start = dt.datetime.fromisoformat(g["draw"])
         except ValueError:
             return None
-        league = leagues.find(leagues.load(self.leagues_path), start, g["stones_per_end"], g["name"])
+        league = leagues.find(leagues.load(self.leagues_path), start, g["stones_per_end"], g["name"],
+                              leagues.load_cancelled(self.cancelled_path))
         return league.rule if league else None
 
     # -- manual corrections
@@ -620,7 +622,7 @@ def create_app(settings: config.Settings) -> FastAPI:
     add_label_routes(app, settings.labels_dir, out, sheet_dir, changed=state.apply_soon)
     analyses = add_shot_routes(app, sheet_dir, state.league_rule, _stones_per_end, _game_summary)
     downloads = Downloads()
-    leagues.add_league_routes(app, state.leagues_path)
+    leagues.add_league_routes(app, state.leagues_path, state.cancelled_path)
 
     @app.get("/media/{path:path}")
     def media(path: str, download: bool = False):
