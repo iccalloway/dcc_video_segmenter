@@ -31,13 +31,17 @@ export type Task = {
   can_cancel: boolean;
 };
 
+export type Stage = "replay" | "download" | "throws" | "clips" | "store";
+
 /** Processing a stream, or re-running a game. */
 export type Job = Task & {
   start: string;
   stones_per_end: number;
   duration_min: number;
   preroll_min: number;
-  step: string; // what it's doing, when running
+  stages: Stage[]; // those it goes through, in order
+  stage: Stage | ""; // the one it's at
+  part: number; // how far that is, 0 to 1
   log: string[];
 };
 

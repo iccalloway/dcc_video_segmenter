@@ -1,12 +1,12 @@
 import { ReactNode, useEffect, useState } from "react";
-import { api, Batch, Download, Job, Task } from "../api";
+import { api, Batch, Download, Job, Stage, Task } from "../api";
 import { ago, fmtDraw } from "../util";
 import { isActive, Kind, useActivity } from "./activity";
 import { AnalyzeIcon } from "./AnalyzeIcon";
 import { DownloadIcon } from "./DownloadIcon";
 
 const SEEN = "activity-seen", CLEARED = "activity-cleared";
-const TABS: [Kind, string][] = [["streams", "Streams"], ["analyses", "Analyses"], ["downloads", "Downloads"]];
+const TABS: [Kind, string][] = [["streams", "Streams"], ["analyses", "Throw Analyses"], ["downloads", "Downloads"]];
 
 function StreamIcon() {
   return (
@@ -32,15 +32,43 @@ const progress: { [K in Kind]: (tasks: Task[]) => string } = {
   downloads: (ts) => `${sum(ts as Download[], (d) => d.done)} of ${sum(ts as Download[], (d) => d.total)}`,
 };
 
-/** The same as a fraction, for its bar. Streams don't know how long they'll take. */
+/** Of processing a stream: its short name, and what's being done. */
+const STAGE: Record<Stage, [string, string]> = {
+  replay: ["Replay", "Finding the replay"],
+  download: ["Download", "Downloading the video"],
+  throws: ["Throws", "Finding the throws"],
+  clips: ["Clips", "Cutting the clips"],
+  store: ["Store", "Storing the video"],
+};
+/** How many stages are behind it. */
+const passed = (j: Job) => (j.stage ? Math.max(0, j.stages.indexOf(j.stage)) : 0);
+
+/** The same as a fraction, for its bar. */
 const fraction: { [K in Kind]: (tasks: Task[]) => number | null } = {
-  streams: () => null,
+  streams: (ts) => sum(ts as Job[], (j) => j.status === "running" && j.stages?.length ? (passed(j) + j.part) / j.stages.length : 0) / Math.max(1, ts.length),
   analyses: (ts) => sum(ts as Batch[], (b) => b.done) / Math.max(1, sum(ts as Batch[], (b) => b.total)),
   downloads: (ts) => sum(ts as Download[], (d) => d.sent) / Math.max(1, sum(ts as Download[], (d) => d.size)),
 };
 
 function Bar({ part }: { part: number }) {
   return <span className="dock-part"><i style={{ width: `${100 * part}%` }} /></span>;
+}
+
+/** A bar with a piece for each stage of processing a stream. */
+function Stages({ job }: { job: Job }) {
+  const at = passed(job), percent = Math.floor(100 * job.part);
+  return (
+    <div className="dock-stages" role="progressbar" aria-label="Progress" aria-valuemin={0} aria-valuemax={100}
+      aria-valuenow={Math.round(100 * (at + job.part) / job.stages.length)}
+      aria-valuetext={`Step ${at + 1} of ${job.stages.length}: ${job.stage ? STAGE[job.stage][1] : "Starting"}${percent ? `, ${percent}%` : ""}`}>
+      {job.stages.map((s, i) => (
+        <span key={s} className={i < at ? "done" : i === at ? "now" : ""}>
+          <Bar part={i < at ? 1 : i === at ? job.part : 0} />
+          {STAGE[s][0]}{i === at && percent > 0 && ` ${percent}%`}
+        </span>
+      ))}
+    </div>
+  );
 }
 
 /** Per tab, up to when what ended has been looked at, or cleared. Only this browser's: the list is everyone's. */
@@ -109,7 +137,7 @@ export function ActivityDock() {
 
 const EMPTY: Record<Kind, string> = {
   streams: "No Streams Processing",
-  analyses: "No Analyses Running",
+  analyses: "No Throw Analyses Running",
   downloads: "No Downloads Running",
 };
 
@@ -150,7 +178,7 @@ function Item({ kind, task }: { kind: Kind; task: Task }) {
   if (kind === "streams") {
     const j = task as Job;
     what = fmtDraw(j.start);
-    doing = j.step || "Starting";
+    doing = j.stage ? STAGE[j.stage][1] : "Starting";
     amount = `${Math.max(0, Math.floor((Date.now() / 1000 - j.started) / 60))} min`;
   } else if (kind === "analyses") {
     const b = task as Batch;
@@ -182,6 +210,7 @@ function Item({ kind, task }: { kind: Kind; task: Task }) {
         <span>{over ? ago(task.finished) : task.status === "running" ? amount : kind === "analyses" && (task as Batch).total > 1 ? `${(task as Batch).total} throws` : ""}</span>
       </div>
       {part !== null && task.status === "running" && <Bar part={part} />}
+      {kind === "streams" && task.status === "running" && (task as Job).stages?.length > 0 && <Stages job={task as Job} />}
       {sure && task.can_cancel && (
         <div className="dock-sure" role="group" aria-label="Confirm cancelling">
           Its progress is lost.
@@ -191,7 +220,7 @@ function Item({ kind, task }: { kind: Kind; task: Task }) {
       )}
       {task.status === "failed" && task.message && <div className="err-text">{task.message}</div>}
       {error && <div className="err-text" role="alert">{error}</div>}
-      {kind === "streams" && (task.status === "running" || task.status === "failed") && (task as Job).log.length > 0 && (
+      {kind === "streams" && task.status === "failed" && (task as Job).log.length > 0 && (
         <details><summary>Details</summary><pre>{(task as Job).log.join("\n")}</pre></details>
       )}
     </div>

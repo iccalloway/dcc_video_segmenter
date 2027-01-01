@@ -16,6 +16,8 @@ from dcc_segmenter.model import HandleColour, HouseClear, MotionBurst
 
 class FakeVideo:
     """10 grey frames at 2 fps; counts decode passes."""
+    duration = 5.0
+
     def __init__(self):
         self.passes = []
         self.path = type("P", (), {"name": "fake.mp4"})()

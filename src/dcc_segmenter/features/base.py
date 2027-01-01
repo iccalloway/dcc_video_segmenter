@@ -19,6 +19,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .. import progress
 from ..io.calibration import Calibration
 from ..io.video import GameVideo
 
@@ -139,13 +140,21 @@ def compute(video: GameVideo, calib: Calibration, feats: list, out_dir: str | Pa
     for f in todo:
         if isinstance(f, FrameFeature):
             groups.setdefault(f.decode(video), []).append(f)
+    weigh = lambda rate: 2 if rate >= 1 else 1            # decoding often takes about twice as long
+    total, done = sum(weigh(rate) for rate, _, _ in groups) or 1, 0
     for (rate, size, grey), group in groups.items():
         log.info("decoding %s at %s fps for %s", video.path.name, rate, ", ".join(f.name for f in group))
         for f in group:
             f.init(video, calib)
-        for t, frame in video.frames(rate, size, gray=grey):
-            for f in group:
-                f.update(t, frame)
+        long, said = video.duration or 1, 0.0
+        with progress.part(done / total, (done + weigh(rate)) / total):
+            for t, frame in video.frames(rate, size, gray=grey):
+                for f in group:
+                    f.update(t, frame)
+                if t - said >= 10:
+                    said = t
+                    progress.at(t / long)
+        done += weigh(rate)
         for f in group:
             out[f.name] = f.finalize()
 

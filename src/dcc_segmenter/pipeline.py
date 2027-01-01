@@ -22,7 +22,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from . import clips as clip_files
-from . import corrections, features, output, stopping, videostore
+from . import corrections, features, output, progress, stopping, videostore
 from .eval import labels as L
 from .features.motion import Motion
 from .features.occupancy import Occupancy
@@ -61,8 +61,11 @@ def analyse(video: str | Path, out_dir: str | Path, stones_per_end: int = 16,
     out_dir.mkdir(parents=True, exist_ok=True)
     log.info("motion and house stone counts for %s", video.name)
     vid, calib = GameVideo(video), Calibration.load(out_dir)
-    tracks = features.compute(vid, calib, [Motion(), OverheadFlow(), Occupancy()], out_dir)
-    game = Game(video, stones_per_end, infer(vid, tracks, calib, stones_per_end))
+    progress.stage(progress.THROWS)
+    with progress.part(0, 0.9):
+        tracks = features.compute(vid, calib, [Motion(), OverheadFlow(), Occupancy()], out_dir)
+    with progress.part(0.9, 1):
+        game = Game(video, stones_per_end, infer(vid, tracks, calib, stones_per_end))
     vid.close()
     with stopping.protected():                      # from here on the old results are replaced
         rows, applied = corrections.bring_up_to_date(labels, detected(out_dir), game.throws)
@@ -70,14 +73,16 @@ def analyse(video: str | Path, out_dir: str | Path, stones_per_end: int = 16,
         if rows is not None:
             log.info("applying manual corrections")
             game.throws = corrections.result(rows, game.throws, stones_per_end)
-        with clip_files.changing(out_dir):
+        progress.stage(progress.CLIPS)
+        with clip_files.changing(out_dir), progress.part(0, 0.5):
             if clips:
                 log.info("cutting clips")
                 output.export_clips(game, out_dir / "clips")
             write_csv(game, out_dir / "throws.csv")
         _write_info(out_dir, method=METHOD, time=time.time(), stones_per_end=stones_per_end, corrections=applied)
         if review:
-            output.review_sheet(game, str(out_dir / "review.jpg"))
+            with progress.part(0.5, 0.9):
+                output.review_sheet(game, str(out_dir / "review.jpg"))
         for line in summary(game):
             log.info(line)
         log.info("reading the scoreboard")

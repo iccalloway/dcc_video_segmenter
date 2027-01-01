@@ -96,8 +96,9 @@ def _kill_all():
         _kill(p)
 
 
-def run(cmd, *, timeout: float | None = None, capture_output=False, check=False, text=False):
-    """subprocess.run, except that it also ends when this thread's work is cancelled."""
+def run(cmd, *, timeout: float | None = None, capture_output=False, check=False, text=False, meanwhile=None):
+    """subprocess.run, except that it also ends when this thread's work is cancelled.
+    meanwhile: called several times a second then, to follow how far it is."""
     stop = getattr(_here, "stop", None)
     if stop is None:
         return subprocess.run(cmd, timeout=timeout, capture_output=capture_output, check=check, text=text)
@@ -115,6 +116,8 @@ def run(cmd, *, timeout: float | None = None, capture_output=False, check=False,
             except subprocess.TimeoutExpired:
                 if stop.requested:
                     raise Stopped from None
+                if meanwhile:
+                    meanwhile()
                 if time.monotonic() > until:
                     raise subprocess.TimeoutExpired(cmd, timeout) from None
     except BaseException:
