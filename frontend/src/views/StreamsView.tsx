@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, GameSummary, League, Stream, StreamList } from "../api";
 import { DAYS, Draw, drawsOn, gameLength, hasDraw, NEAR } from "../leagues";
-import { ago, fmtDay, fmtTime, hhmm, isoDate, usePoll } from "../util";
+import { ago, fmtDay, fmtTime, hhmm, isoDate, undated, usePoll } from "../util";
 import { RunForm, Pick } from "../components/RunForm";
 import { useActivity } from "../components/activity";
 
@@ -98,7 +98,7 @@ export function StreamsView({ games }: { games: GameSummary[] }) {
           <span><i className="draw-key" />League draw</span>
           <span><i className="live-key" />Still live</span>
           <span><i className="mosaic-key" />All sheets in one video (can't be analyzed)</span>
-          <span><i style={{ border: "2px solid var(--ok)", background: "rgba(31,138,76,.12)" }} />Already processed</span>
+          <span><i className="game-key" />Already processed</span>
         </div>
         {(streams.error || data?.error || refreshErr || leagues.error) && (
           <div className="notice error">{streams.error || data?.error || refreshErr || leagues.error}</div>
@@ -113,6 +113,15 @@ export function StreamsView({ games }: { games: GameSummary[] }) {
       </div>
     </div>
   );
+}
+
+/** Who played and when, on a block of a stream's bar. The weekday is left out where there's little room. */
+function Label({ name, at }: { name: string; at: number }) {
+  const weekday = DAYS.find((w) => name.startsWith(`${w} `)) ?? "";
+  return <>
+    <span className="who">{weekday && <span className="day-word">{weekday} </span>}{name.slice(weekday.length).trim()}</span>
+    <span className="at">{fmtTime(new Date(at * 1000)).replace(/\s*[AP]M$/i, "")}</span>
+  </>;
 }
 
 function DayTimeline({
@@ -179,7 +188,6 @@ function DayTimeline({
               const on = pick?.sheet === sheet && pick.at === d.start && pick.league?.name === d.league.name;
               const time = fmtTime(new Date(d.start * 1000));
               const end = Math.min(d.end, day.t1);
-              const weekday = DAYS.find((w) => d.league.name.startsWith(`${w} `)) ?? ""; // left out where there's little room
               return (
                 <button
                   key={`${d.league.name} ${d.time}`}
@@ -190,21 +198,27 @@ function DayTimeline({
                   aria-pressed={on}
                   onClick={() => pickDraw(sheet, d)}
                 >
-                  <span className="who">{weekday && <span className="day-word">{weekday} </span>}{d.league.name.slice(weekday.length).trim()}</span><span className="at">{time.replace(/\s*[AP]M$/i, "")}</span>
+                  <Label name={d.league.name} at={d.start} />
                 </button>
               );
             })}
             {sheetGames(sheet).map((g) => {
               const t = new Date(g.draw).getTime() / 1000;
-              const len = gameLength(g.stones_per_end) * 60;
+              // as long as its league's draw, else the usual time or until the next draw
+              const from = (d: Draw) => Math.abs(d.start - t);
+              const own = draws.filter((d) => from(d) <= NEAR).sort((a, b) => from(a) - from(b))[0];
+              const next = draws.find((d) => d.start > t + NEAR)?.start ?? Infinity;
+              const end = Math.min(own?.end ?? Math.min(t + gameLength(g.stones_per_end) * 60, next), day.t1);
               return (
                 <a
                   key={g.id}
                   href={`#game/${g.id}`}
                   className="game-mark"
-                  style={{ left: pct(t), width: `calc(${pct(t + len)} - ${pct(t)})` }}
+                  style={{ left: pct(t), width: `calc(${pct(end)} - ${pct(t)})` }}
                   title={`Processed: ${g.name}. Click to open.`}
-                />
+                >
+                  <Label name={undated(g)} at={t} />
+                </a>
               );
             })}
             {pick && !pick.league && pick.sheet === sheet && pick.date === day.date && (

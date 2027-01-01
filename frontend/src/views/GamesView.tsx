@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { GameSummary } from "../api";
 import { isActive } from "../components/activity";
 import { RerunButton, RerunStatus, useGameJobs } from "../components/Rerun";
-import { fmtDraw } from "../util";
+import { undated, fmtDraw } from "../util";
 
 export function GamesView({ games, error, reload }: { games: GameSummary[] | null; error: string; reload: () => void }) {
   const jobs = useGameJobs(reload);
@@ -41,7 +41,7 @@ export function GamesView({ games, error, reload }: { games: GameSummary[] | nul
                     if (!(e.target as HTMLElement).closest("a, button") && !getSelection()?.toString()) window.location.hash = `game/${g.id}`;
                   }}>
                     {/* the draw is in the next column */}
-                    <td><a className="title" href={`#game/${g.id}`}>{g.name.replace(new RegExp(` ${g.draw.slice(0, 10).replace(/-/g, "[- ]")}$`), "")}</a></td>
+                    <td><a className="title" href={`#game/${g.id}`}>{undated(g)}</a></td>
                     <td className="when">{fmtDraw(g.draw)}</td>
                     <td className="n">{g.sheet}</td>
                     <td className="n">{g.ends}</td>

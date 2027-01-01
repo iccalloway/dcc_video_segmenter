@@ -69,3 +69,7 @@ export function ago(epochS: number) {
   const h = Math.round(m / 60);
   return h < 48 ? `${h} h ago` : `${Math.round(h / 24)} days ago`;
 }
+
+/** A game's name without its date at the end, for where the date is shown anyway. */
+export const undated = (g: { name: string; draw: string }) =>
+  g.name.replace(new RegExp(` ${g.draw.slice(0, 10).replace(/-/g, "[- ]")}$`), "");
