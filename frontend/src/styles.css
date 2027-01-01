@@ -104,7 +104,7 @@ form .btn.primary { width: 100%; justify-content: center; padding: 9px; margin-t
   border: 1px solid var(--edge-2); }
 .stream:hover { background: #c6bfb1; }
 .stream.live { background: repeating-linear-gradient(45deg, #fde3c4 0 6px, var(--live) 6px 12px); border-color: #f0b46c; cursor: not-allowed; }
-.stream.mosaic { background: var(--mosaic); border-color: var(--edge); cursor: not-allowed; }
+.stream.mosaic { background: var(--mosaic); border-color: var(--edge-2); cursor: not-allowed; }
 .game-mark { position: absolute; top: -2px; height: 22px; border-radius: 4px; border: 2px solid var(--ok);
   background: rgba(31, 138, 76, .12); pointer-events: auto; cursor: pointer; }
 /* league draws: hatched, the other way for every other league of the day */
@@ -123,6 +123,10 @@ form .btn.primary { width: 100%; justify-content: center; padding: 9px; margin-t
 .draw.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .draw:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .legend i.draw-key { background: repeating-linear-gradient(45deg, #f5f3ef 0 3px, #c9c3b7 3px 5px); border: 1px solid #8d867a; }
+.legend i.draw-key.odd { background: repeating-linear-gradient(-45deg, #e9edee 0 3px, #b3bfc3 3px 5px); border-color: #76858b; }
+.legend i.replay-key { background: var(--replay); border: 1px solid var(--edge-2); }
+.legend i.live-key { background: repeating-linear-gradient(45deg, #fde3c4 0 3px, var(--live) 3px 6px); border: 1px solid #f0b46c; }
+.legend i.mosaic-key { background: var(--mosaic); border: 1px solid var(--edge-2); }
 form .filled { margin: -6px 0 10px; }
 .pick { position: absolute; top: -4px; width: 2px; height: 26px; background: var(--accent); pointer-events: none; }
 .legend { display: flex; gap: 16px; font-size: 12px; color: var(--muted); margin: 4px 0 12px; flex-wrap: wrap; }
