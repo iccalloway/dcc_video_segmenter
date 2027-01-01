@@ -33,11 +33,13 @@ export function useShots(id: string, game: Game | null) {
   return {
     results, failed, error, asked,
     rule: saved?.rule ?? null,
+    flagged: saved?.flagged ?? [],
     running: active.map((b) => b.running).filter(Boolean),
-    queue: active.filter((b) => !b.cancelling).flatMap((b) => b.clips),
-    busy: active.length > 0,
+    // what waits in the background can still be asked for now
+    queue: active.filter((b) => !b.cancelling && !b.background).flatMap((b) => b.clips),
+    busy: active.some((b) => !b.held),
     /** What a button started, while that isn't finished. */
-    started: (by: string) => active.find((b) => b.label === by),
+    started: (by: string) => active.find((b) => b.label === by && !b.held),
     /** by: the button, which is also how the activity list says which throws they are. */
     analyse: async (clips: string[], by: string) => {
       setAsked(by);
@@ -50,9 +52,15 @@ export function useShots(id: string, game: Game | null) {
       await reload();
       setAsked("");
     },
-    stop: async (batch: number) => {
-      await api.cancel("analyses", batch).catch((e: Error) => setError(e.message));
-      reload();
+    flag: async (clip: string, wrong: boolean) => {
+      setError("");
+      try {
+        const s = await api.flagShot(id, clip, wrong);
+        latest.current++; // one being loaded may be older
+        setSaved(s);
+      } catch (e) {
+        setError(`That wasn't saved: ${(e as Error).message}`);
+      }
     },
     setRule: (rule: FreeGuardRule) => {
       const was = saved;

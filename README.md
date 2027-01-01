@@ -56,11 +56,13 @@ computer.
   If a league doesn't play on some day, such as a holiday, uncheck it under **Leagues This Day** there: its draws
   aren't marked on that day's streams, and games played then don't follow its rule. The streams can still be processed.
   Games already processed are in green: click one to open it.
+  With **Analyze Throws When Done** checked, all of the game's throws are also analyzed (see below), once it can be watched and no
+  other streams are being processed. That goes on after a restart, and analyzing something yourself goes first.
 - **Activity**, in the bottom right corner of every page, shows what the app is doing, with a tab each for streams being
   processed, throws being analyzed and clips being downloaded. Shrunk, it shows how far they are. Anything there can
   be cancelled, by anyone who can open the app. Streams are processed one at a time; cancelling one removes what
   it had downloaded and leaves earlier results as they were, but it can't be cancelled while its results are being written.
-  **Clear Completed** takes what has ended off your own list. Cancelled analyses finish the throw they're at. The list, and what's waiting in it, is lost when the app restarts.
+  **Clear Completed** takes what has ended off your own list. Cancelled analyses finish the throw they're at. The list, and what's waiting in it, is lost when the app restarts, except for games analyzed after processing.
 - **Games** lists processed games and how far each one's manual corrections are. Open one to see each end's throws in the teams' colours, with the
   team that has the hammer on the right and the other on the left, and to:
   - watch the game from any throw on. The timeline under the video shows each one from the start of the delivery until the
@@ -83,7 +85,9 @@ computer.
   kept, and pressing it again carries on with the rest). Once a whole end or game is done, its button becomes
   **Re-Analyze**, for example after the analysis has been improved. The list then shows, for each throw, the zone it
   stopped in (or how it went out), and how many other stones moved and went out. The **Throw Analysis** switch
-  under the video hides the drawing. Point at **Legend**, or click it to keep it open, for what the marks mean.
+  under the video hides the drawing. If a drawing is wrong, press **Looks Wrong** under it: the throw gets a flag in the list, and
+  what was drawn is kept in `shots/flags.json`, to improve the analysis with. **Marked Drawings** on the Games page lists them all, to
+  write down what's wrong, and to re-analyze them once the analysis has been improved: it then shows the old and the new drawing side by side. Point at **Legend**, or click it to keep it open, for what the marks mean.
 
   **Before** and **After** switch the same drawing, so you can
   flip between them. The star is the thrown stone. Faded stones show where the ones that

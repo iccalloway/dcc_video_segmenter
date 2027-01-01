@@ -8,9 +8,14 @@ export function GamesView({ games, error, reload }: { games: GameSummary[] | nul
   const jobs = useGameJobs(reload);
   useEffect(() => { reload(); }, [reload]); // coming back from a game: show what was just corrected
   const old = (games ?? []).filter((g) => g.outdated && g.has_game_video && !isActive(jobs.byGame.get(g.id)));
+  const marked = (games ?? []).reduce((n, g) => n + g.flagged, 0);
   return (
     <>
-      <div className="bar"><h1>Processed games</h1></div>
+      <div className="bar">
+        <h1>Processed games</h1>
+        <span className="grow" />
+        {marked > 0 && <a className="btn" href="#marked">Marked Drawings ({marked})</a>}
+      </div>
       {error && <div className="notice error">{error}</div>}
       {old.length > 0 && (
         <div className="notice rerun">
@@ -51,6 +56,7 @@ export function GamesView({ games, error, reload }: { games: GameSummary[] | nul
                         <RerunStatus job={job} />
                         {g.outdated && !isActive(job) && <span className="status old">Older detection</span>}
                         {g.checks > 0 && <span className="warn-text">{g.checks} end{g.checks > 1 ? "s" : ""} to check</span>}
+                        {g.flagged > 0 && <a href={`#marked/${g.id}`}>{g.flagged} marked drawing{g.flagged > 1 ? "s" : ""}</a>}
                       </div>
                     </td>
                     <td><Corrections game={g} /></td>

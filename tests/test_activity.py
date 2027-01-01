@@ -234,3 +234,140 @@ def test_downloads_can_be_cancelled_and_abandoned():
     next(data)
     data.close()                                         # the browser went away
     assert [d["status"] for d in downloads.view()] == ["cancelled", "cancelled"]
+
+
+# ------------------------------------------------- games analysed by themselves
+@pytest.fixture
+def processed(monkeypatch):
+    """Processing that waits for processed.release()."""
+    gate = threading.Semaphore(0)
+
+    def process(*a, **k):
+        gate.acquire(timeout=5)
+        return True
+    monkeypatch.setattr(replays, "stream_list", lambda *a: [])
+    monkeypatch.setattr(replays, "process_game", process)
+    yield gate
+    for _ in range(9):
+        gate.release()
+
+
+def ask(client, sheet, **more):
+    r = client.post("/api/jobs", json={"start": "2026-12-03T19:00", "sheet": sheet, "name": "Test Game", **more})
+    assert r.status_code == 202
+    return r.json()
+
+
+def test_game_is_analysed_once_no_stream_is_left(client, step, processed, tmp_path, monkeypatch):
+    from dcc_segmenter.web import activity
+    monkeypatch.setattr(activity, "HELD_S", 0.02)
+    wanted = tmp_path / GAME / "shots" / "wanted.json"
+    ask(client, 2, analyse=True)
+    ask(client, 3)
+    processed.release()
+    b = until(lambda: analyses(client))[0]
+    assert (b["label"], b["total"], b["background"], b["held"]) == ("game", 5, True, True)
+    assert step.seen == [] and wanted.exists()
+    client.post(f"/api/shots/{GAME}", json={"clips": [CLIPS[3]]})            # one asked for doesn't wait
+    until(lambda: step.seen == [CLIPS[3]])
+    step.release()
+    until(lambda: not analyses(client)[0]["can_cancel"])
+    time.sleep(0.1)
+    assert step.seen == [CLIPS[3]]
+    processed.release()                                  # the other stream
+    until(lambda: len(step.seen) == 2)
+    for _ in range(4):
+        step.release()
+    until(lambda: not analyses(client)[1]["can_cancel"])
+    assert step.seen == [CLIPS[3], CLIPS[0], CLIPS[1], CLIPS[2], CLIPS[4]]   # that one isn't done again, nor the one that fails
+    assert analyses(client)[1]["failed"] == {CLIPS[1]: "too short"}
+    until(lambda: not wanted.exists())
+
+
+def test_only_games_that_ask_for_it_are_analysed(client, step, processed):
+    processed.release()
+    ask(client, 2)
+    until(lambda: streams(client)[0]["status"] == "done")
+    assert analyses(client) == []
+
+
+def test_analysis_goes_on_after_a_restart(client, step, tmp_path):
+    shot = tmp_path / GAME / "shots"
+    client.post(f"/api/shots/{GAME}", json={"clips": [CLIPS[0]]})
+    step.release()
+    until(lambda: (shot / "shots.json").exists() and not analyses(client)[0]["can_cancel"])
+    (shot / "wanted.json").write_text("{}")
+    again = TestClient(create_app(config.Settings(output_dir=tmp_path)))
+    (b,) = analyses(again)
+    assert b["background"] and b["total"] == 4
+    until(lambda: len(step.seen) == 2)
+    again.delete(f"/api/activity/analyses/{b['id']}")
+    step.release()
+    until(lambda: not (shot / "wanted.json").exists())                       # cancelled, so not at the next start either
+    assert step.seen == CLIPS[:2]
+
+
+def test_corrected_throws_are_found_again(client, step, processed, tmp_path, monkeypatch):
+    from dcc_segmenter.web import activity
+    monkeypatch.setattr(activity, "HELD_S", 0.02)
+    processed.release()
+    ask(client, 2, analyse=True)
+    until(lambda: step.seen)
+    f = tmp_path / GAME / "throws.csv"                   # the last throw was somewhat later
+    f.write_text(f.read_text().replace("300.0", "310.0"))
+    for _ in range(8):
+        step.release()
+    until(lambda: not analyses(client)[0]["can_cancel"])
+    assert set(client.get(f"/api/shots/{GAME}").json()["shots"]) == {CLIPS[0], *CLIPS[2:]}
+    assert analyses(client)[0]["failed"] == {CLIPS[1]: "too short"}
+
+
+def test_drawings_that_look_wrong_are_marked(client, step, tmp_path):
+    import json
+    url = f"/api/shots/{GAME}"
+    flag = f"{url}/{CLIPS[0]}/flag"
+    assert client.put(flag, json={"wrong": True}).status_code == 404         # nothing's drawn yet
+    client.post(url, json={"clips": [CLIPS[0]]})
+    step.release()
+    until(lambda: client.get(url).json()["shots"])
+    assert client.put(flag, json={"wrong": True}).json()["flagged"] == [CLIPS[0]]
+    assert client.get("/api/games").json()[0]["flagged"] == 1
+    assert client.put(flag, json={"wrong": False}).json()["flagged"] == []
+    client.put(flag, json={"wrong": True})
+    saved = tmp_path / GAME / "shots" / "shots.json"     # analysed again, with another result
+    saved.write_text(saved.read_text().replace('"thrown": null', '"thrown": 0'))
+    assert client.get(url).json()["flagged"] == [] and client.get("/api/games").json()[0]["flagged"] == 1
+    (kept,) = json.loads((saved.parent / "flags.json").read_text()).values()
+    assert kept["clip"] == CLIPS[0] and kept["shot"] == {"thrown": None, "gone": []}
+
+
+def test_marked_drawings_are_listed_with_what_the_analysis_says_now(client, step, tmp_path):
+    url, mark = f"/api/shots/{GAME}", f"/api/marked/{GAME}"
+    client.post(url, json={"clips": [CLIPS[0], CLIPS[2]]})
+    for _ in range(2):
+        step.release()
+    until(lambda: len(client.get(url).json()["shots"]) == 2)
+    for c in (CLIPS[2], CLIPS[0]):
+        client.put(f"{url}/{c}/flag", json={"wrong": True})
+    listed = lambda: client.get("/api/marked").json()
+    one, two = listed()
+    assert (one["clip"], two["clip"], one["state"], one["game_id"], one["time"]) == (CLIPS[0], CLIPS[2], "same", GAME, 60)
+    assert client.put(mark, json={"key": one["key"], "note": " a stone is missing "}).json()[0]["note"] == "a stone is missing"
+    assert client.put(mark, json={"key": "nope", "note": ""}).status_code == 404
+
+    saved = tmp_path / GAME / "shots" / "shots.json"
+    before = saved.read_text()
+    saved.write_text('{"version": 0, "shots": {}}')                          # the analysis was improved
+    assert [m["state"] for m in listed()] == ["none", "none"] and listed()[0]["now"] is None
+    saved.write_text(before.replace('"thrown": null', '"thrown": 0'))        # and they were analysed again
+    one = listed()[0]
+    assert (one["state"], one["marked"]["thrown"], one["now"]["thrown"]) == ("changed", None, 0)
+    client.put(f"{url}/{CLIPS[0]}/flag", json={"wrong": True})               # still wrong
+    one = listed()[0]
+    assert (one["state"], one["marked"]["thrown"], one["note"]) == ("same", 0, "a stone is missing")
+
+    f = tmp_path / GAME / "throws.csv"
+    f.write_text(f.read_text().replace("60.0,", "61.0,"))
+    assert listed()[0]["state"] == "gone"
+    left = client.delete(mark, params={"key": one["key"]}).json()
+    assert [m["clip"] for m in left] == [CLIPS[2]]
