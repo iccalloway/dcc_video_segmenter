@@ -207,7 +207,17 @@ def test_downloads_are_listed(client):
     r = client.get(f"/api/games/{GAME}/export.zip", params={"clips": ",".join(CLIPS[:2]), "label": "end 1"})
     assert len(zipfile.ZipFile(io.BytesIO(r.content)).namelist()) == 3
     (d,) = client.get("/api/activity").json()["downloads"]
-    assert (d["status"], d["label"], d["clips"], d["size"], d["sent"]) == ("done", "end 1", 2, 2000, 2000)
+    assert (d["status"], d["label"], d["done"], d["total"], d["size"], d["sent"]) == ("done", "end 1", 2, 2, 2000, 2000)
+
+
+def test_a_single_clip_is_listed_too(client):
+    r = client.get(f"/media/{GAME}/clips/{CLIPS[0]}", params={"download": "true"})
+    assert len(r.content) == int(r.headers["content-length"]) == 1000
+    assert CLIPS[0] in r.headers["content-disposition"]
+    (d,) = client.get("/api/activity").json()["downloads"]
+    assert (d["status"], d["label"], d["done"], d["total"]) == ("done", f"throw {CLIPS[0]}", 1, 1)
+    client.get(f"/media/{GAME}/clips/{CLIPS[0]}")        # only watched
+    assert len(client.get("/api/activity").json()["downloads"]) == 1
 
 
 def test_downloads_can_be_cancelled_and_abandoned(tmp_path):

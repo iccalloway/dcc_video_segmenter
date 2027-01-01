@@ -199,8 +199,20 @@ export function GameView({ id }: { id: string }) {
     setStones(on);
     try { localStorage.setItem(HIDE, on ? "" : "1"); } catch { /* it's just not remembered */ }
   };
-  const todo = (only?: string) => playable
-    .filter((r) => (!only || r.end === only) && !shots.results[r.clip] && !shots.queue.includes(r.clip) && !shots.running.includes(r.clip)).map((r) => r.clip);
+  /** What there is to analyze in an end or the game: the throws that haven't been or, once all have, all of them again. */
+  const analysis = (only?: string) => {
+    const clips = playable.filter((r) => !only || r.end === only).map((r) => r.clip);
+    const free = clips.filter((c) => !shots.queue.includes(c) && !shots.running.includes(c));
+    const left = free.filter((c) => !shots.results[c]), again = left.every((c) => shots.failed[c]);
+    const where = only ? `End ${only}` : "the game";
+    if (!stones || (again && free.length < clips.length)) return { clips: [], again, word: "", title: "" };
+    return {
+      clips: again ? clips : left, again, word: again ? "Re-Analyze" : "Analyze",
+      title: (again ? `Analyze all ${clips.length} throws of ${where} again. What's known now stays until each is done.`
+        : `Analyze the ${left.length} throws of ${where} that haven't been yet.`) + " Takes a few seconds each, and carries on if you leave this page.",
+    };
+  };
+  const wholeGame = analysis(), wholeEnd = analysis(end);
 
   const corrected = game.corrections?.state === "applied" && game.corrections.rows > 0;
 
@@ -238,7 +250,7 @@ export function GameView({ id }: { id: string }) {
             </>
           )}
         {r.clip && (
-          <a className="get" href={media.clipDownload(game.id, r.clip)} onClick={(e) => e.stopPropagation()}
+          <a className="get" href={media.clipDownload(game.id, r.clip)} onClick={(e) => { e.stopPropagation(); downloading(); }}
             title="Download this clip" aria-label={`Download End ${r.end} stone ${r.stone}`}><DownloadIcon /></a>
         )}
       </div>
@@ -283,8 +295,7 @@ export function GameView({ id }: { id: string }) {
           </div>
         </div>
         <div className="ends-tools">
-          <AnalyzeButton shots={shots} by="game" clips={stones ? todo() : []}
-            title={`Analyze the ${todo().length} throws of the game that haven't been yet. Takes a few seconds each, and carries on if you leave this page.`}>Analyze Game<span className="wide"> Throws</span></AnalyzeButton>
+          <AnalyzeButton shots={shots} by="game" clips={wholeGame.clips} title={wholeGame.title}>{wholeGame.word} Game{!wholeGame.again && <span className="wide"> Throws</span>}</AnalyzeButton>
           <a className="btn primary" href={media.exportZip(game.id)} onClick={downloading} title="Every clip of the game"><DownloadIcon /> <span>Download Game<span className="wide"> Throws</span></span></a>
         </div>
       </div>
@@ -320,8 +331,7 @@ export function GameView({ id }: { id: string }) {
                 ))}
                 <div className="end-foot">
                   {rs[0].check && <span className="warn-text">⚠ {rs[0].check}</span>}
-                  <AnalyzeButton shots={shots} by={`end ${end}`} clips={stones ? todo(end) : []}
-                    title={`Analyze the ${todo(end).length} throws of End ${end} that haven't been yet`}>Analyze End Throws</AnalyzeButton>
+                  <AnalyzeButton shots={shots} by={`end ${end}`} clips={wholeEnd.clips} title={wholeEnd.title}>{wholeEnd.word} End{!wholeEnd.again && " Throws"}</AnalyzeButton>
                   {rs.some((r) => r.clip) && (
                     <a className="btn" href={media.exportZip(game.id, rs.flatMap((r) => r.clip || []), `end ${end}`)} onClick={downloading} title={`Every clip of End ${end}`}><DownloadIcon /> <span>Download End Throws</span></a>
                   )}

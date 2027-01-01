@@ -407,6 +407,12 @@ class _Sink(io.RawIOBase):
         return data
 
 
+def _file_stream(path: Path):
+    with open(path, "rb") as f:
+        while chunk := f.read(1 << 18):
+            yield chunk
+
+
 def _zip_stream(files: list[tuple[str, Path | bytes]]):
     """Yield a ZIP (stored: clips are already compressed video) as it's built."""
     sink = _Sink()
@@ -535,6 +541,12 @@ def create_app(settings: config.Settings) -> FastAPI:
         full = (out / path).resolve()
         if out not in full.parents or not full.is_file() or full.suffix not in (".mp4", ".jpg"):
             raise HTTPException(404)
+        if download and full.parent.name == "clips":     # followed like the zips
+            d = full.parent.parent
+            g = _game_summary(d)
+            data = downloads.send(g["id"], g["name"], g["sheet"], f"throw {full.name}", [full], _file_stream(full))
+            return StreamingResponse(data, media_type="video/mp4", headers={
+                "Content-Disposition": f'attachment; filename="{full.name}"', "Content-Length": str(full.stat().st_size)})
         return FileResponse(full, filename=full.name if download else None,
                             content_disposition_type="attachment" if download else "inline")
 

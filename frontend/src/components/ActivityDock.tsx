@@ -29,8 +29,19 @@ const which = (label: string) => label === "game" ? "Game Throws" : label.starts
 const progress: { [K in Kind]: (tasks: Task[]) => string } = {
   streams: (ts) => ts.length > 1 ? `1 of ${ts.length}` : "1",
   analyses: (ts) => `${sum(ts as Batch[], (b) => b.done)} of ${sum(ts as Batch[], (b) => b.total)}`,
-  downloads: (ts) => `${Math.floor((100 * sum(ts as Download[], (d) => d.sent)) / Math.max(1, sum(ts as Download[], (d) => d.size)))}%`,
+  downloads: (ts) => `${sum(ts as Download[], (d) => d.done)} of ${sum(ts as Download[], (d) => d.total)}`,
 };
+
+/** The same as a fraction, for its bar. Streams don't know how long they'll take. */
+const fraction: { [K in Kind]: (tasks: Task[]) => number | null } = {
+  streams: () => null,
+  analyses: (ts) => sum(ts as Batch[], (b) => b.done) / Math.max(1, sum(ts as Batch[], (b) => b.total)),
+  downloads: (ts) => sum(ts as Download[], (d) => d.sent) / Math.max(1, sum(ts as Download[], (d) => d.size)),
+};
+
+function Bar({ part }: { part: number }) {
+  return <span className="dock-part"><i style={{ width: `${100 * part}%` }} /></span>;
+}
 
 /** Per tab, up to when what ended has been looked at, or cleared. Only this browser's: the list is everyone's. */
 type Upto = Partial<Record<Kind, number>>;
@@ -76,11 +87,12 @@ export function ActivityDock() {
       {open && <div className="dock-list"><List kind={open} tasks={listed(open)} onClear={() => clear(open)} /></div>}
       <div className="dock-bar">
         {!open && idle ? <button className="dock-tab" onClick={toggle}>Activity</button> : TABS.map(([k, name]) => {
-          const n = active(k).length;
+          const n = active(k).length, part = open || !n ? null : fraction[k](active(k));
           return (
             <button key={k} className="dock-tab" aria-expanded={open === k} onClick={() => setOpen(open === k ? null : k)}
               title={open ? undefined : `${name}: ${n ? progress[k](active(k)) : "nothing running"}`} aria-label={open ? undefined : name}>
               {ICON[k]} <span>{open ? name : n ? progress[k](active(k)) : ""}{open && n > 0 && ` ${n}`}</span>
+              {part !== null && <Bar part={part} />}
               {failed(k) && <i className="dock-failed" role="img" aria-label="Something failed" />}
             </button>
           );
@@ -144,13 +156,12 @@ function Item({ kind, task }: { kind: Kind; task: Task }) {
     const b = task as Batch;
     what = which(b.label);
     doing = b.running && b.total > 1 ? `Analyzing ${throwOf(b.running)}` : "Analyzing";
-    if (b.total > 1) [amount, part] = [`${b.done} of ${b.total}`, b.done / b.total];
+    [amount, part] = [`${b.done} of ${b.total}`, b.done / b.total];
   } else {
     const d = task as Download;
     what = which(d.label);
-    doing = "Downloading";
-    part = d.sent / Math.max(1, d.size);
-    amount = `${Math.floor(100 * part)}% of ${megabytes(d.size)}`;
+    doing = `Downloading ${megabytes(d.size)}`;
+    [amount, part] = [`${d.done} of ${d.total}`, d.sent / Math.max(1, d.size)];
   }
   const state = task.status === "queued" ? "Waiting" : task.status === "running" ? (task.cancelling ? "Cancelling…" : doing)
     : task.status === "done" ? (/not uploaded/.test(task.message) ? "Finished, but not uploaded" : "Finished") : task.status === "failed" ? "Failed" : "Cancelled";
@@ -170,7 +181,7 @@ function Item({ kind, task }: { kind: Kind; task: Task }) {
         <span>{what} · <span className={task.status === "failed" ? "err-text" : ""}>{state}</span></span>
         <span>{over ? ago(task.finished) : task.status === "running" ? amount : kind === "analyses" && (task as Batch).total > 1 ? `${(task as Batch).total} throws` : ""}</span>
       </div>
-      {part !== null && task.status === "running" && <div className="dock-part"><i style={{ width: `${100 * part}%` }} /></div>}
+      {part !== null && task.status === "running" && <Bar part={part} />}
       {sure && task.can_cancel && (
         <div className="dock-sure" role="group" aria-label="Confirm cancelling">
           Its progress is lost.

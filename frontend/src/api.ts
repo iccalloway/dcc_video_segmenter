@@ -52,7 +52,7 @@ export type Batch = Task & {
 };
 
 /** A zip of clips being sent. */
-export type Download = Task & { label: string; clips: number; size: number; sent: number };
+export type Download = Task & { label: string; total: number; done: number; size: number; sent: number };
 
 export type Activity = { streams: Job[]; analyses: Batch[]; downloads: Download[] };
 

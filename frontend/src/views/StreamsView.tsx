@@ -94,10 +94,10 @@ export function StreamsView({ games }: { games: GameSummary[] }) {
           anywhere else on a bar at roughly the time your game started.
         </p>
         <div className="legend">
-          <span><i style={{ background: "#c9d6f5" }} />Replay available</span>
+          <span><i style={{ background: "var(--replay)" }} />Replay available</span>
           <span><i className="draw-key" />League draw</span>
-          <span><i style={{ background: "#fbd3a3" }} />Still live</span>
-          <span><i style={{ background: "#e6e8ec" }} />All-sheets view (not usable)</span>
+          <span><i style={{ background: "var(--live)" }} />Still live</span>
+          <span><i style={{ background: "var(--mosaic)" }} />All-sheets view (not usable)</span>
           <span><i style={{ border: "2px solid var(--ok)", background: "rgba(31,138,76,.12)" }} />Already processed</span>
         </div>
         {(streams.error || data?.error || refreshErr || leagues.error) && (

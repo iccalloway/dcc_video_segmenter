@@ -7,7 +7,9 @@ import itertools
 import logging
 import threading
 import time
+from bisect import bisect_right
 from dataclasses import dataclass, field
+from itertools import accumulate
 from pathlib import Path
 from typing import Callable, Iterator
 
@@ -154,7 +156,8 @@ class _Quiet(logging.Filter):
 
 @dataclass
 class Download(Task):
-    clips: int = 0
+    total: int = 0                                       # files
+    done: int = 0
     size: int = 0                                        # bytes
     sent: int = 0
 
@@ -167,8 +170,8 @@ class Downloads(Tasks):
     def send(self, game_id: str, name: str, sheet: int, label: str, clips: list[Path], data: Iterator[bytes]) -> Iterator[bytes]:
         """data, listed while it's being sent."""
         with self.lock:
-            d = Download(next(self.ids), game_id, name, sheet, label, clips=len(clips),
-                         size=sum(c.stat().st_size for c in clips))
+            upto = list(accumulate(c.stat().st_size for c in clips))     # how much is sent when each file is
+            d = Download(next(self.ids), game_id, name, sheet, label, total=len(clips), size=upto[-1])
             self._add(d)
 
         def chunks():
@@ -181,6 +184,7 @@ class Downloads(Tasks):
                         raise Cancelled
                     yield chunk
                     d.sent = min(d.size, d.sent + len(chunk))
+                    d.done = bisect_right(upto, d.sent)
                 with self.lock:
                     d.end("done")
             finally:                                     # also when the browser went away
