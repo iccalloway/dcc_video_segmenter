@@ -46,24 +46,40 @@ computer.
 
 - **Streams** shows every recent sheet stream on the club's channel as a
   timeline per day. Click a sheet's bar at roughly the time your game started
-  to fill in the form, choose fours or doubles, and press **Process game**.
+  to fill in the form, choose fours or doubles, and press **Process Game**.
   Opening the page updates the list if it's more than 15 minutes old.
-  Jobs run one at a time, and their progress shows in the Jobs panel. Games
-  already processed are outlined in green.
-- **Games** lists processed games. Open one to see each end's throws, with the team that has the
-  hammer on the right and the other on the left, and to:
-  - watch each throw's clip, or jump to that moment in the full game;
+  The draws of known leagues are marked in blue on the bars, with the league's name and draw time: click one and the form is filled in
+  with its time, sheet, name, format and rules, ready to process. **Leagues** is where you set each
+  league's day, draw times, format, free guard zone rule and, if they aren't the usual ones, the
+  game length and how early the video starts. Unless a length is set, a game is cut off when the
+  next draw starts. The app comes with the club's 2026–27 leagues, and your changes are kept in `games/leagues.json`.
+  Games already processed are in green: click one to open it.
+- **Activity**, in the bottom right corner of every page, shows what the app is doing, with a tab each for streams being
+  processed, throws being analyzed and clips being downloaded. Shrunk, it shows how far they are. Anything there can
+  be cancelled, by anyone who can open the app. Streams are processed one at a time; cancelling one removes what
+  it had downloaded and leaves earlier results as they were, but it can't be cancelled while its results are being written.
+  **Clear Completed** takes what has ended off your own list. Cancelled analyses finish the throw they're at. The list, and what's waiting in it, is lost when the app restarts.
+- **Games** lists processed games and how far each one's manual corrections are. Open one to see each end's throws in the teams' colours, with the
+  team that has the hammer on the right and the other on the left, and to:
+  - watch the game from any throw on. The timeline under the video shows each one from the start of the delivery until the
+    stones lie still (25 s if it isn't analyzed), in minutes since the game's first throw; click anywhere on it to play from there. With
+    **Auto-Stop** on, the video stops when the chosen throw is over, and choosing an end cues up just that end; press play to go on with the next. Without the full game video, each throw's clip plays instead;
+  - see the score of each end on the scoreboard beside the video, and choose an end there to list its throws below it.
+    An end's number has the colour of the team with the hammer. The scores are read from the club's
+    scoreboard in the video, which takes a few seconds the first time. The last end often isn't put up
+    there: then its score is estimated from where the stones lie, and has a question mark;
   - step through throws with ← / →;
-  - filter by colour;
-  - download one clip, a selection, or all clips plus `throws.csv` as a zip;
+  - download one clip (the arrow at the end of its row), or all clips of an end or the game plus `throws.csv` as a zip;
   - **re-run** the detection on the video already downloaded. This replaces
-    the clips and `throws.csv` (and the uploaded copy, if `upload` is set).
+    the clips and `throws.csv`.
     Your manual corrections are kept. This, the YouTube link and the review sheet
     (one picture of every throw's delivery and result, to download) are under **More info**.
 
   **Throw analysis** (experimental), beside the video, shows the stones in play before and after
-  the chosen throw. Press **Analyze this throw**, or **Analyze throws** in the list (a few
-  seconds per throw; keep the page open). The list then shows, for each throw, the zone it
+  the chosen throw. Press **Analyze Throw**, **Analyze End Throws** under the list, or **Analyze Game Throws**
+  at the top for the whole game (a few seconds per throw, also after you leave the page. What's done is
+  kept, and pressing it again carries on with the rest). Once a whole end or game is done, its button becomes
+  **Re-Analyze**, for example after the analysis has been improved. The list then shows, for each throw, the zone it
   stopped in (or how it went out), and how many other stones moved and went out. The **Throw Analysis** switch
   under the video hides the drawing. Point at **Legend**, or click it to keep it open, for what the marks mean.
 
@@ -85,21 +101,22 @@ computer.
   A shield instead of an X marks a stone that the throw wasn't allowed to take out yet. Pick
   the game's **Free guard zone** rule under **More info**: four rock (the other team's guards are
   protected through stone 4), five rock (through stone 5), doubles (every stone, through
-  stone 3) or no check. Games start with four rock, doubles games with doubles. After
+  stone 3) or no check. Games follow their league's rule (**Leagues** on
+  the Streams page) until you pick one. Without a league it's four rock, or doubles for doubles games. After
   always shows how the throw left the stones, not where players put them back.
 
   When the detection has improved since a game was processed, the game is
   marked **Older detection**, and one button re-runs all of those.
-- **Manual corrections** is for checking and correcting throws by hand. Pick a game, and
-  selecting a row plays the full game video from 5 seconds before that throw.
+- **Manual corrections**, in the last column of the games list, is for checking and correcting
+  a game's throws by hand, listed on the left. Selecting a row plays the full game video from 5 seconds before that throw.
   - Correct the end, stone, colour, direction or time, mark a row as not a
     throw, delete it, or add a missed throw at the video's current time.
   - Setting an end, stone or colour on a "Not a throw" row makes it a throw.
-    **Number the rest of the end from here** renumbers the throws after it.
+    **Number the rest of the end** renumbers the throws after it.
   - **Doubtful** lists only the unchecked rows with a note saying what's in
     question. Each end has a renumber button and a **Check all** button.
-  - Keyboard shortcuts are listed under the video; `Enter` confirms a row and
-    goes to the next.
+  - Each control shows its keyboard shortcut; `Enter` confirms a row and
+    goes to the next, and `←` / `→` step through the rows.
   - Changes save automatically to `labels/` (change it with `--labels` or the
     `labels_dir` setting). A few seconds after your last change they're
     applied to the game: its throw list, clips, review sheet and downloads.
@@ -107,8 +124,6 @@ computer.
   - A re-run keeps every row you checked, changed or added, and doesn't bring
     back rows you deleted. Rows you never touched take the new detection. A
     game with every row checked isn't changed.
-  - With `upload` set, a corrected game is uploaded again on the next
-    `dcc-segment run` or `upload`.
 
 The web app and the commands below share the same `games/` folder, so games
 processed either way show up in both. To read settings such as `output_dir`
@@ -165,39 +180,6 @@ docker compose --profile schedule up -d
   docker compose run --rm web run /data/config/schedule.toml --dry-run
   ```
 
-### Google Drive in Docker
-
-The image includes rclone. Its sign-in lives in `rclone/rclone.conf` in this
-folder (git-ignored; anyone with that file can reach the Drive account, so
-don't share it). Set it up once, either way:
-
-- **On the Docker machine:** run rclone's setup in the container. Name the
-  remote `gdrive`, choose Google Drive, and answer **n** to "Use web browser
-  to automatically authenticate?". rclone then prints a `rclone authorize`
-  command to run on any computer with a browser and rclone installed; paste
-  the token it gives back into the prompt.
-
-  ```bash
-  docker compose run --rm web rclone config
-  ```
-
-- **Or copy an existing setup:** if you've already run `rclone config` on
-  another computer, copy its config file (`rclone config file` shows where it
-  is) to `rclone/rclone.conf` here.
-
-Then add `upload = "gdrive:DCC Clips"` to `[settings]` in your
-`config/schedule.toml` and restart (`docker compose --profile schedule up -d`).
-Both the scheduler and the web app read that file, so games from either are
-uploaded. To check the connection, or to upload games already processed:
-
-```bash
-docker compose run --rm web rclone lsd gdrive:
-```
-
-```bash
-docker compose run --rm web upload /data/config/schedule.toml
-```
-
 ### Behind a reverse proxy
 
 The app uses relative URLs, so it works at a site's root or under a path.
@@ -212,6 +194,17 @@ example.com {
             club $2a$14$...
         }
         reverse_proxy localhost:8765
+    }
+}
+```
+
+If pages start to load and then hang on some networks, HTTP/3 may be getting lost on the
+way: it uses UDP, which not every network handles well. Turn it off at the top of the Caddyfile:
+
+```caddyfile
+{
+    servers {
+        protocols h1 h2
     }
 }
 ```
@@ -253,52 +246,94 @@ start downloads and fill the disk.
    like with no reinstall. Results land in `games/` under the folder you ran
    the install from, and the log is `games/logs/replays.log`.
 
-## Google Drive
+## Video store
 
-Processed games can be copied to Google Drive (or Dropbox, OneDrive, S3 and
-[many others](https://rclone.org/overview/)) with [rclone](https://rclone.org),
-so the league can watch clips without running the tool.
+The club's replays stay on YouTube for only two or three weeks, so the full
+game videos (about 1 GB each) are often the only copies. They can be kept in
+cloud file storage, such as [Cloudflare R2](https://developers.cloudflare.com/r2/),
+together with a backup of the results and corrections. Videos are then also
+played from there, rather than through your server:
 
-1. Install rclone and connect it to Google Drive once. Name the remote
-   `gdrive` when it asks; it opens a browser to sign in to the Google account
-   the clips should go to (a club account is best if the clips are for the
-   whole league).
-
-   ```bash
-   brew install rclone
-   rclone config
-   ```
-
-   The sign-in is stored in rclone's own config on your computer, not in this
-   project. When rclone asks for a scope, `drive.file` limits it to the files
-   it creates rather than your whole Drive (let rclone create the `DCC Clips`
-   folder; with this scope it can't see one you make by hand). (Using Docker? See
-   [Google Drive in Docker](#google-drive-in-docker).)
-
-2. Add the destination to your config's `[settings]`:
+1. Make a **private** bucket, and a key with *Object Read & Write* for only
+   that bucket.
+2. Add it to rclone as an S3 remote (`rclone config`: type `s3`, provider
+   `Cloudflare`, endpoint `https://<account id>.r2.cloudflarestorage.com`,
+   `acl = private`, `no_check_bucket = true`). In Docker, run that as
+   `docker compose run --rm web rclone config`, which keeps it in
+   `rclone/rclone.conf` in this folder (git-ignored). Never commit or share
+   that file: it holds the key.
+3. Add the bucket to your config's `[settings]`:
 
    ```toml
-   [settings]
-   upload = "gdrive:DCC Clips"
+   video_store = "r2:dcc-games"
    ```
 
-From then on, every game is uploaded as soon as it's processed, to
-`DCC Clips/<game>/sheet<N>/` in that Drive: the clips, `throws.csv` and
-`review.jpg`. The full game video isn't uploaded, since it's already on
-YouTube (set `upload_video = true` to include it). Games already processed
-are uploaded on the next run, and failed uploads are retried every run. To
-upload right away:
+From then on:
+
+- Each game's **video** is copied there once it's processed, and the copy's size
+  is checked. Those of games processed earlier follow: `dcc-segment web` copies
+  what's missing a few minutes after it starts and then every six hours, and
+  `dcc-segment run` each time.
+- The web app **plays** stored videos straight from the store, through a private
+  link that works for 12 hours for anyone who has it. If the store can't be
+  reached, it plays the copy on your disk, if there is one. A re-run or a
+  correction fetches the video for as long as it needs it.
+- **Results, manual corrections and league settings** are backed up within minutes of
+  a change (by `dcc-segment web`), and after each `dcc-segment run`. If a file
+  changes, its earlier version is kept too, in the bucket's `replaced` folder.
+  Your config files aren't included, so keep a copy of those.
+
+Nothing is ever deleted from the store, also not when you delete a game's folder.
+To copy everything now:
 
 ```bash
-dcc-segment upload config/my_games.toml --dry-run   # show what would be uploaded
-dcc-segment upload config/my_games.toml
+dcc-segment backup config/my_games.toml
 ```
 
-A re-analysed game replaces its files in Drive. Local copies are kept. The web
-app shows "Saved to …" on uploaded games, and uploads games it processes if
-you start it with `dcc-segment web --config config/my_games.toml`.
+### Restoring
 
-Sharing the Drive folder with the league is up to you, in Google Drive.
+On a new server, set up the key and the config as above, and then, before you
+start the app:
+
+```bash
+dcc-segment restore config/my_games.toml
+```
+
+This brings back what's missing. Files that are there but differ are listed and left alone;
+`--replace` brings those back too, and keeps the ones that were there under
+another name (`….before-restore-<time>`). Videos stay in the store, and clips are made when they're needed.
+
+In Docker: `docker compose run --rm web restore /data/config/schedule.toml`
+(and likewise `backup`).
+
+### Freeing disk space
+
+Nothing is removed from your disk unless you also set how long to keep it:
+
+```toml
+keep_days = 14             # 0, the default, keeps everything
+```
+
+A game's video is then removed from the disk once it has been in the store
+that long and the game's throws haven't changed since, and its clips once they
+haven't been used for that long. That leaves about 20 MB per game. Right
+before, the stored copy is checked: its size, and that it opens and is as long
+as the game.
+
+Clips are cut again from the stored video when someone downloads or analyzes
+them, which takes about a second each. The stored video is then the only copy,
+so don't empty the bucket. Consider a
+[bucket lock](https://developers.cloudflare.com/r2/buckets/bucket-locks/) for the
+videos, with the prefix `2`: their names start with the year. Don't lock the
+whole bucket, as the backup of the results has to be able to replace files.
+
+`dcc-segment run` and `dcc-segment web` clean up by themselves. To see what would
+go, or to do it now:
+
+```bash
+dcc-segment cleanup config/my_games.toml --dry-run
+dcc-segment cleanup config/my_games.toml --days 3    # instead of keep_days
+```
 
 ## Config reference
 
@@ -309,8 +344,8 @@ preroll_min = 15           # start the cut this early (games often start before 
 settle_min = 15            # wait this long after the draw window before fetching
 max_age_days = 21          # stop retrying a game after this (raise it for old games)
 clips = true               # cut one clip per throw
-upload = ""                # rclone destination, e.g. "gdrive:DCC Clips" ("" = off)
-upload_video = false       # also upload the full game video
+video_store = ""           # keep videos and a backup of results here, e.g. "r2:dcc-games" ("" = only on disk)
+keep_days = 0              # with video_store: remove videos and clips from the disk after this many days (0 = never)
 
 [[draw]]                   # one game
 name = "Wednesday Doubles 2026-12-02"
@@ -320,7 +355,8 @@ stones_per_end = 10        # 16 = fours (default), 10 = doubles
 duration_min = 120         # minutes after the draw start to keep (default 135)
 preroll_min = 20           # per-game override of the setting
 
-[[league]]                 # weekly: checks the last two weeks of occurrences
+[[league]]                 # your weekly game, processed by itself (separate from the web app's Leagues);
+                           # checks the last two weeks of occurrences
 name = "Tuesday Evening"
 weekday = "tue"
 time = "19:00"
@@ -343,7 +379,9 @@ git.
 | `dcc-segment schedule list` / `uninstall [CONFIG]` | Show or remove scheduled jobs. |
 | `dcc-segment schedule run CONFIG` | Run that config now and then hourly in the foreground (`--every MIN` to change), for Docker or a server. |
 | `dcc-segment record --name N --sheet S --start T` | Record a live stream instead of using the replay (only needed if replays stop being available). |
-| `dcc-segment upload CONFIG` | Upload processed games not yet uploaded to the config's `upload` destination. `--to REMOTE` to override it, `--game TEXT`, `--force` to upload again, `--dry-run`. |
+| `dcc-segment backup CONFIG` | Copy videos, results and corrections to the config's `video_store` now. `--game TEXT` for only some videos, `--dry-run`. |
+| `dcc-segment restore CONFIG` | Bring missing results and corrections back from there. `--replace` also brings back those that differ. |
+| `dcc-segment cleanup CONFIG` | Remove videos and clips from the disk that the video store has, after `keep_days`. `--days N` instead of that, `--game TEXT`, `--dry-run`. |
 | `dcc-segment doctor` | Check that ffmpeg and yt-dlp are available. |
 
 ## Output
@@ -372,7 +410,7 @@ For each game and sheet: `games/<date>_<time>_<name>/sheet<N>/`
   includes them.
 - `shots/`: what throws did to the stones, for throws analysed on the game's page.
 - `analysis.json`: which version of the detection made the results, and when.
-- `upload.json`: where and when the sheet was uploaded (only with `upload`).
+- `video.json`: where the full video is stored (only with `video_store`).
 
 Disk use is roughly 0.7 GB per game video plus 0.6 GB of clips.
 
@@ -422,8 +460,12 @@ Code: [`src/dcc_segmenter/`](src/dcc_segmenter/) (Python) and
 - `shots.py`: stones before and after a throw, for the game page. `eval/shots.py` trains and checks its stone classifier (`shots_model.json`).
 - `corrections.py`: applies manual corrections to a game's results, and keeps them through a re-run.
 - `scheduler.py`: the hourly job (launchd, cron, or a foreground loop).
-- `upload.py`: uploads with rclone.
+- `videostore.py`: keeps the full videos in cloud file storage.
+- `backup.py`: backs up results and corrections there, and restores them.
+- `clips.py`: makes a throw's clip when it's needed.
+- `tidy.py`: frees disk space (`keep_days`).
 - `web/app.py`: the web app's API (FastAPI).
+- `web/leagues.py`: the leagues' draw times and rules, for the web app.
 - `live.py`: live recording.
 - `io/layout.py`: the camera panel positions, and which panel shows what for each direction of play.
 - `io/video.py`: reading frames from a game video.
@@ -472,6 +514,7 @@ pytest                              # unit tests (no video needed)
 dcc-segment eval counts             # throws per end on every analysed sheet in games/
 dcc-segment eval pipeline -v        # the pipeline vs hand-checked labels (labels/)
 dcc-segment eval detectors          # each detector vs the labels
+dcc-segment eval scores             # the end scores read from the scoreboard vs labels/scores.csv
 ```
 
 `eval pipeline` runs the current code on each labelled sheet (without

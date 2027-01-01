@@ -244,3 +244,99 @@ def test_free_guard_rule_is_kept_per_game(client, tmp_path, monkeypatch):
     assert client.get(game).json()["rule"] == "five"
     (f.parent / "shots" / "rule.json").unlink()
     assert client.get(game).json()["rule"] == "four"
+
+
+def test_leagues_are_saved_and_checked(client, tmp_path):
+    first = client.get("/api/leagues").json()
+    thu = next(x for x in first if x["name"] == "Thursday Competitive")
+    assert thu["weekday"] == 3 and thu["times"] == ["16:45", "19:00", "21:15"]
+    assert not (tmp_path / "leagues.json").exists()
+    assert client.put("/api/leagues", json={"leagues": first}).json() == first     # the standard ones are valid
+
+    mine = {"name": " Friday ", "weekday": 4, "times": ["19:00", "09:30", "19:00"], "rule": "five"}
+    saved = client.put("/api/leagues", json={"leagues": [mine]}).json()
+    assert saved[0]["name"] == "Friday" and saved[0]["times"] == ["09:30", "19:00"]
+    assert client.get("/api/leagues").json() == saved
+    for bad in ({"times": []}, {"times": ["25:00"]}, {"weekday": 7}, {"name": " "}, {"rule": "six"}):
+        assert client.put("/api/leagues", json={"leagues": [{**mine, **bad}]}).status_code == 422
+    assert client.put("/api/leagues", json={"leagues": [mine, {**mine, "name": "friday"}]}).status_code == 422
+    assert client.get("/api/leagues").json() == saved
+    assert client.put("/api/leagues", json={"leagues": []}).json() == client.get("/api/leagues").json() == []
+    (tmp_path / "leagues.json").write_text("not json")
+    assert client.get("/api/leagues").json() == first
+
+
+def test_finds_the_league_of_a_game():
+    import datetime as dt
+
+    from dcc_segmenter.web.leagues import League, find
+    a = League(name="A", weekday=3, times=["16:45", "19:00"])
+    b = League(name="B", weekday=3, times=["19:00"])
+    d = League(name="D", weekday=3, times=["19:00"], stones_per_end=10)
+    thu = dt.datetime(2026, 12, 3, 19, 0)
+    assert find([a, b, d], thu, 16) is a and find([a, b, d], thu, 16, "B 2026-12-03") is b
+    assert find([a, b, d], thu, 10) is d
+    assert find([a], thu + dt.timedelta(minutes=30), 16) is a
+    assert find([a], thu + dt.timedelta(minutes=45), 16) is None
+    assert find([a], thu + dt.timedelta(days=1), 16) is None
+
+
+def test_game_follows_its_leagues_rule(client):
+    game = "/api/shots/2026-12-03_1900_Test-Game/sheet2"
+    league = {"name": "Thursday", "weekday": 3, "times": ["19:00"], "stones_per_end": 10, "rule": "off"}
+    client.put("/api/leagues", json={"leagues": [league]})
+    assert client.get(game).json()["rule"] == "off"
+    client.put(f"{game}/rule", json={"rule": "five"})             # its own choice wins
+    assert client.get(game).json()["rule"] == "five"
+
+
+@pytest.mark.parametrize("asked, kept", [("five", True), ("four", False), (None, False)])
+def test_processed_game_keeps_a_rule_that_isnt_its_leagues(client, tmp_path, monkeypatch, asked, kept):
+    import time
+
+    from dcc_segmenter import replays
+
+    def process(game, *a, **k):
+        d = tmp_path / game.folder / "sheet1"
+        d.mkdir(parents=True)
+        (d / "throws.csv").write_text(ROWS.replace("1,2,red", "1,16,red"))
+        return True
+
+    monkeypatch.setattr(replays, "stream_list", lambda *a: [])
+    monkeypatch.setattr(replays, "process_game", process)
+    job = client.post("/api/jobs", json={"start": "2026-12-03T21:15", "sheet": 1, "name": "Thursday Competitive",
+                                         "rule": asked}).json()
+    for _ in range(100):
+        if client.get("/api/jobs").json()[0]["status"] == "done":
+            break
+        time.sleep(0.02)
+    assert client.get("/api/jobs").json()[0]["status"] == "done"
+    assert (tmp_path / job["game_id"] / "shots" / "rule.json").exists() == kept
+    assert client.get(f"/api/shots/{job['game_id']}").json()["rule"] == (asked or "four")
+
+
+def test_scores_come_from_the_board_and_the_last_end_from_the_stones(client, tmp_path, monkeypatch):
+    from dcc_segmenter import pipeline, shots
+    from dcc_segmenter.infer.scores import Card
+    sheet = tmp_path / "2026-12-03_1900_Test-Game" / "sheet2"
+    # ends 2 and 3, as games made with an older method can have it
+    rows = "".join(f"{e},10,red,{e}00.0,,to_window_end,E0{e}_S10_red.mp4,,\n" for e in (2, 3))
+    (sheet / "throws.csv").write_text(ROWS.splitlines()[0] + "\n" + rows)
+    for e in (2, 3):
+        (sheet / "clips" / f"E0{e}_S10_red.mp4").write_bytes(b"\0")
+    asked = []
+
+    def analyse(d, throws, i):
+        asked.append(throws[i].clip)
+        return {"colour": "red", "before": [], "gone": [], "after": [{"x": 0.5, "y": 0.5, "colour": "red"}]}
+    monkeypatch.setattr(shots, "analyse", analyse)
+    monkeypatch.setattr(pipeline, "board_cards", lambda d: [Card("yellow", 2, 1, 50)])
+    want = [{"end": "2", "source": "board", "colour": "yellow", "points": 2},
+            {"end": "3", "source": "stones", "colour": "red", "points": 1}]
+    url = "/api/scores/2026-12-03_1900_Test-Game/sheet2"
+    assert client.get(url).json() == want and client.get(url).json() == want
+    assert asked == ["E03_S10_red.mp4"]                              # only the end the board lacks, and once
+
+
+def test_no_scores_without_a_video(client):
+    assert client.get("/api/scores/2026-12-03_1900_Test-Game/sheet2").json() == []

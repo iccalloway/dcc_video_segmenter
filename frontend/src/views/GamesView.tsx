@@ -1,9 +1,12 @@
+import { useEffect } from "react";
 import { GameSummary } from "../api";
-import { isActive, RerunButton, RerunStatus, useGameJobs } from "../components/Rerun";
-import { fmtDraw } from "../util";
+import { isActive } from "../components/activity";
+import { RerunButton, RerunStatus, useGameJobs } from "../components/Rerun";
+import { undated, fmtDraw } from "../util";
 
 export function GamesView({ games, error, reload }: { games: GameSummary[] | null; error: string; reload: () => void }) {
   const jobs = useGameJobs(reload);
+  useEffect(() => { reload(); }, [reload]); // coming back from a game: show what was just corrected
   const old = (games ?? []).filter((g) => g.outdated && g.has_game_video && !isActive(jobs.byGame.get(g.id)));
   return (
     <>
@@ -20,27 +23,62 @@ export function GamesView({ games, error, reload }: { games: GameSummary[] | nul
       {games && !games.length && (
         <p className="empty">No games yet. Pick one on the <a href="#streams">Streams</a> page.</p>
       )}
-      <div className="games">
-        {games?.map((g) => (
-          <a key={g.id} className="gcard" href={`#game/${g.id}`}>
-            <div className="when">{fmtDraw(g.draw)} · Sheet {g.sheet}</div>
-            <div className="title">
-              {g.name} <RerunStatus job={jobs.byGame.get(g.id)} />
-              {g.outdated && !isActive(jobs.byGame.get(g.id)) && <span className="status old">Older detection</span>}
-            </div>
-            <div className="stats">
-              <span><b>{g.ends}</b> ends</span>
-              <span><b>{g.throws}</b> throws</span>
-              <span><b>{g.clips}</b> clips</span>
-              {g.corrections?.state === "applied" && g.corrections.rows > 0 && <span className="ok-text">Corrected</span>}
-              {(g.corrections?.state === "waiting" || g.corrections?.state === "failed") && (
-                <span className="warn-text">Corrections not applied</span>
-              )}
-              {g.checks > 0 && <span className="warn-text">{g.checks} end{g.checks > 1 ? "s" : ""} to check</span>}
-            </div>
-          </a>
-        ))}
-      </div>
+      {games && games.length > 0 && (
+        <div className="table-box">
+          <table className="table games">
+            <thead>
+              <tr>
+                <th>Game</th><th>Draw</th><th className="n">Sheet</th><th className="n">Ends</th><th className="n">Throws</th>
+                <th>Notes</th><th>Manual corrections</th>
+              </tr>
+            </thead>
+            <tbody>
+              {games.map((g) => {
+                const job = jobs.byGame.get(g.id);
+                return (
+                  <tr key={g.id} onClick={(e) => {
+                    // the whole row opens the game, besides its own links
+                    if (!(e.target as HTMLElement).closest("a, button") && !getSelection()?.toString()) window.location.hash = `game/${g.id}`;
+                  }}>
+                    {/* the draw is in the next column */}
+                    <td><a className="title" href={`#game/${g.id}`}>{undated(g)}</a></td>
+                    <td className="when">{fmtDraw(g.draw)}</td>
+                    <td className="n">{g.sheet}</td>
+                    <td className="n">{g.ends}</td>
+                    <td className="n">{g.throws}</td>
+                    <td>
+                      <div className="notes">
+                        <RerunStatus job={job} />
+                        {g.outdated && !isActive(job) && <span className="status old">Older detection</span>}
+                        {g.checks > 0 && <span className="warn-text">{g.checks} end{g.checks > 1 ? "s" : ""} to check</span>}
+                      </div>
+                    </td>
+                    <td><Corrections game={g} /></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
     </>
+  );
+}
+
+/** How far a game's manual corrections are, and the way to them. */
+function Corrections({ game: g }: { game: GameSummary }) {
+  const c = g.corrections;
+  const started = c !== null && c.rows > 0;
+  const all = started && c.checked === c.rows;
+  return (
+    <div className="notes">
+      <a href={`#corrections/${g.id}`}>{started ? "Open" : "Correct throws"}</a>
+      {started && (all
+        ? <span className="ok-text">All {c.rows} checked</span>
+        : <span className="muted"><progress max={c.rows} value={c.checked} aria-hidden="true" /> {c.checked} of {c.rows} checked</span>)}
+      {(c?.state === "waiting" || c?.state === "failed") && <span className="warn-text" title={c.error || undefined}>Not applied</span>}
+      {c?.state === "updating" && <span className="muted">Applying…</span>}
+      {!g.has_game_video && <span className="warn-text">Full game video missing</span>}
+    </div>
   );
 }

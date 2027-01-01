@@ -16,19 +16,45 @@ export type StreamList = {
   error: string;
 };
 
-export type Job = {
+/** Something the server is doing, waiting to do, or has done since it started. */
+export type Task = {
   id: number;
+  game_id: string;
   name: string;
-  start: string;
   sheet: number;
+  status: "queued" | "running" | "done" | "failed" | "cancelled";
+  message: string;
+  created: number; // epoch seconds, as are the next two; 0 if not yet
+  started: number;
+  finished: number;
+  cancelling: boolean;
+  can_cancel: boolean;
+};
+
+/** Processing a stream, or re-running a game. */
+export type Job = Task & {
+  start: string;
   stones_per_end: number;
   duration_min: number;
   preroll_min: number;
-  status: "queued" | "running" | "done" | "failed";
-  game_id: string;
-  message: string;
+  step: string; // what it's doing, when running
   log: string[];
 };
+
+/** Throws of a game to analyse. */
+export type Batch = Task & {
+  label: string; // the button that started it: "game", "end 3" or "throw <clip>"
+  clips: string[]; // still waiting
+  running: string; // the clip being analysed
+  total: number;
+  done: number; // with those that failed
+  failed: Record<string, string>; // clip -> why
+};
+
+/** A zip of clips being sent. */
+export type Download = Task & { label: string; total: number; done: number; size: number; sent: number };
+
+export type Activity = { streams: Job[]; analyses: Batch[]; downloads: Download[] };
 
 export type JobRequest = {
   start: string; // "YYYY-MM-DDTHH:MM", local time
@@ -37,6 +63,7 @@ export type JobRequest = {
   name?: string;
   duration_min?: number;
   preroll_min?: number;
+  rule?: FreeGuardRule; // kept for the game if it isn't its league's
   redo?: boolean;
 };
 
@@ -60,11 +87,12 @@ export type GameSummary = {
   clips: number;
   stones_per_end: number | null;
   video: string;
-  has_game_video: boolean;
+  has_game_video: boolean; // on the server or in the video store
+  video_stored: boolean; // the video store has a copy
+  video_on_disk: boolean;
   has_review: boolean;
   corrections: Corrections | null;
   outdated: boolean; // made with an older detection method than the app's
-  uploaded: string; // rclone destination, "" if not uploaded
 };
 
 export type Throw = {
@@ -94,7 +122,6 @@ export type LabelRow = {
 };
 
 export type Labels = { version: string; saved: boolean; rows: LabelRow[] };
-export type LabelProgress = Record<string, { rows: number; checked: number }>;
 
 // Stones before and after a throw (src/dcc_segmenter/shots.py). In feet from the
 // button; y grows towards the hog line the stone came over.
@@ -130,10 +157,26 @@ export type Shot = {
 };
 
 export type FreeGuardRule = "four" | "five" | "doubles" | "off";
+
+/** A league's draws and rules (src/dcc_segmenter/web/leagues.py). */
+export type League = {
+  name: string;
+  weekday: number; // 0 is Monday
+  times: string[]; // "HH:MM"
+  stones_per_end: 16 | 10;
+  rule: FreeGuardRule;
+  duration_min: number | null; // null: the usual
+  preroll_min: number | null;
+};
+/** source: the club's scoreboard, or an estimate from where the stones lay. colour null: a blank end. */
+export type EndScore = { end: string; source: "board" | "stones"; colour: "red" | "yellow" | null; points: number };
 export type Shots = { rule: FreeGuardRule; shots: Record<string, Shot> };
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
-  const r = await fetch(url, init);
+  // reading takes well under a second, so say so when the server is stuck rather than wait for ever
+  const stuck = (text: string) => (e: Error) => { throw e.name === "TimeoutError" ? new Error(text) : e; };
+  const r = await fetch(url, init ?? { signal: AbortSignal.timeout(20000) })
+    .catch(stuck("The server isn't answering. It may be busy; try again in a minute."));
   if (!r.ok) {
     let msg = `${r.status} ${r.statusText}`;
     try {
@@ -144,24 +187,34 @@ async function call<T>(url: string, init?: RequestInit): Promise<T> {
     }
     throw new Error(msg);
   }
-  return r.json();
+  return r.json().catch(stuck("The server's answer stopped partway. The connection may be bad; reload to try again."));
 }
 
 export const api = {
   streams: () => call<StreamList>("api/streams"),
   refreshStreams: () => call<{ refreshing: boolean }>("api/streams/refresh", { method: "POST" }),
-  jobs: () => call<Job[]>("api/jobs"),
+  activity: () => call<Activity>("api/activity"),
+  cancel: (kind: keyof Activity, id: number) => call<unknown>(`api/activity/${kind}/${id}`, { method: "DELETE" }),
   submitJob: (req: JobRequest) =>
     call<Job>("api/jobs", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(req),
     }),
+  leagues: () => call<League[]>("api/leagues"),
+  saveLeagues: (leagues: League[]) =>
+    call<League[]>("api/leagues", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ leagues }),
+    }),
   games: () => call<GameSummary[]>("api/games"),
   applyCorrections: (id: string) =>
     call<{ state: string }>(`api/games/${id}/corrections/apply`, { method: "POST" }),
   rerun: (id: string) => call<Job>(`api/games/${id}/rerun`, { method: "POST" }),
   game: (id: string) => call<Game>(`api/games/${id}`),
+  /** The first time, the server reads the video for it. */
+  scores: (id: string) => call<EndScore[]>(`api/scores/${id}`, { signal: AbortSignal.timeout(180000) }),
   shots: (id: string) => call<Shots>(`api/shots/${id}`),
   setShotRule: (id: string, rule: FreeGuardRule) =>
     call<Shots>(`api/shots/${id}/rule`, {
@@ -169,9 +222,13 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ rule }),
     }),
-  analyseShot: (id: string, clip: string) =>
-    call<Shot>(`api/shots/${id}/${encodeURIComponent(clip)}`, { method: "POST" }),
-  labelProgress: () => call<LabelProgress>("api/labels"),
+  /** One after the other, on the server; the results are in `shots` as they come. */
+  analyseShots: (id: string, clips: string[], label: string) =>
+    call<Batch>(`api/shots/${id}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ clips, label }),
+    }),
   labels: (id: string) => call<Labels>(`api/labels/${id}`),
   saveLabels: (id: string, version: string, rows: LabelRow[]) =>
     call<{ version: string }>(`api/labels/${id}`, {
@@ -186,6 +243,7 @@ export const media = {
   clipDownload: (gameId: string, clip: string) => `${media.clip(gameId, clip)}?download=true`,
   gameVideo: (gameId: string) => `media/${gameId}/game.mp4`,
   review: (gameId: string) => `media/${gameId}/review.jpg`,
-  exportZip: (gameId: string, clips?: string[]) =>
-    `api/games/${gameId}/export.zip` + (clips ? `?clips=${encodeURIComponent(clips.join(","))}` : ""),
+  /** clips: only these, instead of the whole game's. label: which they are, for the activity list */
+  exportZip: (gameId: string, clips?: string[], label = "") =>
+    `api/games/${gameId}/export.zip${clips ? `?clips=${encodeURIComponent(clips.join(","))}&label=${encodeURIComponent(label)}` : ""}`,
 };

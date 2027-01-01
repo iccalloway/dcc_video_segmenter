@@ -4,7 +4,7 @@ data/
 out/
 frames/
 
-# rclone sign-in (Google Drive token): never commit
+# rclone.conf holds the key of the video store: never commit
 rclone/
 
 # personal configs (keep only the examples in git)

@@ -2,14 +2,14 @@
 #
 #   docker compose up -d                       # web app on http://localhost:8765
 #   docker compose --profile schedule up -d    # also process config/schedule.toml hourly
-#   docker compose run --rm web rclone config  # connect Google Drive (see README)
+#   docker compose run --rm web rclone config  # connect the video store (see README)
 #
 # The React frontend is prebuilt and committed (src/dcc_segmenter/web/static),
 # so no Node stage is needed.
 
 # yt-dlp needs a JavaScript runtime to solve YouTube's challenges; deno is its default.
 FROM denoland/deno:bin AS deno
-# rclone uploads results to Google Drive etc. (the `upload` setting).
+# rclone keeps videos and backups in cloud storage (the `video_store` setting).
 FROM rclone/rclone:latest AS rclone
 
 FROM python:3.12-slim

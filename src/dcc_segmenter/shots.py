@@ -19,12 +19,14 @@ import hashlib
 import json
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from functools import lru_cache
 from pathlib import Path
+from typing import Callable
 
 import numpy as np
 
+from . import clips as clips_
 from .io.layout import DELIVERY_HOUSE, HACK_AT_TOP, TARGET_HOUSE, panel_box
 
 VERSION = 12
@@ -34,6 +36,7 @@ STONE_FT = 0.475            # radius of a stone
 BACK_FT, SIDE_FT = -6.0, 7.5
 BEFORE_S = 11               # the clip starts 5 s before delivery; no stone arrives in its first 11 s
 AFTER_S = 10                # s at the clip's end, when the stones have stopped
+CLEARING_S = 10             # s from the first stone hit to the last one stopping, at most
 SAME_FT = 0.4               # a stone that shifted less than this hasn't moved
 NUDGE_FT = 3.0
 COLOURS = ("red", "yellow")
@@ -65,6 +68,7 @@ class Stone:
 
 # ---------------------------------------------------------------- pictures
 def duration(clip: str | Path) -> float:
+    clip = clips_.at_hand(clip)
     out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
                           str(clip)], capture_output=True, text=True, check=True).stdout
     return float(out)
@@ -72,6 +76,7 @@ def duration(clip: str | Path) -> float:
 
 def overhead(clip: str | Path, house: str, start: float, length: float, fps: float = 1) -> np.ndarray:
     """Frames of one overhead, turned so the back line is at the top."""
+    clip = clips_.at_hand(clip)
     w, h = SIZE
     x0, y0, x1, y1 = panel_box(house, (h, w))
     pw, ph = x1 - x0, y1 - y0
@@ -262,11 +267,19 @@ def _stones(spots: list[Spot], house: House, hog: float, left: list[Spot] = ()) 
 
 
 # ---------------------------------------------------------------- one throw
-def settled(spots: list[Spot], n: int) -> int:
+def settled(spots: list[Spot], n: int, stopped: int | None = None) -> int:
     """Index of a frame when the last throw of an end has stopped. Players may
     be clearing the house before the clip ends, so take the moment with the most
-    stones from when one first came to rest."""
-    first = min(min((s.frames[0] for s in spots if s.frames[0] > 2), default=12) + 1, n - 3)
+    stones from when one first came to rest. If that's only long after stones
+    began to leave, players put it there, and the throw itself brought none.
+    stopped: when the thrown stone was seen to stop, if it was."""
+    left = sorted(s.frames[-1] for s in spots if s.frames[0] <= 2)
+    came = min((s.frames[0] for s in spots if s.frames[0] > 2), default=12)
+    if sum(t < came for t in left) > 1 and came - left[0] > CLEARING_S:
+        came = min(12, left[0] - 1)
+    if stopped is not None:
+        came = min(came, stopped + 1)            # what it hit may only just have left
+    first = max(0, min(came + 1, n - 3))
     alive = [sum(s.frames[0] <= t <= s.frames[-1] for s in spots) for t in range(n)]
     return max(range(first, n - 2), key=lambda t: (alive[t], -t))
 
@@ -284,6 +297,19 @@ def _hidden(frames, spot: Spot, bare, house: House) -> bool:
     return not _empty(frames, spot, bare, house)
 
 
+def _stay(spot: Spot, frames, bare, house: House) -> Spot:
+    """The spot without a sighting or two before or after the bare sheet was
+    seen there: that was someone passing by. A stone seen there for longer on
+    both sides never left: a red one hardly shows on red paint."""
+    runs = [[spot.frames[0]]]
+    for a, b in zip(spot.frames, spot.frames[1:]):
+        if b - a > 2 and _empty(frames[a + 1:b], spot, bare, house) >= 2:
+            runs.append([])
+        runs[-1].append(b)
+    long = [r for r in runs if len(r) >= 3]
+    return replace(spot, frames=sum(long, [])) if long else spot
+
+
 def _between(earlier: list[Spot], later: list[Spot], view, bare, house: House) -> list[Spot]:
     """Stones between two throws, seen at the end of one clip and the start of
     the next. view: the frames of each. A stone seen in only one counts if it's
@@ -298,11 +324,13 @@ def _between(earlier: list[Spot], later: list[Spot], view, bare, house: House) -
 
 def before_after(frames: np.ndarray, bare: np.ndarray, house: House, hog: float,
                  previous: np.ndarray | None = None, following: np.ndarray | None = None,
-                 first: bool = False):
+                 first: bool = False, rests: Callable[[list[Stone]], tuple[int, np.ndarray, str] | None] = lambda before: None):
     """Stones in play before and after a throw. frames: its clip at one frame a
     second. previous, following: the clips of the throws before and after it in
     the same end, for a second look at the same stones; None at an end's first
-    and last throw. first: nothing has been thrown before it in its end."""
+    and last throw. first: nothing has been thrown before it in its end. rests:
+    given the stones before, the second in which the thrown stone was seen to
+    stop, where (in feet) and its colour."""
     head, late = frames[:BEFORE_S], frames[BEFORE_S:]
     if len(head) < 3 or len(late) < 5:
         raise ValueError("this clip is too short")
@@ -320,8 +348,13 @@ def before_after(frames: np.ndarray, bare: np.ndarray, house: House, hog: float,
         after = left = _between(stones(tail), stones(nxt, still=True), (tail, nxt), bare, house)
     else:
         spots = [s for s in find_spots(late, bare, house) if is_stone(s)]
-        t = settled(spots, len(late))
-        after = [s for s in spots if s.frames[0] <= t + 1 and s.frames[-1] >= t - 1]
+        stop = rests(_stones(before, house, hog, before))
+        t = settled(spots, len(late), stop and stop[0] - BEFORE_S)
+        after = [s for s in (_stay(s, late, bare, house) for s in spots) if s.frames[0] <= t + 1 and s.frames[-1] >= t - 1]
+        if stop and abs(stop[0] - BEFORE_S - t) <= 3:                 # someone may stand too close to it for a spot
+            x, y = stop[1] * house.r / HOUSE_FT + (house.x, house.y)
+            if all(np.hypot(s.x - x, s.y - y) > house.stone * 1.5 for s in after):
+                after.append(Spot(float(x), float(y), [t], stop[2], []))
         view = late[max(0, t - 6):t + 3]
         after += [s for s in before if all(np.hypot(s.x - o.x, s.y - o.y) > house.stone * 1.5 for o in after)
                   and _hidden(view, s, bare, house)]
@@ -529,7 +562,7 @@ def _brought(at, sheet: Path, throws, i: int, name: str, bare: np.ndarray, house
     """The colour of a stone on the back line, whose handle is out of the
     picture: that of the one last seen going there, in the throw that brought it."""
     from . import shot_paths
-    known = lambda j: (str(sheet), throws[j].clip, (sheet / "clips" / throws[j].clip).stat().st_mtime, name, round(at[0]))
+    known = lambda j: (str(sheet), throws[j].clip, throws[j].t, name, round(at[0]))
     j = i - 1
     while _neighbours(throws, j + 1)[0]:         # back to a throw that starts without it
         if (k := (*known(j), "there")) not in _seen:
@@ -547,10 +580,14 @@ def _brought(at, sheet: Path, throws, i: int, name: str, bare: np.ndarray, house
 
 
 def _neighbours(throws, i):
-    """The throws before and after throw i in its end, or None."""
+    """The throws before and after throw i in its end, or None. None after it
+    too if a throw is missing there: its stone lies there by the next one."""
     def ok(j):
         return 0 <= j < len(throws) and (throws[j].end, throws[j].toward) == (throws[i].end, throws[i].toward)
-    return (throws[i - 1] if ok(i - 1) else None), (throws[i + 1] if ok(i + 1) else None)
+    after = throws[i + 1] if ok(i + 1) else None
+    if after and after.stone and throws[i].stone and after.stone > throws[i].stone + 1:
+        after = None
+    return (throws[i - 1] if ok(i - 1) else None), after
 
 
 def key(throws, i) -> str:
@@ -625,14 +662,17 @@ def analyse(sheet: str | Path, throws, i: int) -> dict:
 
     def clip(x, start=0.0, length=99.0, fps=1):
         return overhead(sheet / "clips" / x.clip, name, start, length, fps) if x else None
+
+    def rests(before):
+        stop = shot_paths.came_to_rest(ts, t.colour, hog, before)
+        return stop and (round(stop[0] / shot_paths.FPS), stop[1], t.colour)
     with ThreadPoolExecutor(3) as pool:
         own = pool.submit(clip, t, 0.0, 99.0, shot_paths.FPS)
         prev = pool.submit(lambda: clip(p, duration(sheet / "clips" / p.clip) - AFTER_S) if p else None)
         nxt = pool.submit(clip, n, 0.0, float(BEFORE_S))
-        before, after = before_after(own.result()[::shot_paths.FPS], bare, house, hog, prev.result(), nxt.result(),
-                                     most_before(throws, i) == 0)
-    most, frames = most_before(throws, i), own.result()
-    ts = shot_paths.not_clothes(shot_paths.tracks(frames, bare, house, 8 * shot_paths.FPS), frames, bare, house)
+        most, frames = most_before(throws, i), own.result()
+        ts = shot_paths.not_clothes(shot_paths.tracks(frames, bare, house, 8 * shot_paths.FPS), frames, bare, house)
+        before, after = before_after(frames[::shot_paths.FPS], bare, house, hog, prev.result(), nxt.result(), most == 0, rests)
     slow, none = frames[::shot_paths.FPS], most == 0
     head, tail = slow[:BEFORE_S - 5], slow[-6:]
 

@@ -1,25 +1,31 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-/** Fetch now and every `ms` while mounted. `ms = 0` fetches once. */
+/** Fetch now and every `ms` while mounted, but not while the last one is still waiting: they'd
+ *  pile up on a slow server. `ms = 0` fetches once. */
 export function usePoll<T>(fetcher: () => Promise<T>, ms: number) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState("");
   const fetchRef = useRef(fetcher);
   fetchRef.current = fetcher;
 
+  const waiting = useRef(0);
+
   const reload = useCallback(async () => {
+    waiting.current++;
     try {
       setData(await fetchRef.current());
       setError("");
     } catch (e) {
       setError((e as Error).message);
+    } finally {
+      waiting.current--;
     }
   }, []);
 
   useEffect(() => {
     reload();
     if (!ms) return;
-    const t = setInterval(reload, ms);
+    const t = setInterval(() => { if (!waiting.current) reload(); }, ms);
     return () => clearInterval(t);
   }, [ms, reload]);
 
@@ -63,3 +69,7 @@ export function ago(epochS: number) {
   const h = Math.round(m / 60);
   return h < 48 ? `${h} h ago` : `${Math.round(h / 24)} days ago`;
 }
+
+/** A game's name without its date at the end, for where the date is shown anyway. */
+export const undated = (g: { name: string; draw: string }) =>
+  g.name.replace(new RegExp(` ${g.draw.slice(0, 10).replace(/-/g, "[- ]")}$`), "");

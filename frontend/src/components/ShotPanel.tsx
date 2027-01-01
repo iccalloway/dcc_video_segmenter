@@ -1,7 +1,9 @@
 import { useState } from "react";
-import { FreeGuardRule, Shot } from "../api";
+import { Shot } from "../api";
+import { AnalyzeButton } from "./AnalyzeButton";
 import { PopOut } from "./PopOut";
-import { protectedOut, ShotDiagram, ShotLegend, When } from "./ShotDiagram";
+import { RuleSelect } from "./RuleSelect";
+import { notDrawn, protectedOut, ShotDiagram, ShotLegend, When } from "./ShotDiagram";
 import { ShotResults } from "./shots";
 
 /** The stones before and after the chosen throw, beside the video. */
@@ -15,9 +17,7 @@ export function ShotPanel({ shots, clip }: { shots: ShotResults; clip: string })
       {shot && (
         <>
           <PopOut label="Legend" className="legend-out" link hover><ShotLegend guards={shots.rule !== "off"} /></PopOut>
-          <button className="link small" disabled={shots.busy} onClick={() => shots.analyse([clip])}>
-            {shots.running === clip ? "Analyzing…" : "Analyze again"}
-          </button>
+          <AnalyzeButton shots={shots} by={`throw ${clip}`} clips={[clip]} className="link small">Re-Analyze<span className="wide"> Throw</span></AnalyzeButton>
         </>
       )}
     </div>
@@ -27,9 +27,9 @@ export function ShotPanel({ shots, clip }: { shots: ShotResults; clip: string })
       {shot ? <ShotDiagram shot={shot} when={when} onWhen={setWhen}>{links}</ShotDiagram> : (<>
         <div className="shot-empty">
           {!clip ? "Select a throw to see what it did"
-            : shots.running === clip ? "Finding the stones…"
+            : shots.running.includes(clip) ? "Finding the stones…"
             : shots.queue.includes(clip) ? "Waiting to be analyzed"
-            : <button className="btn primary" disabled={shots.busy} onClick={() => shots.analyse([clip])}>Analyze this throw</button>}
+            : <AnalyzeButton shots={shots} by={`throw ${clip}`} clips={[clip]} className="btn primary">Analyze Throw</AnalyzeButton>}
         </div>
         {links}
       </>)}
@@ -42,19 +42,10 @@ export function ShotPanel({ shots, clip }: { shots: ShotResults; clip: string })
 /** Which stones are protected early in an end, for the whole game. */
 export function GuardRule({ shots }: { shots: ShotResults }) {
   if (!shots.rule) return null;
-  return (
-    <select value={shots.rule} disabled={shots.busy} aria-label="Free guard zone"
-      onChange={(e) => shots.setRule(e.target.value as FreeGuardRule)}
-      title="Which stones can't be taken out early in an end. Four rock: the other team's guards, until stone 5. Five rock: until stone 6. Doubles (modified free guard zone): any stone, until stone 4.">
-      <option value="four">Four rock</option>
-      <option value="five">Five rock</option>
-      <option value="doubles">Doubles</option>
-      <option value="off">Don't check</option>
-    </select>
-  );
+  return <RuleSelect value={shots.rule} disabled={shots.busy} onChange={shots.setRule} />;
 }
 
-/** Under the video: only what the throw list and the drawing can't say, so usually nothing. */
+/** Beside the player's buttons: only what the throw list and the drawing can't say, so usually nothing. */
 export function ShotNotes({ shot, gameId }: { shot: Shot; gameId: string }) {
   const early = protectedOut(shot);
   const correct = (text: string) => <a href={`#corrections/${gameId}`}>{text}</a>;
@@ -65,7 +56,8 @@ export function ShotNotes({ shot, gameId }: { shot: Shot; gameId: string }) {
       ? "a stone turned up that this throw doesn't explain."
       : "another stone of the same colour moved too, so which is which isn't certain."}</>,
     early,
+    ...notDrawn(shot),
   ].filter(Boolean);
   if (!notes.length) return null;
-  return <ul className="shot-notes warn-text">{notes.map((n, i) => <li key={i}>{n}</li>)}</ul>;
+  return <ul className="shot-notes warn-text">{notes.map((n, i) => <li key={i}>{n} </li>)}</ul>;
 }

@@ -9,8 +9,8 @@ A config lists games to process and, optionally, settings:
     settle_min = 15                 # wait this long after a game before fetching it
     max_age_days = 21               # stop retrying a game after this
     clips = true                    # cut one video clip per throw
-    upload = "gdrive:DCC Clips"     # copy results here with rclone ("" = off)
-    upload_video = false            # also upload the full game video
+    video_store = "r2:dcc-games"    # keep full videos and a backup of results here ("" = only on disk)
+    keep_days = 14                  # then remove videos and clips from the disk after this (0 = never)
 
     [[draw]]                        # one game
     name = "Thursday Competitive"
@@ -29,12 +29,17 @@ A config lists games to process and, optionally, settings:
 from __future__ import annotations
 
 import datetime as dt
+import logging
 import re
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
+log = logging.getLogger(__name__)
 DAYS = {"mon": 0, "tue": 1, "wed": 2, "thu": 3, "fri": 4, "sat": 5, "sun": 6}
+
+
+RETIRED = {"upload", "upload_video"}       # ignored, so that older configs still work
 
 
 @dataclass
@@ -47,8 +52,8 @@ class Settings:
     max_age_days: float = 21
     lookback_days: int = 14
     clips: bool = True
-    upload: str = ""              # rclone destination, e.g. "gdrive:DCC Clips"; "" = off
-    upload_video: bool = False    # also upload game.mp4 (it's on YouTube already)
+    video_store: str = ""         # rclone remote and bucket for videos and backups (videostore.py, backup.py); "" = off
+    keep_days: float = 0          # with video_store: free the disk after this many days (tidy.py); 0 = never
 
 
 @dataclass
@@ -80,6 +85,9 @@ def load(path: str | Path, now: dt.datetime | None = None) -> tuple[Settings, li
     cfg = tomllib.loads(path.read_text())
     now = now or dt.datetime.now()
     st = cfg.get("settings", {})
+    if old := [k for k in st if k in RETIRED]:
+        log.warning("%s: %s isn't used any more; video_store keeps videos and backups now", path, " and ".join(old))
+        st = {k: v for k, v in st.items() if k not in RETIRED}
     unknown = set(st) - set(Settings.__dataclass_fields__)
     if unknown:
         raise ValueError(f"{path}: unknown setting(s) {sorted(unknown)}")

@@ -1,15 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, FreeGuardRule, Game, Shot, Shots } from "../api";
+import { isActive, useActivity } from "./activity";
 
-/** What the throws of a game did (shots.py): the results so far, and analysing more of them. */
+/** What the throws of a game did (shots.py): the results so far, and having more of them analyzed.
+ *  The server does that one throw at a time, whether or not this page stays open. */
 export function useShots(id: string, game: Game | null) {
+  const { analyses, reload } = useActivity();
   const [saved, setSaved] = useState<Shots | null>(null);
-  const [fresh, setFresh] = useState<Record<string, Shot>>({});
-  const [failed, setFailed] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
-  const [running, setRunning] = useState("");
-  const [queue, setQueue] = useState<string[]>([]);
-  const [total, setTotal] = useState(0);
+  const [asked, setAsked] = useState("");            // the button just pressed, until the server's list has it
   const latest = useRef(0);
 
   const load = useCallback(() => {
@@ -17,57 +16,50 @@ export function useShots(id: string, game: Game | null) {
     api.shots(id).then((s) => {
       if (n !== latest.current) return;
       setSaved(s);
-      setFresh({});
       setError("");
     }, (e: Error) => n === latest.current && setError(e.message));
   }, [id]);
 
-  // a correction or a re-run can change what a clip name stands for
-  useEffect(() => {
-    if (!game) return;
-    setQueue([]);
-    setFailed({});
-    load();
-  }, [game, load]);
+  const mine = useMemo(() => analyses.filter((b) => b.game_id === id), [analyses, id]);
+  const active = mine.filter((b) => isActive(b));
+  // each throw that's finished brings a result; a correction or a re-run can change what a clip name stands for
+  const done = mine.map((b) => `${b.id}:${b.done}`).join();
+  useEffect(() => { if (game) load(); }, [game, load, done]);
 
-  // one clip at a time; the queue is how a whole end is analysed
-  useEffect(() => {
-    if (running || !queue.length) return;
-    const [next, ...rest] = queue;
-    const n = latest.current;
-    setRunning(next);
-    setQueue(rest);
-    api.analyseShot(id, next)
-      .then((s) => {
-        if (n !== latest.current) return load();
-        setFresh((f) => ({ ...f, [next]: s }));
-        setFailed(({ [next]: _, ...f }) => f);
-      }, (e: Error) => n === latest.current && setFailed((f) => ({ ...f, [next]: e.message })))
-      .finally(() => setRunning(""));
-  }, [queue, running, id, load]);
+  const results: Record<string, Shot> = saved?.shots ?? {};
+  const failed: Record<string, string> = {};
+  for (const b of mine) for (const [clip, why] of Object.entries(b.failed)) if (!results[clip]) failed[clip] ??= why;
 
   return {
-    results: { ...saved?.shots, ...fresh } as Record<string, Shot>,
+    results, failed, error, asked,
     rule: saved?.rule ?? null,
-    error, failed, running, queue, total,
-    busy: running !== "" || queue.length > 0,
-    analyse: (clips: string[]) => {
-      setTotal(clips.length);
-      setQueue(clips);
+    running: active.map((b) => b.running).filter(Boolean),
+    queue: active.filter((b) => !b.cancelling).flatMap((b) => b.clips),
+    busy: active.length > 0,
+    /** What a button started, while that isn't finished. */
+    started: (by: string) => active.find((b) => b.label === by),
+    /** by: the button, which is also how the activity list says which throws they are. */
+    analyse: async (clips: string[], by: string) => {
+      setAsked(by);
+      setError("");
+      try {
+        await api.analyseShots(id, clips, by);
+      } catch (e) {
+        setError((e as Error).message);
+      }
+      await reload();
+      setAsked("");
     },
-    stop: () => {
-      setTotal(0);
-      setQueue([]);
+    stop: async (batch: number) => {
+      await api.cancel("analyses", batch).catch((e: Error) => setError(e.message));
+      reload();
     },
     setRule: (rule: FreeGuardRule) => {
       const was = saved;
       if (!was) return;
       setSaved({ ...was, rule });
       setError("");
-      api.setShotRule(id, rule).then((s) => {
-        setSaved(s);
-        setFresh({});
-      }, (e: Error) => {
+      api.setShotRule(id, rule).then(setSaved, (e: Error) => {
         setSaved(was);
         setError(`The rule wasn't saved: ${e.message}`);
       });

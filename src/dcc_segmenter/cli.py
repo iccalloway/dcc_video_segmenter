@@ -3,10 +3,12 @@
     dcc-segment run CONFIG [--dry-run] [--game TEXT] [--redo]
     dcc-segment analyse VIDEO OUT_DIR [--stones-per-end 10] [--no-clips]
     dcc-segment schedule install CONFIG | list | uninstall [CONFIG] | run CONFIG
-    dcc-segment upload CONFIG [--game TEXT] [--to REMOTE] [--force] [--dry-run]
+    dcc-segment backup CONFIG [--game TEXT] [--dry-run]
+    dcc-segment restore CONFIG [--replace]
+    dcc-segment cleanup CONFIG [--days N] [--game TEXT] [--dry-run]
     dcc-segment web [--config CONFIG] [--output-dir games] [--host H] [--port 8765]
     dcc-segment record --name NAME --sheet N [--start ...]   (live fallback)
-    dcc-segment eval pipeline|detectors|counts [--game TEXT] [-v]   (developer checks)
+    dcc-segment eval pipeline|detectors|counts|scores [--game TEXT] [-v]   (developer checks)
     dcc-segment doctor
 """
 from __future__ import annotations
@@ -50,12 +52,21 @@ def main(argv=None):
                    help="16 for fours (default), 10 for doubles")
     p.add_argument("--no-clips", action="store_true", help="skip cutting per-throw clips")
 
-    p = sub.add_parser("upload", help="copy processed games to Google Drive etc. with rclone")
-    p.add_argument("config", help="config whose [settings] give output_dir and upload")
-    p.add_argument("--to", metavar="REMOTE", help='rclone destination, overriding the config, e.g. "gdrive:DCC Clips"')
+    p = sub.add_parser("backup", help="copy videos, results and corrections to the video store now")
+    p.add_argument("config", help="config whose [settings] give video_store")
+    p.add_argument("--game", metavar="TEXT", help="only the videos of game folders containing TEXT")
+    p.add_argument("--dry-run", action="store_true", help="show what would be copied")
+
+    p = sub.add_parser("restore", help="bring results and corrections back from the video store")
+    p.add_argument("config", help="config whose [settings] give video_store")
+    p.add_argument("--replace", action="store_true",
+                   help="also files that are here but differ (the ones here are kept under another name)")
+
+    p = sub.add_parser("cleanup", help="remove videos and clips from the disk that the video store has")
+    p.add_argument("config", help="config whose [settings] give video_store and keep_days")
+    p.add_argument("--days", type=float, help="instead of the config's keep_days")
     p.add_argument("--game", metavar="TEXT", help="only game folders containing TEXT")
-    p.add_argument("--force", action="store_true", help="upload again even if already uploaded")
-    p.add_argument("--dry-run", action="store_true", help="show what would be uploaded")
+    p.add_argument("--dry-run", action="store_true", help="show what would be removed")
 
     p = sub.add_parser("schedule", help="run a config every hour in the background")
     ss = p.add_subparsers(dest="action", required=True)
@@ -77,9 +88,10 @@ def main(argv=None):
     p.add_argument("--no-browser", action="store_true", help="don't open a browser tab")
 
     p = sub.add_parser("eval", help="measure the pipeline or its detectors against hand-checked labels")
-    p.add_argument("what", choices=("pipeline", "detectors", "counts"),
+    p.add_argument("what", choices=("pipeline", "detectors", "counts", "scores"),
                    help="pipeline: throws, numbers, colours, ends vs labels; detectors: one detector "
-                        "at a time vs labels; counts: throws per end on every analysed sheet")
+                        "at a time vs labels; counts: throws per end on every analysed sheet; "
+                        "scores: the scoreboard vs labels/scores.csv")
     p.add_argument("--labels", default="labels", help="labels folder (default: labels)")
     p.add_argument("--games", default="games", help="games folder (default: games)")
     p.add_argument("--game", metavar="TEXT", help="only games whose name contains TEXT")
@@ -107,7 +119,7 @@ def main(argv=None):
         problems = _check_tools()
         print("\n".join(problems) or "ok: ffmpeg and yt-dlp found")
         print("rclone: " + ("found" if shutil.which("rclone") else
-                            "not found (only needed for the upload setting)"))
+                            "not found (only needed for the video_store setting)"))
         return 1 if problems else 0
     if (a.cmd in ("run", "analyse", "analyze", "web")
             or (a.cmd == "schedule" and a.action == "run")) and (problems := _check_tools()):
@@ -119,6 +131,10 @@ def main(argv=None):
         from .eval import pipeline as EP
         if a.what == "counts":
             print("\n".join(ED.end_counts(Path(a.games), a.game)))
+            return 0
+        if a.what == "scores":
+            from .eval import scores as ES
+            print("\n".join(ES.evaluate(Path(a.labels), Path(a.games), a.game)))
             return 0
         if a.what == "detectors":
             print("\n".join(ED.evaluate(Path(a.labels), Path(a.games), a.detector or list(ED.DETECTORS), a.game)))
@@ -145,18 +161,32 @@ def main(argv=None):
         from .eval.labels import file_for
         pipeline.analyse(a.video, a.out_dir, a.stones_per_end, clips=not a.no_clips,
                          labels=file_for(Settings().labels_dir, a.out_dir))
-    elif a.cmd == "upload":
-        from . import config, upload
+    elif a.cmd in ("backup", "restore"):
+        from . import backup, config, videostore
         settings, _ = config.load(a.config)
-        if a.to:
-            settings.upload = a.to
-        if not settings.upload:
-            sys.exit(f'No upload destination: add upload = "REMOTE:FOLDER" to [settings] in '
-                     f'{a.config}, or pass --to')
+        if not settings.video_store:
+            sys.exit(f'No video store: add video_store = "REMOTE:BUCKET" to [settings] in {a.config}')
         if not shutil.which("rclone"):
             sys.exit("rclone not found (macOS: brew install rclone), then run `rclone config`")
-        return 1 if upload.upload_pending(settings, only=a.game, force=a.force,
-                                          dry_run=a.dry_run) else 0
+        if a.cmd == "backup":
+            backup.back_up(settings, dry_run=a.dry_run)          # first, as the videos can take hours
+            failed = videostore.store_pending(settings, only=a.game, dry_run=a.dry_run)
+            # again, with where the videos are
+            return 0 if (a.dry_run or backup.back_up(settings)) and not failed else 1
+        try:
+            differ = backup.restore(settings, replace=a.replace)
+        except videostore.StoreError as e:
+            sys.exit(f"Couldn't restore: {e}")
+        if differ:
+            print("\n".join(["Left as they are, but different in the backup (--replace to bring those back):", *differ]))
+    elif a.cmd == "cleanup":
+        from . import config, tidy
+        settings, _ = config.load(a.config)
+        if a.days is not None:
+            settings.keep_days = a.days
+        if not (settings.video_store and settings.keep_days > 0):
+            sys.exit(f"Nothing to clean up: this needs video_store and keep_days in {a.config} (or --days)")
+        tidy.tidy_all(settings, only=a.game, dry_run=a.dry_run)
     elif a.cmd == "web":
         try:
             from .web.app import serve

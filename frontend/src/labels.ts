@@ -1,4 +1,4 @@
-// Pure helpers for the Manual corrections tab.
+// Pure helpers for the Manual corrections page.
 import { LabelRow } from "./api";
 
 export type Row = LabelRow & { key: number };
