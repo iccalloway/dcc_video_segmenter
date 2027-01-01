@@ -405,6 +405,8 @@ def test_hogged_stone_that_a_player_pushes_away_was_hogged():
     stops = P.Track("yellow", list(range(75)), [(4, 17 - .3 * min(i, 30) - .3 * max(0, i - 55)) for i in range(75)])
     stops.p = [(x - .3 * max(0, i - 55), y) for i, (x, y) in enumerate(stops.p)]
     assert not P._pushed(stops, [])               # it lay there before it was pushed away
+    bend = P.Track("yellow", list(range(60)), [(-.3 * max(0, i - 30), 17 - .3 * i) for i in range(60)])
+    assert P._pushed(bend, []) and not P._pushed(bend, [stone(0.9, 7.5)])      # it turned at that one
     x, y = house.feet(150, 115)
     assert "short" not in (goes(round_, lay=[S.Stone(x + 0.9, y, "red")])["thrown_to"] or {})      # it may have hit that one
 

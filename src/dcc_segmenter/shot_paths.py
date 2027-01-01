@@ -299,9 +299,9 @@ def _pushed(track: Track, others: list[S.Stone]) -> bool:
     t, p = np.array(track.t), np.array(track.p)
     way = track.heading(first=True)
     for k in range(FPS, len(t) - FPS // 2):
-        if _near(p[k], others, 1.8):
-            return False                         # it may have hit that one
         on = (t >= t[k]) & (t <= t[k] + FPS)
+        if any(_near(q, others, 1.8) for q in p[on]):
+            return False                         # it may have hit that one
         if on.sum() > FPS // 2 and t[on][-1] - t[k] >= 0.7 * FPS:
             v = np.polyfit(t[on], p[on], 1)[0]
             if np.hypot(*v) < 0.2 * np.hypot(*way):
@@ -620,7 +620,7 @@ def follow(frames: np.ndarray, bare: np.ndarray, house: S.House, hog: float, bef
     if came is not None and any(m.begin < came.t[0] - FPS / 2 for m in moves):
         came = None                              # someone walking by, after the stone had hit another
     whole = None if came is None else _follow(came, ts, hog, before)
-    if rest is None and whole is not None and _pushed(whole, before):
+    if rest is None and not gone and not moved and whole is not None and _pushed(whole, before):
         came = None                              # the clean-up: the throw itself was hogged
     if came is not None:
         if rest is None:
