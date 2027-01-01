@@ -19,7 +19,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import config, pipeline, stopping, upload
+from . import config, pipeline, stopping, tidy, upload, videostore
 from .eval.labels import file_for as labels_file
 
 log = logging.getLogger(__name__)
@@ -208,17 +208,20 @@ def process_game(g: config.Game, settings: config.Settings, streams, cache: dict
         if dry_run:
             continue
         try:
-            if not (out / "game.mp4").exists():
-                download(vid, info, t0, t1, out / "game.mp4")
-            (out / "source.json").write_text(json.dumps(
-                {"video": vid, "name": g.name, "draw": g.start.isoformat(timespec="minutes"),
-                 "sheet": sheet, "stones_per_end": g.stones_per_end,
-                 "cut_start": max(t0, info["start"]), **info}, indent=1))
-            pipeline.analyse(out / "game.mp4", out, g.stones_per_end, clips=settings.clips,
-                             labels=labels_file(settings.labels_dir, out))
+            with videostore.at_hand(out):
+                if not (out / "game.mp4").exists():
+                    download(vid, info, t0, t1, out / "game.mp4")
+                (out / "source.json").write_text(json.dumps(
+                    {"video": vid, "name": g.name, "draw": g.start.isoformat(timespec="minutes"),
+                     "sheet": sheet, "stones_per_end": g.stones_per_end,
+                     "cut_start": max(t0, info["start"]), **info}, indent=1))
+                pipeline.analyse(out / "game.mp4", out, g.stones_per_end, clips=settings.clips,
+                                 labels=labels_file(settings.labels_dir, out))
             log.info("  sheet %s: done -> %s", sheet, out / "throws.csv")
             if settings.upload:
                 upload.upload_sheet(out, settings)
+            if settings.video_store:
+                videostore.store(out, settings)
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as e:
             log.error("  sheet %s: failed (%s)", sheet, e)
             all_ok = False
@@ -237,6 +240,9 @@ def process(config_path, dry_run=False, only: str | None = None, redo=False, now
     settings, games = config.load(config_path, now)
     if settings.upload and not dry_run:
         upload.upload_pending(settings)       # retry earlier failed uploads
+    if settings.video_store and not dry_run:
+        videostore.store_pending(settings)
+        tidy.tidy_all(settings)
     cache_path = settings.output_dir / "logs" / "stream_cache.json"
     due = []
     for g in games:

@@ -78,6 +78,14 @@ def clip_names(throws) -> list[str]:
     return out
 
 
+def cut_clip(video, start: float, stop: float, dest):
+    """video: a file, or the private address of a stored one."""
+    online = str(video).startswith("https://")
+    subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", *(["-rw_timeout", "20000000"] if online else []),
+                    "-ss", f"{start:.2f}", "-i", str(video), "-t", f"{stop - start:.2f}", "-c", "copy", "-an",
+                    str(dest)], check=True, stderr=subprocess.DEVNULL if online else None, timeout=180)
+
+
 def export_clips(game, clip_dir, before=()):
     """One clip per throw of the game (stream copy, so the start snaps to the
     previous keyframe: a second or two early at most). Sets each throw's
@@ -100,9 +108,7 @@ def export_clips(game, clip_dir, before=()):
         if (start, stop) in have:
             keep[have.pop((start, stop))] = name
             continue
-        subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-ss", f"{start:.2f}",
-                        "-i", str(game.video), "-t", f"{stop - start:.2f}", "-c", "copy", "-an",
-                        str(fresh / name)], check=True)
+        cut_clip(game.video, start, stop, fresh / name)
     for o, name in keep.items():
         (clip_dir / o).rename(fresh / name)
     for o in clip_dir.glob("*.mp4"):

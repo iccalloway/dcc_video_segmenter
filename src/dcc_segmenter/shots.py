@@ -26,6 +26,7 @@ from typing import Callable
 
 import numpy as np
 
+from . import clips as clips_
 from .io.layout import DELIVERY_HOUSE, HACK_AT_TOP, TARGET_HOUSE, panel_box
 
 VERSION = 12
@@ -67,6 +68,7 @@ class Stone:
 
 # ---------------------------------------------------------------- pictures
 def duration(clip: str | Path) -> float:
+    clip = clips_.at_hand(clip)
     out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
                           str(clip)], capture_output=True, text=True, check=True).stdout
     return float(out)
@@ -74,6 +76,7 @@ def duration(clip: str | Path) -> float:
 
 def overhead(clip: str | Path, house: str, start: float, length: float, fps: float = 1) -> np.ndarray:
     """Frames of one overhead, turned so the back line is at the top."""
+    clip = clips_.at_hand(clip)
     w, h = SIZE
     x0, y0, x1, y1 = panel_box(house, (h, w))
     pw, ph = x1 - x0, y1 - y0
@@ -559,7 +562,7 @@ def _brought(at, sheet: Path, throws, i: int, name: str, bare: np.ndarray, house
     """The colour of a stone on the back line, whose handle is out of the
     picture: that of the one last seen going there, in the throw that brought it."""
     from . import shot_paths
-    known = lambda j: (str(sheet), throws[j].clip, (sheet / "clips" / throws[j].clip).stat().st_mtime, name, round(at[0]))
+    known = lambda j: (str(sheet), throws[j].clip, throws[j].t, name, round(at[0]))
     j = i - 1
     while _neighbours(throws, j + 1)[0]:         # back to a throw that starts without it
         if (k := (*known(j), "there")) not in _seen:

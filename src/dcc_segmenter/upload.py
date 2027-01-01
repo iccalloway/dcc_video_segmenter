@@ -4,7 +4,7 @@ Set `upload = "REMOTE:FOLDER"` in a config's [settings], where REMOTE is a
 remote you set up once with `rclone config` (e.g. a Google Drive remote named
 "gdrive"). Each sheet's results go to REMOTE:FOLDER/<game folder>/sheet<N>/:
 the clips, throws.csv and review.jpg (and game.mp4 if upload_video is on;
-it's normally skipped because the full game is already on YouTube).
+it's large, and has a place of its own with video_store: see videostore.py).
 
 The upload mirrors those files (`rclone sync` with filters), so a re-analysed
 game replaces its old clips on the remote. A successful upload writes
@@ -18,9 +18,10 @@ import json
 import logging
 import shutil
 import subprocess
+from contextlib import nullcontext
 from pathlib import Path
 
-from . import config, stopping
+from . import clips, config, stopping, videostore
 
 log = logging.getLogger(__name__)
 MARKER = "upload.json"
@@ -65,9 +66,16 @@ def upload_sheet(sheet_dir: Path, settings: config.Settings) -> bool:
         return False
     dest = destination(sheet_dir, settings)
     cmd = [RCLONE, "sync", str(sheet_dir), dest, *files_filter(settings.upload_video)]
-    log.info("  uploading %s -> %s", sheet_dir, dest)
     try:
-        r = stopping.run(cmd, capture_output=True, text=True, timeout=4 * 3600)
+        # sync also deletes there what isn't here, and the clean-up may have removed some
+        with videostore.at_hand(sheet_dir) if settings.upload_video else nullcontext():
+            if settings.video_store:
+                clips.all_at_hand(sheet_dir)
+            log.info("  uploading %s -> %s", sheet_dir, dest)
+            r = stopping.run(cmd, capture_output=True, text=True, timeout=4 * 3600)
+    except OSError as e:
+        log.error("  upload to %s failed: %s", dest, e)
+        return False
     except subprocess.TimeoutExpired:
         log.error("  upload to %s timed out", dest)
         return False

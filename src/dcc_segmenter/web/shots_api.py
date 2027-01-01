@@ -15,7 +15,7 @@ from typing import Callable
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
-from .. import pipeline, shots
+from .. import clips, pipeline, shots
 from ..infer.scores import end_scores, from_stones
 from . import leagues
 from .activity import Analyses
@@ -24,7 +24,7 @@ log = logging.getLogger(__name__)
 
 
 def _throws(d: Path):
-    return [t for t in pipeline.read_csv(d / "throws.csv") if t.clip and (d / "clips" / t.clip).exists()]
+    return [t for t in pipeline.read_csv(d / "throws.csv") if clips.available(d, t.clip)]
 
 
 def _load(d: Path) -> dict:
