@@ -80,11 +80,6 @@ def at_hand(path: str | Path) -> Path:
     return path
 
 
-def all_at_hand(sheet: str | Path):
-    for name in windows(sheet):
-        at_hand(Path(sheet) / "clips" / name)
-
-
 def _cut(sheet: Path, window: tuple[float, float], dest: Path):
     start, stop = window
     for again in (True, False):                          # the video on disk can be removed just then

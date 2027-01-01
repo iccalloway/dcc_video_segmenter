@@ -3,7 +3,8 @@
     dcc-segment run CONFIG [--dry-run] [--game TEXT] [--redo]
     dcc-segment analyse VIDEO OUT_DIR [--stones-per-end 10] [--no-clips]
     dcc-segment schedule install CONFIG | list | uninstall [CONFIG] | run CONFIG
-    dcc-segment upload CONFIG [--game TEXT] [--to REMOTE] [--force] [--dry-run]
+    dcc-segment backup CONFIG [--game TEXT] [--dry-run]
+    dcc-segment restore CONFIG [--replace]
     dcc-segment cleanup CONFIG [--days N] [--game TEXT] [--dry-run]
     dcc-segment web [--config CONFIG] [--output-dir games] [--host H] [--port 8765]
     dcc-segment record --name NAME --sheet N [--start ...]   (live fallback)
@@ -51,12 +52,15 @@ def main(argv=None):
                    help="16 for fours (default), 10 for doubles")
     p.add_argument("--no-clips", action="store_true", help="skip cutting per-throw clips")
 
-    p = sub.add_parser("upload", help="copy processed games to Google Drive etc., and their videos to the video store")
-    p.add_argument("config", help="config whose [settings] give output_dir and upload")
-    p.add_argument("--to", metavar="REMOTE", help='rclone destination, overriding the config, e.g. "gdrive:DCC Clips"')
-    p.add_argument("--game", metavar="TEXT", help="only game folders containing TEXT")
-    p.add_argument("--force", action="store_true", help="upload again even if already uploaded")
-    p.add_argument("--dry-run", action="store_true", help="show what would be uploaded")
+    p = sub.add_parser("backup", help="copy videos, results and corrections to the video store now")
+    p.add_argument("config", help="config whose [settings] give video_store")
+    p.add_argument("--game", metavar="TEXT", help="only the videos of game folders containing TEXT")
+    p.add_argument("--dry-run", action="store_true", help="show what would be copied")
+
+    p = sub.add_parser("restore", help="bring results and corrections back from the video store")
+    p.add_argument("config", help="config whose [settings] give video_store")
+    p.add_argument("--replace", action="store_true",
+                   help="also files that are here but differ (the ones here are kept under another name)")
 
     p = sub.add_parser("cleanup", help="remove videos and clips from the disk that the video store has")
     p.add_argument("config", help="config whose [settings] give video_store and keep_days")
@@ -115,7 +119,7 @@ def main(argv=None):
         problems = _check_tools()
         print("\n".join(problems) or "ok: ffmpeg and yt-dlp found")
         print("rclone: " + ("found" if shutil.which("rclone") else
-                            "not found (only needed for the upload and video_store settings)"))
+                            "not found (only needed for the video_store setting)"))
         return 1 if problems else 0
     if (a.cmd in ("run", "analyse", "analyze", "web")
             or (a.cmd == "schedule" and a.action == "run")) and (problems := _check_tools()):
@@ -157,20 +161,24 @@ def main(argv=None):
         from .eval.labels import file_for
         pipeline.analyse(a.video, a.out_dir, a.stones_per_end, clips=not a.no_clips,
                          labels=file_for(Settings().labels_dir, a.out_dir))
-    elif a.cmd == "upload":
-        from . import config, upload, videostore
+    elif a.cmd in ("backup", "restore"):
+        from . import backup, config, videostore
         settings, _ = config.load(a.config)
-        if a.to:
-            settings.upload = a.to
-        if not (settings.upload or settings.video_store):
-            sys.exit(f'No upload destination: add upload = "REMOTE:FOLDER" or video_store = "REMOTE:BUCKET" '
-                     f'to [settings] in {a.config}, or pass --to')
+        if not settings.video_store:
+            sys.exit(f'No video store: add video_store = "REMOTE:BUCKET" to [settings] in {a.config}')
         if not shutil.which("rclone"):
             sys.exit("rclone not found (macOS: brew install rclone), then run `rclone config`")
-        failed = upload.upload_pending(settings, only=a.game, force=a.force, dry_run=a.dry_run)
-        if not a.to:                                     # --to is only about the results
-            failed += videostore.store_pending(settings, only=a.game, dry_run=a.dry_run)
-        return 1 if failed else 0
+        if a.cmd == "backup":
+            backup.back_up(settings, dry_run=a.dry_run)          # first, as the videos can take hours
+            failed = videostore.store_pending(settings, only=a.game, dry_run=a.dry_run)
+            # again, with where the videos are
+            return 0 if (a.dry_run or backup.back_up(settings)) and not failed else 1
+        try:
+            differ = backup.restore(settings, replace=a.replace)
+        except videostore.StoreError as e:
+            sys.exit(f"Couldn't restore: {e}")
+        if differ:
+            print("\n".join(["Left as they are, but different in the backup (--replace to bring those back):", *differ]))
     elif a.cmd == "cleanup":
         from . import config, tidy
         settings, _ = config.load(a.config)

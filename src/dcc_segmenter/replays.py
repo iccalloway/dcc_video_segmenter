@@ -19,7 +19,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import config, pipeline, stopping, tidy, upload, videostore
+from . import backup, config, pipeline, stopping, tidy, videostore
 from .eval.labels import file_for as labels_file
 
 log = logging.getLogger(__name__)
@@ -218,8 +218,6 @@ def process_game(g: config.Game, settings: config.Settings, streams, cache: dict
                 pipeline.analyse(out / "game.mp4", out, g.stones_per_end, clips=settings.clips,
                                  labels=labels_file(settings.labels_dir, out))
             log.info("  sheet %s: done -> %s", sheet, out / "throws.csv")
-            if settings.upload:
-                upload.upload_sheet(out, settings)
             if settings.video_store:
                 videostore.store(out, settings)
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as e:
@@ -238,11 +236,18 @@ def process(config_path, dry_run=False, only: str | None = None, redo=False, now
     Returns the number of games that failed or are not ready yet."""
     now = now or dt.datetime.now()
     settings, games = config.load(config_path, now)
-    if settings.upload and not dry_run:
-        upload.upload_pending(settings)       # retry earlier failed uploads
     if settings.video_store and not dry_run:
-        videostore.store_pending(settings)
+        videostore.store_pending(settings)    # with earlier ones that failed
         tidy.tidy_all(settings)
+    try:
+        return _process(settings, games, now, dry_run, only, redo)
+    finally:
+        if settings.video_store and not dry_run:
+            backup.back_up(settings)
+
+
+def _process(settings: config.Settings, games: list[config.Game], now: dt.datetime, dry_run: bool,
+             only: str | None, redo: bool) -> int:
     cache_path = settings.output_dir / "logs" / "stream_cache.json"
     due = []
     for g in games:

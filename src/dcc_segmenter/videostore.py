@@ -3,14 +3,14 @@
 Set `video_store = "REMOTE:BUCKET"` in a config's [settings], where REMOTE is an
 S3-type remote set up with `rclone config`. Each game.mp4 is copied to
 REMOTE:BUCKET/<game folder>/sheet<N>/game.mp4 once its game is processed, and
-video.json in the sheet folder records the copy. Where the video is still on
-disk, that's the one used. Only tidy.py removes it there, if `keep_days` is set.
+video.json in the sheet folder records the copy. From then on the web app plays
+it from there, through `link()`, a private address that stops working after
+LINK_HOURS.
 
-Where only the stored copy is left, the web app plays it through `link()`, a
-private address that stops working after LINK_HOURS, and work that has to read
-the file runs inside `with at_hand(sheet_dir):`.
+The file on disk stays until tidy.py removes it, if `keep_days` is set. Work that
+has to read it runs inside `with at_hand(sheet_dir):`.
 
-This is apart from `upload` (upload.py), which shares results with people.
+backup.py keeps the results and corrections in the same bucket.
 """
 from __future__ import annotations
 
@@ -36,6 +36,7 @@ RCLONE = "rclone"
 LINK_HOURS = 12                     # a link is handed out for the first half of this
 QUICK = ["--contimeout", "10s", "--timeout", "15s", "--retries", "1", "--low-level-retries", "2"]
 _links: dict[str, tuple[float, str]] = {}
+_unreachable = 0.0                  # when the store last didn't answer
 _lock = threading.Lock()
 _storing = threading.Lock()
 
@@ -44,13 +45,16 @@ class StoreError(OSError):
     """The video store couldn't be used. The message has no addresses in it."""
 
 
-def _rclone(*args: str, timeout: float, run=stopping.run) -> str:
+def rclone(*args: str, timeout: float, run=stopping.run, missing_ok=False) -> str:
+    """Its output. missing_ok: "" for a folder that isn't there."""
     if not shutil.which(RCLONE):
         raise StoreError("rclone not found (macOS: brew install rclone)")
     try:
         r = run([RCLONE, *args], capture_output=True, text=True, timeout=timeout)
     except subprocess.TimeoutExpired:
         raise StoreError("the video store took too long to answer") from None
+    if r.returncode == 3 and missing_ok:                 # directory not found
+        return ""
     if r.returncode:
         err = (r.stderr.strip().splitlines() or ["unknown error"])[-1]
         raise StoreError(re.sub(r"https?://[^\s\"]+", "<address>", err))    # they can hold keys
@@ -72,6 +76,10 @@ def stored(sheet_dir: str | Path) -> dict | None:
         return d if d["remote"] and d["bytes"] else None
     except (OSError, ValueError, KeyError, TypeError):
         return None
+
+
+def processed_sheets(output_dir: str | Path) -> list[Path]:
+    return sorted(f.parent for f in Path(output_dir).glob("*/sheet*/throws.csv"))
 
 
 def available(sheet_dir: str | Path) -> bool:
@@ -136,8 +144,8 @@ def _store(sheet_dir: Path, settings: config.Settings) -> bool:
             if abs(long - seconds(sheet_dir / VIDEO)) > 1:
                 raise StoreError("couldn't prepare the video (part of it was lost)")
             log.info("  copying the full video to %s", remote)
-            _rclone("copyto", str(ready), remote, timeout=6 * 3600)
-        there = json.loads(_rclone("lsjson", "--stat", remote, *QUICK, timeout=60))["Size"]
+            rclone("copyto", str(ready), remote, timeout=6 * 3600)
+        there = json.loads(rclone("lsjson", "--stat", remote, *QUICK, timeout=60))["Size"]
         if there != size:
             raise StoreError(f"{there} of {size} bytes arrived")
     except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as e:
@@ -160,9 +168,8 @@ def store_pending(settings: config.Settings, only: str | None = None, dry_run=Fa
     the number that failed."""
     if not settings.video_store:
         return 0
-    todo = [f.parent for f in sorted(Path(settings.output_dir).glob("*/sheet*/throws.csv"))
-            if (f.parent / VIDEO).exists() and not up_to_date(f.parent)
-            and (not only or only.lower() in f.parent.parent.name.lower())]
+    todo = [d for d in processed_sheets(settings.output_dir)
+            if (d / VIDEO).exists() and not up_to_date(d) and (not only or only.lower() in d.parent.name.lower())]
     if not todo:
         log.info("videos: nothing new for %s", settings.video_store)
     failed = 0
@@ -189,12 +196,32 @@ def link(sheet_dir: str | Path) -> str:
         return url
     made = time.time()
     # not through stopping.run: this answers a page, and isn't part of any job
-    url = _rclone("link", remote, "--expire", f"{LINK_HOURS}h", *QUICK, timeout=40, run=subprocess.run).strip()
+    url = rclone("link", remote, "--expire", f"{LINK_HOURS}h", *QUICK, timeout=40, run=subprocess.run).strip()
     if not url.startswith("https://"):
         raise StoreError("the video store gave no link")
     with _lock:
         _links[remote] = (made + LINK_HOURS * 1800, url)
     return url
+
+
+def play_link(sheet_dir: str | Path) -> str | None:
+    """`link`, if the video should be played from the store: always when it's
+    there, so that it doesn't go through this server, unless it can't be reached
+    and there's a copy here. None to play that one."""
+    global _unreachable
+    here = (Path(sheet_dir) / VIDEO).exists()
+    if stored(sheet_dir) is None or (here and not up_to_date(sheet_dir)):
+        return None
+    if here and time.time() - _unreachable < 60:         # don't keep every request waiting for it
+        return None
+    try:
+        return link(sheet_dir)
+    except StoreError as e:
+        _unreachable = time.time()
+        if not here:
+            raise
+        log.warning("playing %s from the disk, as the video store can't be used: %s", sheet_dir, e)
+        return None
 
 
 # Who is using a game's video is kept with a file lock, which also holds between
@@ -250,7 +277,7 @@ def _fetch(sheet_dir: Path):
     info, part = stored(sheet_dir), sheet_dir / "game.part.mp4"
     try:
         log.info("  fetching the full video from %s", info["remote"])
-        _rclone("copyto", info["remote"], str(part), timeout=6 * 3600)
+        rclone("copyto", info["remote"], str(part), timeout=6 * 3600)
         if (got := part.stat().st_size) != info["bytes"]:
             raise StoreError(f"only {got} of {info['bytes']} bytes of the video arrived")
         part.rename(sheet_dir / VIDEO)
@@ -265,7 +292,7 @@ def verify(sheet_dir: str | Path):
     info = stored(sheet_dir)
     if info is None:
         raise StoreError("the video isn't in the store")
-    size = json.loads(_rclone("lsjson", "--stat", info["remote"], *QUICK, timeout=60))["Size"]
+    size = json.loads(rclone("lsjson", "--stat", info["remote"], *QUICK, timeout=60))["Size"]
     if size != info["bytes"]:
         raise StoreError(f"it has {size} bytes instead of {info['bytes']}")
     long = seconds(link(sheet_dir))

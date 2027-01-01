@@ -8,8 +8,8 @@
 #   hand it to PUID:PGID (default 1000:1000), then run as that.
 # - Container started with `user:` set (not root): run as is.
 #
-# `rclone ...` arguments run rclone instead (e.g. `rclone config` to connect
-# Google Drive), as the same user, so the token file in /data/rclone is yours.
+# `rclone ...` arguments run rclone instead (e.g. `rclone config` to add the
+# key of the video store), as the same user, so the file in /data/rclone is yours.
 set -e
 
 cmd=dcc-segment

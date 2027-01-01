@@ -93,7 +93,6 @@ export type GameSummary = {
   has_review: boolean;
   corrections: Corrections | null;
   outdated: boolean; // made with an older detection method than the app's
-  uploaded: string; // rclone destination, "" if not uploaded
 };
 
 export type Throw = {
