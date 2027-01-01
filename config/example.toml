@@ -8,34 +8,11 @@
 # your computer doesn't need to be on during the game. Editing this file never
 # needs a reinstall: the hourly job re-reads it.
 
-[settings]                 # everything here is optional (defaults shown)
-output_dir = "games"       # where results go, relative to the folder you run from
-preroll_min = 15           # start the cut this long before the draw time
-settle_min = 15            # wait this long after the draw window before fetching
-max_age_days = 21          # stop retrying a game this long after it was played
-clips = true               # cut one clip per throw
-# video_store = "r2:dcc-games" # keep videos and a backup of results in cloud storage (see README: Video store)
-# keep_days = 14               # ...and free the disk of videos and clips after this many days
-
-# One [[draw]] per game: the draw start (local time) and your sheet.
-[[draw]]
-name = "Thursday Competitive 2026-12-10"
-start = "2026-12-10T19:00"
-sheet = 1
-
-# Doubles: 10 stones per end. duration_min = how long after the draw start
-# to keep (default 135 = a full 2h15m draw slot).
-[[draw]]
-name = "Wednesday Doubles 2026-12-23"
-start = "2026-12-23T07:00"
-sheet = 4
-stones_per_end = 10
-duration_min = 120
-
-# A weekly league: every <weekday> at <time>, looking back two weeks.
-# sheet = "all" processes every sheet that streamed.
-[[league]]
-name = "Tuesday Evening"
-weekday = "tue"
-time = "19:00"
-sheet = 3
+[settings]
+output_dir = "games"
+preroll_min = 15             # start the cut this long before the draw time
+settle_min = 15              # wait this long after a game before fetching it
+max_age_days = 21            # stop retrying a game after this
+clips = true                 # cut one clip per throw
+video_store = "r2:dcc-games" # videos and backups on Cloudflare
+keep_days = 3                # then free the server's disk after this many days
