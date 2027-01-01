@@ -164,11 +164,11 @@ export type Shot = {
   sure: boolean;
 };
 
-/** A drawing that was marked wrong: as it was then, and as it is now. */
+/** A throw whose drawing was flagged as wrong: as it was then, and as it is now. */
 export type Marked = {
   game_id: string; name: string; draw: string; sheet: number;
   key: string; clip: string; time: number;
-  at: string; // when it was marked, ISO local time
+  at: string; // when it was flagged, ISO local time
   version: number; // of the analysis then
   note: string;
   marked: Shot;

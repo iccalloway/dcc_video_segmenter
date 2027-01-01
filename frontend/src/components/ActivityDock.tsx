@@ -22,7 +22,7 @@ const throwOf = (clip: string) => clip.replace(/^E0*(\d+)_S0*(\d+).*$/, "End $1,
 const megabytes = (b: number) => b < 1e9 ? `${Math.round(b / 1e6)} MB` : `${(b / 1e9).toFixed(1)} GB`;
 
 /** Which throws of the game it's about. */
-const which = (label: string) => label === "game" ? "Game Throws" : label === "marked" ? "Marked Throws" : label.startsWith("throw ") ? throwOf(label.slice(6))
+const which = (label: string) => label === "game" ? "Game Throws" : label === "flagged" ? "Flagged Analyses" : label.startsWith("throw ") ? throwOf(label.slice(6))
   : label.startsWith("end ") ? `End ${label.slice(4)} Throws` : label || "Selected Throws";
 
 /** How far the active ones are, short enough for the shrunk dock. */

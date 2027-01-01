@@ -243,7 +243,7 @@ export function GameView({ id }: { id: string }) {
         onClick={() => play(r)}
       >
         <span title={`${TEAM[r.team]} stone`}>S{r.stone}</span>
-        <span className="marks">{warn && <span className="warn" title={warn}>⚠</span>}{shots.flagged.includes(r.clip) && <span className="warn" title="Its drawing was marked as wrong">⚑</span>}</span>
+        <span className="marks">{warn && <span className="warn" title={warn}>⚠</span>}{shots.flagged.includes(r.clip) && <span className="warn" title="Its analysis was flagged as wrong">⚑</span>}</span>
         <span className="t">{elapsed(r)}</span>
         {state ? <span className={`did ${failed ? "err-text" : "muted"}`} title={failed || undefined}>{state}</span>
           : did && sum && (
@@ -294,7 +294,7 @@ export function GameView({ id }: { id: string }) {
                   title="One picture with the delivery and result of every throw">Download review sheet ↓</a>
               )}
               <a href={`#corrections/${game.id}`}>Correct these throws</a>
-              {(game.flagged > 0 || shots.flagged.length > 0) && <a href={`#marked/${game.id}`}>Check marked drawings</a>}
+              {(game.flagged > 0 || shots.flagged.length > 0) && <a href={`#flagged/${game.id}`}>View flagged analyses</a>}
               {game.has_game_video && !isActive(job) && (
                 <RerunButton games={[game]} text={game.outdated ? "Re-run with improved detection" : "Re-run"} onQueued={jobs.reload} />
               )}

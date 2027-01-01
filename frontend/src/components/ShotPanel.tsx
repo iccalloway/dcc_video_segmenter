@@ -17,7 +17,7 @@ export function ShotPanel({ shots, clip }: { shots: ShotResults; clip: string })
       {shot && (
         <>
           <button className={`link small flag${wrong ? " on" : ""}`} aria-pressed={wrong} onClick={() => shots.flag(clip, !wrong)}
-            title={wrong ? "Marked as looking wrong. Click to take that back." : "Mark this drawing as wrong, so the analysis can be improved"}>{wrong ? "⚑ Wrong" : "Looks Wrong"}</button>
+            title={wrong ? "Flagged as wrong. Click to take that back." : "Flag this analysis as wrong, so it can be improved"}>{wrong ? "⚑ Flagged" : "Flag Analysis"}</button>
           <PopOut label="Legend" className="legend-out" link hover><ShotLegend guards={shots.rule !== "off"} /></PopOut>
           <AnalyzeButton shots={shots} by={`throw ${clip}`} clips={[clip]} className="link small" title="Analyze this throw again">Re-Analyze</AnalyzeButton>
         </>

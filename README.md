@@ -85,8 +85,8 @@ computer.
   kept, and pressing it again carries on with the rest). Once a whole end or game is done, its button becomes
   **Re-Analyze**, for example after the analysis has been improved. The list then shows, for each throw, the zone it
   stopped in (or how it went out), and how many other stones moved and went out. The **Throw Analysis** switch
-  under the video hides the drawing. If a drawing is wrong, press **Looks Wrong** under it: the throw gets a flag in the list, and
-  what was drawn is kept in `shots/flags.json`, to improve the analysis with. **Marked Drawings** on the Games page lists them all, to
+  under the video hides the drawing. If a drawing is wrong, press **Flag Analysis** under it: the throw gets a flag in the list, and
+  what was drawn is kept in `shots/flags.json`, to improve the analysis with. **Flagged Analyses** beside the game on the Games page lists them (also for all games at once), to
   write down what's wrong, and to re-analyze them once the analysis has been improved: it then shows the old and the new drawing side by side. Point at **Legend**, or click it to keep it open, for what the marks mean.
 
   **Before** and **After** switch the same drawing, so you can
