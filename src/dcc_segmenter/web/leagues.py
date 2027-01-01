@@ -2,7 +2,8 @@
 
 Edited in the web app and kept in <output_dir>/leagues.json; until that's saved
 once, DEFAULTS are used. The Streams page marks their draws, and a game follows
-its league's free guard zone rule unless it has one of its own. (A [[league]] in
+its league's free guard zone rule unless it has one of its own. Leagues that don't
+play on some day are in cancelled_leagues.json next to it, by date. (A [[league]] in
 a config file is something else: one team's weekly game, processed by itself.)
 """
 from __future__ import annotations
@@ -15,7 +16,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import FastAPI
-from pydantic import BaseModel, Field, StringConstraints, ValidationError, field_validator, model_validator
+from pydantic import BaseModel, Field, StringConstraints, TypeAdapter, ValidationError, field_validator, model_validator
 
 log = logging.getLogger(__name__)
 NEAR = 30 * 60                     # s a game's start may be off its league's draw time
@@ -70,6 +71,22 @@ DEFAULTS = [
 ]
 
 
+class Cancel(BaseModel):
+    leagues: list[Annotated[str, StringConstraints(min_length=1, max_length=80)]] = Field(max_length=50)
+    cancelled: bool
+
+
+def load_cancelled(f: Path) -> dict[str, list[str]]:
+    """Date (YYYY-MM-DD) -> the names of the leagues that don't play that day."""
+    try:
+        return TypeAdapter(dict[str, list[str]]).validate_json(f.read_text())
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValidationError) as e:
+        log.warning("%s can't be read, so no league is taken to be cancelled: %s", f, e)
+        return {}
+
+
 def load(f: Path) -> list[League]:
     try:
         return Leagues.model_validate_json(f.read_text()).leagues
@@ -80,18 +97,28 @@ def load(f: Path) -> list[League]:
         return DEFAULTS
 
 
-def find(leagues: list[League], start: dt.datetime, stones_per_end: int, name: str = "") -> League | None:
+def find(leagues: list[League], start: dt.datetime, stones_per_end: int, name: str = "",
+         cancelled: dict[str, list[str]] | None = None) -> League | None:
     """The league a game was played in, by its draw time. Its name decides between two at once."""
+    off_today = (cancelled or {}).get(start.date().isoformat(), [])
+
     def off(x: League) -> float:
         return min(abs((dt.datetime.combine(start.date(), dt.time.fromisoformat(t)) - start).total_seconds())
                    for t in x.times)
 
     found = [x for x in leagues if x.weekday == start.weekday() and x.stones_per_end == stones_per_end
-             and off(x) <= NEAR]
+             and off(x) <= NEAR and x.name not in off_today]
     return min(found, key=lambda x: (not name.lower().startswith(x.name.lower()), off(x)), default=None)
 
 
-def add_league_routes(app: FastAPI, path: Path) -> None:
+def _write(path: Path, data) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, indent=1))
+    tmp.replace(path)
+
+
+def add_league_routes(app: FastAPI, path: Path, cancelled_path: Path) -> None:
     lock = threading.Lock()
 
     @app.get("/api/leagues")
@@ -101,8 +128,21 @@ def add_league_routes(app: FastAPI, path: Path) -> None:
     @app.put("/api/leagues")
     def save(body: Leagues) -> list[League]:
         with lock:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(body.model_dump(), indent=1))
-            tmp.replace(path)
+            _write(path, body.model_dump())
         return body.leagues
+
+    @app.get("/api/leagues/cancelled")
+    def cancelled() -> dict[str, list[str]]:
+        return load_cancelled(cancelled_path)
+
+    @app.put("/api/leagues/cancelled/{date}")
+    def cancel(date: dt.date, body: Cancel) -> dict[str, list[str]]:
+        """Cancel leagues on one day, or have them play after all."""
+        with lock:
+            days = load_cancelled(cancelled_path)
+            names = set(days.pop(date.isoformat(), []))
+            names = names | set(body.leagues) if body.cancelled else names - set(body.leagues)
+            if names:
+                days[date.isoformat()] = sorted(names)
+            _write(cancelled_path, dict(sorted(days.items())))
+        return days

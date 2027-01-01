@@ -266,6 +266,19 @@ def test_leagues_are_saved_and_checked(client, tmp_path):
     assert client.get("/api/leagues").json() == first
 
 
+def test_leagues_are_cancelled_for_a_day(client, tmp_path):
+    day = "/api/leagues/cancelled/2026-12-24"
+    assert client.get("/api/leagues/cancelled").json() == {}
+    assert client.put(day, json={"leagues": ["B", "A"], "cancelled": True}).json() == {"2026-12-24": ["A", "B"]}
+    client.put("/api/leagues/cancelled/2026-12-17", json={"leagues": ["A"], "cancelled": True})
+    assert client.put(day, json={"leagues": ["A", "C"], "cancelled": False}).json() == {
+        "2026-12-17": ["A"], "2026-12-24": ["B"]} == client.get("/api/leagues/cancelled").json()
+    assert list(client.put(day, json={"leagues": ["B"], "cancelled": False}).json()) == ["2026-12-17"]
+    assert client.put("/api/leagues/cancelled/christmas", json={"leagues": ["A"], "cancelled": True}).status_code == 422
+    (tmp_path / "cancelled_leagues.json").write_text("not json")
+    assert client.get("/api/leagues/cancelled").json() == {}
+
+
 def test_finds_the_league_of_a_game():
     import datetime as dt
 
@@ -285,6 +298,11 @@ def test_game_follows_its_leagues_rule(client):
     game = "/api/shots/2026-12-03_1900_Test-Game/sheet2"
     league = {"name": "Thursday", "weekday": 3, "times": ["19:00"], "stones_per_end": 10, "rule": "off"}
     client.put("/api/leagues", json={"leagues": [league]})
+    assert client.get(game).json()["rule"] == "off"
+    day = "/api/leagues/cancelled/2026-12-03"
+    client.put(day, json={"leagues": ["Thursday"], "cancelled": True})
+    assert client.get(game).json()["rule"] == "doubles"           # it wasn't the league's game then
+    client.put(day, json={"leagues": ["Thursday"], "cancelled": False})
     assert client.get(game).json()["rule"] == "off"
     client.put(f"{game}/rule", json={"rule": "five"})             # its own choice wins
     assert client.get(game).json()["rule"] == "five"

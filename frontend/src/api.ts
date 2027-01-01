@@ -172,6 +172,8 @@ export type League = {
   duration_min: number | null; // null: the usual
   preroll_min: number | null;
 };
+/** "YYYY-MM-DD" -> the names of the leagues that don't play that day. */
+export type Cancelled = Record<string, string[]>;
 /** source: the club's scoreboard, or an estimate from where the stones lay. colour null: a blank end. */
 export type EndScore = { end: string; source: "board" | "stones"; colour: "red" | "yellow" | null; points: number };
 export type Shots = { rule: FreeGuardRule; shots: Record<string, Shot> };
@@ -211,6 +213,13 @@ export const api = {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ leagues }),
+    }),
+  cancelledLeagues: () => call<Cancelled>("api/leagues/cancelled"),
+  cancelLeagues: (date: string, leagues: string[], cancelled: boolean) =>
+    call<Cancelled>(`api/leagues/cancelled/${date}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ leagues, cancelled }),
     }),
   games: () => call<GameSummary[]>("api/games"),
   applyCorrections: (id: string) =>

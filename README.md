@@ -49,10 +49,12 @@ computer.
   to fill in the form, choose fours or doubles, and press **Process Game**.
   Opening the page updates the list if it's more than 15 minutes old.
   The draws of known leagues are marked in blue on the bars, with the league's name and draw time: click one and the form is filled in
-  with its time, sheet, name, format and rules, ready to process. **Leagues** is where you set each
+  with its time, sheet, name, format and rules, ready to process. **League Settings** is where you set each
   league's day, draw times, format, free guard zone rule and, if they aren't the usual ones, the
   game length and how early the video starts. Unless a length is set, a game is cut off when the
   next draw starts. The app comes with the club's 2026–27 leagues, and your changes are kept in `games/leagues.json`.
+  If a league doesn't play on some day, such as a holiday, uncheck it under **Leagues This Day** there: its draws
+  aren't marked on that day's streams, and games played then don't follow its rule. The streams can still be processed.
   Games already processed are in green: click one to open it.
 - **Activity**, in the bottom right corner of every page, shows what the app is doing, with a tab each for streams being
   processed, throws being analyzed and clips being downloaded. Shrunk, it shows how far they are. Anything there can
@@ -101,7 +103,7 @@ computer.
   A shield instead of an X marks a stone that the throw wasn't allowed to take out yet. Pick
   the game's **Free guard zone** rule under **More info**: four rock (the other team's guards are
   protected through stone 4), five rock (through stone 5), doubles (every stone, through
-  stone 3) or no check. Games follow their league's rule (**Leagues** on
+  stone 3) or no check. Games follow their league's rule (**League Settings** on
   the Streams page) until you pick one. Without a league it's four rock, or doubles for doubles games. After
   always shows how the throw left the stones, not where players put them back.
 
