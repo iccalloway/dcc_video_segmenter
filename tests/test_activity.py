@@ -128,7 +128,7 @@ def test_results_being_written_cant_be_cancelled(client, tmp_path, monkeypatch):
         with stopping.protected():
             inside.set()
             go.wait(5)
-        stopping.check()                                 # the upload
+        stopping.check()                                 # storing the video
         return True
     monkeypatch.setattr(replays, "stream_list", lambda *a: [])
     monkeypatch.setattr(replays, "process_game", process)

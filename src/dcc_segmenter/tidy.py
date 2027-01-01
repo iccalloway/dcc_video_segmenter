@@ -19,7 +19,7 @@ from contextlib import nullcontext
 from pathlib import Path
 from typing import Callable, ContextManager
 
-from . import clips, config, pipeline, upload, videostore
+from . import clips, config, pipeline, videostore
 
 log = logging.getLogger(__name__)
 
@@ -28,8 +28,6 @@ def removable(d: Path, settings: config.Settings, now: float | None = None) -> l
     """The files of a processed sheet that can go, if the stored copy is fine."""
     info = videostore.stored(d)
     if not (settings.video_store and settings.keep_days > 0) or not info or not videostore.up_to_date(d):
-        return []
-    if settings.upload and upload.status(d) is None:     # its clips still have to go to Drive
         return []
     before = (now or time.time()) - settings.keep_days * 86400
     old = lambda f: f.exists() and f.stat().st_mtime < before
@@ -78,7 +76,7 @@ def tidy_all(settings: config.Settings, only: str | None = None, dry_run=False,
     if not (settings.video_store and settings.keep_days > 0):
         return 0
     freed = 0
-    for d in upload.processed_sheets(settings.output_dir):
+    for d in videostore.processed_sheets(settings.output_dir):
         if only and only.lower() not in d.parent.name.lower():
             continue
         try:

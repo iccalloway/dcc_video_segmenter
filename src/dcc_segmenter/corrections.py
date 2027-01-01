@@ -2,7 +2,7 @@
 
 Two lists of throws are kept per sheet: detected.csv, what the pipeline found,
 and throws.csv, the result people see, which is the detection with the manual
-corrections applied. Clips, downloads and uploads follow throws.csv; accuracy
+corrections applied. Clips and downloads follow throws.csv; accuracy
 is always measured on detected.csv.
 """
 from __future__ import annotations

@@ -31,7 +31,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .. import clips as clip_files
-from .. import config, corrections, pipeline, replays, stopping, tidy, upload, videostore
+from .. import backup, config, corrections, pipeline, replays, stopping, tidy, videostore
 from ..eval import labels as L
 from . import leagues
 from .activity import Downloads
@@ -45,6 +45,7 @@ STREAM_LIST_MAX_AGE = 15 * 60      # s before the channel's stream list is read 
 
 APPLY_AFTER = 4                    # s without another edit before corrections are applied
 HOUSE_FIRST, HOUSE_EVERY = 300, 6 * 3600     # s: storing videos and cleaning up, after the start and then
+BACKUP_EVERY = 300                 # s: how often changed results and corrections are backed up
 
 
 # ------------------------------------------------------------------ jobs
@@ -78,7 +79,7 @@ class Job:
 # what the log says -> what a running job is doing
 STEPS = {"checking the channel": "Looking for the replay", "sheet": "Looking for the replay", "downloading": "Downloading the video",
          "motion and": "Finding the throws", "applying manual": "Applying corrections", "cutting": "Cutting clips",
-         "reading the scoreboard": "Reading the scoreboard", "uploading": "Uploading"}
+         "reading the scoreboard": "Reading the scoreboard", "copying the full": "Storing the video"}
 
 
 class JobRequest(BaseModel):
@@ -131,6 +132,7 @@ class State:
         threading.Thread(target=self._worker, name="dcc-worker", daemon=True).start()
         if settings.video_store:
             threading.Thread(target=self._keep_house, name="dcc-house", daemon=True).start()
+            threading.Thread(target=self._keep_backup, name="dcc-backup", daemon=True).start()
 
     # -- the video store
     def _keep_house(self):
@@ -143,6 +145,18 @@ class State:
             except Exception:  # noqa: BLE001  (tried again next time)
                 log.exception("storing videos or cleaning up failed")
             time.sleep(HOUSE_EVERY)
+
+    def _keep_backup(self):
+        """Back up results and corrections soon after they change."""
+        done = None
+        while True:
+            time.sleep(BACKUP_EVERY)
+            try:
+                now = backup.state(self.settings)
+                if now != done and backup.back_up(self.settings):
+                    done = now
+            except Exception:  # noqa: BLE001  (tried again next time)
+                log.exception("backing up failed")
 
     @contextmanager
     def hold(self, d: Path):
@@ -326,8 +340,8 @@ class State:
         try:
             self._run(job)
         except stopping.Stopped:
-            if self.stop.kept:                       # only the upload was left
-                job.status, job.message = "done", "finished, but not uploaded"
+            if self.stop.kept:                       # only storing the video was left
+                job.status, job.message = "done", "finished, but its video isn't stored yet"
                 return
             if new:
                 shutil.rmtree(d, ignore_errors=True)
@@ -349,8 +363,6 @@ class State:
                 pipeline.analyse(d / "game.mp4", d, job.stones_per_end, clips=self.settings.clips,
                                  labels=self.labels_file(d))
             job.status, job.message = "done", "finished"
-            if self.settings.upload:
-                upload.upload_sheet(d, self.settings)
             if self.settings.video_store:
                 videostore.store(d, self.settings)
             return
@@ -421,7 +433,6 @@ def _game_summary(d: Path) -> dict:
         "video_stored": videostore.stored(d) is not None,
         "video_on_disk": (d / "game.mp4").exists(),
         "has_review": (d / "review.jpg").exists(),
-        "uploaded": (upload.status(d) or {}).get("remote", ""),
     }
 
 
@@ -598,15 +609,15 @@ def create_app(settings: config.Settings) -> FastAPI:
     @app.get("/media/{path:path}")
     def media(path: str, download: bool = False):
         full = (out / path).resolve()
-        if (out in full.parents and full.name == videostore.VIDEO and not full.exists()
-                and videostore.stored(full.parent)):
+        if out in full.parents and full.name == videostore.VIDEO:
             try:
-                url = videostore.link(full.parent)
+                url = videostore.play_link(full.parent)
             except videostore.StoreError as e:
                 log.error("no link to the video of %s: %s", full.parent, e)
                 raise HTTPException(502, "The video store can't be reached right now.") from None
             # asked for again each time, as the address stops working after a while
-            return RedirectResponse(url, 307, {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
+            if url:
+                return RedirectResponse(url, 307, {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
         if out in full.parents and full.parent.name == "clips" and not full.exists():
             try:
                 clip_files.at_hand(full)

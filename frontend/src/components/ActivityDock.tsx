@@ -164,7 +164,7 @@ function Item({ kind, task }: { kind: Kind; task: Task }) {
     [amount, part] = [`${d.done} of ${d.total}`, d.sent / Math.max(1, d.size)];
   }
   const state = task.status === "queued" ? "Waiting" : task.status === "running" ? (task.cancelling ? "Cancelling…" : doing)
-    : task.status === "done" ? (/not uploaded/.test(task.message) ? "Finished, but not uploaded" : "Finished") : task.status === "failed" ? "Failed" : "Cancelled";
+    : task.status === "done" ? (/isn't stored/.test(task.message) ? "Finished, but its video isn't stored yet" : "Finished") : task.status === "failed" ? "Failed" : "Cancelled";
 
   return (
     <div className="dock-item">

@@ -37,6 +37,7 @@ def store(tmp_path, monkeypatch):
     monkeypatch.setattr(videostore, "_index_first", shutil.copyfile)
     monkeypatch.setattr(videostore, "seconds", lambda video: 100.0)
     monkeypatch.setattr(videostore, "_links", {})
+    monkeypatch.setattr(videostore, "_unreachable", 0.0)
     return root
 
 
@@ -142,8 +143,16 @@ def test_web_plays_and_reruns_a_stored_video(store, sheet, settings, monkeypatch
     monkeypatch.setattr(pipeline, "analyse", lambda video, *a, **k: seen.append(video.read_bytes()))
     c = TestClient(create_app(settings), follow_redirects=False)
     path = f"{sheet.parent.name}/{sheet.name}"
+    assert c.get(f"/media/{path}/game.mp4").content == b"the whole game"      # not stored yet
     videostore.store(sheet, settings)
-    assert c.get(f"/media/{path}/game.mp4").content == b"the whole game"      # the one on disk comes first
+    assert c.get(f"/media/{path}/game.mp4").status_code == 307               # the store comes first
+    (store / "FAIL").touch()
+    videostore._links.clear()
+    assert c.get(f"/media/{path}/game.mp4").content == b"the whole game"      # unless it can't be reached
+    n = len((store / "calls").read_text().splitlines())
+    assert c.get(f"/media/{path}/game.mp4").status_code == 200
+    assert len((store / "calls").read_text().splitlines()) == n              # not tried again at once
+    (store / "FAIL").unlink()
     (sheet / "game.mp4").unlink()
     (g,) = c.get("/api/games").json()
     assert g["has_game_video"] and g["video_stored"]
@@ -178,3 +187,12 @@ def test_setting_is_read(tmp_path):
     f = tmp_path / "c.toml"
     f.write_text('[settings]\nvideo_store = "r2:dcc-games"\n')
     assert config.load(f)[0].video_store == "r2:dcc-games"
+
+
+def test_older_configs_with_the_drive_upload_still_work(tmp_path, caplog):
+    f = tmp_path / "c.toml"
+    f.write_text('[settings]\nupload = "gdrive:DCC Clips"\nupload_video = true\npreroll_min = 5\n')
+    assert config.load(f)[0].preroll_min == 5 and "upload and upload_video" in caplog.text
+    f.write_text('[settings]\nuplod = "x"\n')
+    with pytest.raises(ValueError, match="uplod"):
+        config.load(f)

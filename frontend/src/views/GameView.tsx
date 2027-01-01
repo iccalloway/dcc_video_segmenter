@@ -285,7 +285,6 @@ export function GameView({ id }: { id: string }) {
                 )}
                 {corrected && <><dt>Corrections</dt><dd><CorrectionsNote game={game} reload={reload} /></dd></>}
                 {game.video_stored && <><dt>Full video</dt><dd>{game.video_on_disk ? "On the server, with a copy in the video store" : "In the video store"}</dd></>}
-                {game.uploaded && <><dt>Saved to</dt><dd title="Uploaded with rclone">{game.uploaded}</dd></>}
               </dl>
               {game.video && (
                 <a href={`https://youtu.be/${game.video}`} target="_blank" rel="noreferrer">YouTube replay ↗</a>

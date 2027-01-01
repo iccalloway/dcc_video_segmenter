@@ -71,7 +71,7 @@ computer.
   - step through throws with ← / →;
   - download one clip (the arrow at the end of its row), or all clips of an end or the game plus `throws.csv` as a zip;
   - **re-run** the detection on the video already downloaded. This replaces
-    the clips and `throws.csv` (and the uploaded copy, if `upload` is set).
+    the clips and `throws.csv`.
     Your manual corrections are kept. This, the YouTube link and the review sheet
     (one picture of every throw's delivery and result, to download) are under **More info**.
 
@@ -124,8 +124,6 @@ computer.
   - A re-run keeps every row you checked, changed or added, and doesn't bring
     back rows you deleted. Rows you never touched take the new detection. A
     game with every row checked isn't changed.
-  - With `upload` set, a corrected game is uploaded again on the next
-    `dcc-segment run` or `upload`.
 
 The web app and the commands below share the same `games/` folder, so games
 processed either way show up in both. To read settings such as `output_dir`
@@ -181,39 +179,6 @@ docker compose --profile schedule up -d
   ```bash
   docker compose run --rm web run /data/config/schedule.toml --dry-run
   ```
-
-### Google Drive in Docker
-
-The image includes rclone. Its sign-in lives in `rclone/rclone.conf` in this
-folder (git-ignored; anyone with that file can reach the Drive account, so
-don't share it). Set it up once, either way:
-
-- **On the Docker machine:** run rclone's setup in the container. Name the
-  remote `gdrive`, choose Google Drive, and answer **n** to "Use web browser
-  to automatically authenticate?". rclone then prints a `rclone authorize`
-  command to run on any computer with a browser and rclone installed; paste
-  the token it gives back into the prompt.
-
-  ```bash
-  docker compose run --rm web rclone config
-  ```
-
-- **Or copy an existing setup:** if you've already run `rclone config` on
-  another computer, copy its config file (`rclone config file` shows where it
-  is) to `rclone/rclone.conf` here.
-
-Then add `upload = "gdrive:DCC Clips"` to `[settings]` in your
-`config/schedule.toml` and restart (`docker compose --profile schedule up -d`).
-Both the scheduler and the web app read that file, so games from either are
-uploaded. To check the connection, or to upload games already processed:
-
-```bash
-docker compose run --rm web rclone lsd gdrive:
-```
-
-```bash
-docker compose run --rm web upload /data/config/schedule.toml
-```
 
 ### Behind a reverse proxy
 
@@ -281,83 +246,65 @@ start downloads and fill the disk.
    like with no reinstall. Results land in `games/` under the folder you ran
    the install from, and the log is `games/logs/replays.log`.
 
-## Google Drive
-
-Processed games can be copied to Google Drive (or Dropbox, OneDrive, S3 and
-[many others](https://rclone.org/overview/)) with [rclone](https://rclone.org),
-so the league can watch clips without running the tool.
-
-1. Install rclone and connect it to Google Drive once. Name the remote
-   `gdrive` when it asks; it opens a browser to sign in to the Google account
-   the clips should go to (a club account is best if the clips are for the
-   whole league).
-
-   ```bash
-   brew install rclone
-   rclone config
-   ```
-
-   The sign-in is stored in rclone's own config on your computer, not in this
-   project. When rclone asks for a scope, `drive.file` limits it to the files
-   it creates rather than your whole Drive (let rclone create the `DCC Clips`
-   folder; with this scope it can't see one you make by hand). (Using Docker? See
-   [Google Drive in Docker](#google-drive-in-docker).)
-
-2. Add the destination to your config's `[settings]`:
-
-   ```toml
-   [settings]
-   upload = "gdrive:DCC Clips"
-   ```
-
-From then on, every game is uploaded as soon as it's processed, to
-`DCC Clips/<game>/sheet<N>/` in that Drive: the clips, `throws.csv` and
-`review.jpg`. The full game video isn't uploaded, since it's large (set
-`upload_video = true` to include it, or see [Video store](#video-store):
-YouTube only has the replays for a few weeks). Games already processed
-are uploaded on the next run, and failed uploads are retried every run. To
-upload right away:
-
-```bash
-dcc-segment upload config/my_games.toml --dry-run   # show what would be uploaded
-dcc-segment upload config/my_games.toml
-```
-
-A re-analysed game replaces its files in Drive. Local copies are kept. The web
-app shows "Saved to …" on uploaded games, and uploads games it processes if
-you start it with `dcc-segment web --config config/my_games.toml`.
-
-Sharing the Drive folder with the league is up to you, in Google Drive.
-
 ## Video store
 
 The club's replays stay on YouTube for only two or three weeks, so the full
 game videos (about 1 GB each) are often the only copies. They can be kept in
-cloud file storage, such as [Cloudflare R2](https://developers.cloudflare.com/r2/):
+cloud file storage, such as [Cloudflare R2](https://developers.cloudflare.com/r2/),
+together with a backup of the results and corrections. Videos are then also
+played from there, rather than through your server:
 
 1. Make a **private** bucket, and a key with *Object Read & Write* for only
    that bucket.
 2. Add it to rclone as an S3 remote (`rclone config`: type `s3`, provider
    `Cloudflare`, endpoint `https://<account id>.r2.cloudflarestorage.com`,
    `acl = private`, `no_check_bucket = true`). In Docker, run that as
-   `docker compose run --rm web rclone config`. Never commit the key.
+   `docker compose run --rm web rclone config`, which keeps it in
+   `rclone/rclone.conf` in this folder (git-ignored). Never commit or share
+   that file: it holds the key.
 3. Add the bucket to your config's `[settings]`:
 
    ```toml
    video_store = "r2:dcc-games"
    ```
 
-From then on, each game's video is copied there once it's processed, and the
-copy's size is checked. `dcc-segment upload CONFIG` copies the videos of games
-processed earlier; `dcc-segment run` also retries failed ones.
+From then on:
 
-`dcc-segment web` does both too, a few minutes after it starts and then every
-six hours.
+- Each game's **video** is copied there once it's processed, and the copy's size
+  is checked. Those of games processed earlier follow: `dcc-segment web` copies
+  what's missing a few minutes after it starts and then every six hours, and
+  `dcc-segment run` each time.
+- The web app **plays** stored videos straight from the store, through a private
+  link that works for 12 hours for anyone who has it. If the store can't be
+  reached, it plays the copy on your disk, if there is one. A re-run or a
+  correction fetches the video for as long as it needs it.
+- **Results, manual corrections and league settings** are backed up within minutes of
+  a change (by `dcc-segment web`), and after each `dcc-segment run`. If a file
+  changes, its earlier version is kept too, in the bucket's `replaced` folder.
+  Your config files aren't included, so keep a copy of those.
 
-If a game's `game.mp4` isn't on your disk, the web app plays the stored copy,
-and fetches it for as long as a re-run or a correction needs it. The browser gets it straight from the store through a
-private link, which works for 12 hours for anyone who has it. Deleting a game's
-folder leaves its video in the store.
+Nothing is ever deleted from the store, also not when you delete a game's folder.
+To copy everything now:
+
+```bash
+dcc-segment backup config/my_games.toml
+```
+
+### Restoring
+
+On a new server, set up the key and the config as above, and then, before you
+start the app:
+
+```bash
+dcc-segment restore config/my_games.toml
+```
+
+This brings back what's missing. Files that are there but differ are listed and left alone;
+`--replace` brings those back too, and keeps the ones that were there under
+another name (`….before-restore-<time>`). Videos stay in the store, and clips are made when they're needed.
+
+In Docker: `docker compose run --rm web restore /data/config/schedule.toml`
+(and likewise `backup`).
 
 ### Freeing disk space
 
@@ -371,12 +318,14 @@ A game's video is then removed from the disk once it has been in the store
 that long and the game's throws haven't changed since, and its clips once they
 haven't been used for that long. That leaves about 20 MB per game. Right
 before, the stored copy is checked: its size, and that it opens and is as long
-as the game. With `upload` set, a game also has to be uploaded first.
+as the game.
 
 Clips are cut again from the stored video when someone downloads or analyzes
 them, which takes about a second each. The stored video is then the only copy,
-so don't empty the bucket, and consider a
-[bucket lock](https://developers.cloudflare.com/r2/buckets/bucket-locks/).
+so don't empty the bucket. Consider a
+[bucket lock](https://developers.cloudflare.com/r2/buckets/bucket-locks/) for the
+videos, with the prefix `2`: their names start with the year. Don't lock the
+whole bucket, as the backup of the results has to be able to replace files.
 
 `dcc-segment run` and `dcc-segment web` clean up by themselves. To see what would
 go, or to do it now:
@@ -395,9 +344,7 @@ preroll_min = 15           # start the cut this early (games often start before 
 settle_min = 15            # wait this long after the draw window before fetching
 max_age_days = 21          # stop retrying a game after this (raise it for old games)
 clips = true               # cut one clip per throw
-upload = ""                # rclone destination, e.g. "gdrive:DCC Clips" ("" = off)
-upload_video = false       # also upload the full game video
-video_store = ""           # keep the full videos here, e.g. "r2:dcc-games" ("" = only on disk)
+video_store = ""           # keep videos and a backup of results here, e.g. "r2:dcc-games" ("" = only on disk)
 keep_days = 0              # with video_store: remove videos and clips from the disk after this many days (0 = never)
 
 [[draw]]                   # one game
@@ -432,7 +379,8 @@ git.
 | `dcc-segment schedule list` / `uninstall [CONFIG]` | Show or remove scheduled jobs. |
 | `dcc-segment schedule run CONFIG` | Run that config now and then hourly in the foreground (`--every MIN` to change), for Docker or a server. |
 | `dcc-segment record --name N --sheet S --start T` | Record a live stream instead of using the replay (only needed if replays stop being available). |
-| `dcc-segment upload CONFIG` | Upload processed games not yet uploaded to the config's `upload` destination. `--to REMOTE` to override it, `--game TEXT`, `--force` to upload again, `--dry-run`. |
+| `dcc-segment backup CONFIG` | Copy videos, results and corrections to the config's `video_store` now. `--game TEXT` for only some videos, `--dry-run`. |
+| `dcc-segment restore CONFIG` | Bring missing results and corrections back from there. `--replace` also brings back those that differ. |
 | `dcc-segment cleanup CONFIG` | Remove videos and clips from the disk that the video store has, after `keep_days`. `--days N` instead of that, `--game TEXT`, `--dry-run`. |
 | `dcc-segment doctor` | Check that ffmpeg and yt-dlp are available. |
 
@@ -462,7 +410,6 @@ For each game and sheet: `games/<date>_<time>_<name>/sheet<N>/`
   includes them.
 - `shots/`: what throws did to the stones, for throws analysed on the game's page.
 - `analysis.json`: which version of the detection made the results, and when.
-- `upload.json`: where and when the sheet was uploaded (only with `upload`).
 - `video.json`: where the full video is stored (only with `video_store`).
 
 Disk use is roughly 0.7 GB per game video plus 0.6 GB of clips.
@@ -513,8 +460,8 @@ Code: [`src/dcc_segmenter/`](src/dcc_segmenter/) (Python) and
 - `shots.py`: stones before and after a throw, for the game page. `eval/shots.py` trains and checks its stone classifier (`shots_model.json`).
 - `corrections.py`: applies manual corrections to a game's results, and keeps them through a re-run.
 - `scheduler.py`: the hourly job (launchd, cron, or a foreground loop).
-- `upload.py`: uploads with rclone.
 - `videostore.py`: keeps the full videos in cloud file storage.
+- `backup.py`: backs up results and corrections there, and restores them.
 - `clips.py`: makes a throw's clip when it's needed.
 - `tidy.py`: frees disk space (`keep_days`).
 - `web/app.py`: the web app's API (FastAPI).
