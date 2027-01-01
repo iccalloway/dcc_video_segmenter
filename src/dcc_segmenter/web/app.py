@@ -31,7 +31,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .. import clips as clip_files
-from .. import backup, config, corrections, pipeline, replays, stopping, tidy, videostore
+from .. import backup, config, corrections, pipeline, progress, replays, stopping, tidy, videostore
 from ..eval import labels as L
 from . import leagues
 from .activity import Downloads
@@ -62,7 +62,9 @@ class Job:
     rule: str = ""                  # free guard zone rule; "" = the league's
     rerun: bool = False             # analyse the video already on disk again
     status: str = "queued"          # queued | running | done | failed | cancelled
-    step: str = ""                  # what a running job is doing
+    stages: list[str] = field(default_factory=list)       # those it goes through (progress.py)
+    stage: str = ""                 # the one it's at
+    part: float = 0.0               # how far that is, 0 to 1
     created: float = field(default_factory=time.time)
     started: float = 0.0
     finished: float = 0.0
@@ -74,12 +76,6 @@ class Job:
         return config.Game(name=self.name, start=dt.datetime.fromisoformat(self.start),
                            sheets=[self.sheet], stones_per_end=self.stones_per_end,
                            duration_min=self.duration_min, preroll_min=self.preroll_min)
-
-
-# what the log says -> what a running job is doing
-STEPS = {"checking the channel": "Looking for the replay", "sheet": "Looking for the replay", "downloading": "Downloading the video",
-         "motion and": "Finding the throws", "applying manual": "Applying corrections", "cutting": "Cutting clips",
-         "reading the scoreboard": "Reading the scoreboard", "copying the full": "Storing the video"}
 
 
 class JobRequest(BaseModel):
@@ -105,8 +101,6 @@ class _JobLog(logging.Handler):
         if job and record.threadName == "dcc-worker":
             job.log.append(f"{time.strftime('%H:%M:%S')} {record.getMessage()}")
             del job.log[:-200]
-            said = record.getMessage().strip()
-            job.step = next((step for start, step in STEPS.items() if said.startswith(start)), job.step)
 
 
 class State:
@@ -222,9 +216,20 @@ class State:
                   preroll_min=req.preroll_min if req.preroll_min is not None else self.settings.preroll_min,
                   rule=req.rule or "", redo=req.redo)
         job.game_id = f"{job.game().folder}/sheet{job.sheet}"
+        job.stages = self._stages(progress.STAGES)
         self.jobs[job.id] = job
         self.queue.put(job)
         return job
+
+    def _stages(self, names) -> list[str]:
+        return [n for n in names if n != progress.STORE or self.settings.video_store]
+
+    def _report(self, job: Job):
+        def report(stage: str, part: float):
+            if stage in job.stages:
+                job.part = max(job.part, part) if stage == job.stage else part      # never back
+                job.stage = stage
+        return report
 
     def view(self, job: Job) -> dict:
         running = job.status == "running"
@@ -310,7 +315,12 @@ class State:
                 raise HTTPException(409, "This game is already waiting or being processed.")
             job = Job(id=next(self.ids), name=g["name"], start=g["draw"], sheet=g["sheet"],
                       stones_per_end=g["stones_per_end"], duration_min=0, preroll_min=0,
-                      rerun=True, game_id=g["id"])
+                      rerun=True, game_id=g["id"],
+                      stages=[progress.THROWS, progress.CLIPS])
+            if not (d / "game.mp4").exists():
+                job.stages.insert(0, progress.DOWNLOAD)
+            elif not videostore.up_to_date(d):
+                job.stages = self._stages([*job.stages, progress.STORE])
             self.jobs[job.id] = job
         self.queue.put(job)
         return job
@@ -324,7 +334,7 @@ class State:
                 self.stop = stopping.Stop()
                 self.current, job.status, job.started = job, "running", time.time()
             try:
-                with self.game_lock(job.game_id), stopping.stoppable(self.stop):
+                with self.game_lock(job.game_id), stopping.stoppable(self.stop), progress.reporting(self._report(job)):
                     self._run_or_undo(job)
             except Exception as e:  # noqa: BLE001
                 log.exception("job %s failed", job.id)
@@ -341,7 +351,7 @@ class State:
             self._run(job)
         except stopping.Stopped:
             if self.stop.kept:                       # only storing the video was left
-                job.status, job.message = "done", "finished, but its video isn't stored yet"
+                self._done(job, d)
                 return
             if new:
                 shutil.rmtree(d, ignore_errors=True)
@@ -356,16 +366,22 @@ class State:
                     source.unlink(missing_ok=True)
             job.status = "cancelled"
 
+    def _done(self, job: Job, d: Path):
+        unstored = self.settings.video_store and (d / "game.mp4").exists() and not videostore.up_to_date(d)
+        job.message = "finished, but its video isn't stored yet" if unstored else "finished"
+        job.status = "done"
+
     def _run(self, job: Job):
         if job.rerun:
             d = self.out / job.game_id
             with videostore.at_hand(d):
                 pipeline.analyse(d / "game.mp4", d, job.stones_per_end, clips=self.settings.clips,
                                  labels=self.labels_file(d))
-            job.status, job.message = "done", "finished"
             if self.settings.video_store:
                 videostore.store(d, self.settings)
+            self._done(job, d)
             return
+        progress.stage(progress.REPLAY)
         with self.lock:
             cache = replays.load_cache(self.cache_path)
         listed = self.streams()
@@ -382,7 +398,7 @@ class State:
             # only kept when it isn't the league's, so the game follows a change to that
             if new and job.rule and job.rule != game_rule(d, self.league_rule):
                 keep_rule(d, job.rule)
-            job.status, job.message = "done", "finished"
+            self._done(job, d)
         else:
             job.status = "failed"
             job.message = next((line.split(": ", 2)[-1] for line in reversed(job.log)

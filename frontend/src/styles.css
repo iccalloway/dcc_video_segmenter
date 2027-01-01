@@ -491,7 +491,7 @@ button.link:has(svg) { display: inline-flex; align-items: center; gap: 4px; }
 /* what the server is doing, in the corner of every page */
 .dock { position: fixed; right: 16px; bottom: 0; z-index: 6; width: max-content; background: var(--panel); border: 1px solid var(--edge-2); border-bottom: 0; border-radius: 10px 10px 0 0;
   box-shadow: 0 -2px 12px rgba(var(--shade), .12); font-size: 12.5px; font-variant-numeric: tabular-nums; }
-.dock.open { width: 370px; }
+.dock.open { width: 410px; }
 .dock-bar { display: flex; height: 33px; }
 .dock.open .dock-bar { border-top: 1px solid var(--line); }
 .dock-bar button { border: 0; background: none; font: inherit; color: var(--muted); cursor: pointer; }
@@ -512,8 +512,17 @@ button.link:has(svg) { display: inline-flex; align-items: center; gap: 4px; }
 .dock-part { display: block; height: 4px; margin: 5px 0 2px; border-radius: 2px; background: var(--line); overflow: hidden; }
 .dock-tab .dock-part { position: absolute; left: 10px; right: 10px; bottom: 3px; height: 3px; margin: 0; }
 .dock-part i { display: block; height: 100%; background: var(--accent); }
+.dock-stages { display: flex; gap: 4px; margin-top: 3px; font-size: 11px; line-height: 1.3; color: var(--muted); }
+.dock-stages > span { flex: 1 1 0; min-width: 0; white-space: nowrap; }
+.dock-stages > .now { flex-grow: 1.7; color: var(--ink); font-weight: 600; }
+.dock-stages .dock-part { height: 5px; margin-bottom: 3px; }
+.dock-stages .now i { transition: width 1s linear; }
 .dock-sure { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
 .dock-sure .btn { padding: 3px 9px; font-size: 12.5px; }
 .dock-item summary { margin: 4px 0 0; }
 .dock-item pre { margin: 4px 0 0; max-height: 120px; overflow: auto; font-size: 11px; color: var(--muted); white-space: pre-wrap; }
-@media (max-width: 560px) { .dock.open { left: 0; right: 0; width: auto; } }
+@media (max-width: 560px) {
+  .dock.open { left: 0; right: 0; width: auto; }
+  .dock.open .dock-tab { padding: 0 6px; }
+  .dock.open .dock-tab svg { display: none; }
+}

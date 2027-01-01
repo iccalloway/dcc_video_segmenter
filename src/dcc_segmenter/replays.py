@@ -19,13 +19,14 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import backup, config, pipeline, stopping, tidy, videostore
+from . import backup, config, pipeline, progress, stopping, tidy, videostore
 from .eval.labels import file_for as labels_file
 
 log = logging.getLogger(__name__)
 
 FORMAT = "232/230/136/bv*[height<=720]"   # 720p HLS is fast to cut; fallbacks
 YTDLP = [sys.executable, "-m", "yt_dlp", "--no-warnings"]
+BYTES_PER_S = 118_000                    # of a replay, more or less (109 to 149 thousand so far)
 MAX_REFUSED = 4                          # failed stream lookups in a row before giving up
 
 
@@ -124,10 +125,20 @@ def download(vid: str, info: dict, t0: float, t1: float, dest: Path):
     dest.parent.mkdir(parents=True, exist_ok=True)
     tmp = dest.with_suffix(".part.mp4")
     log.info("  downloading %s %s-%s", vid, _hms(a), _hms(b))
+    progress.stage(progress.DOWNLOAD)
+
+    def follow():
+        got = 0
+        for f in dest.parent.glob(f"{dest.stem}.part*"):
+            try:
+                got += f.stat().st_size
+            except OSError:                   # renamed just now
+                pass
+        progress.at(min(0.97, got / (BYTES_PER_S * max(1, b - a))))
     try:
         stopping.run([*YTDLP, "-q", "-f", FORMAT, "--download-sections", f"*{_hms(a)}-{_hms(b)}",
                       "--force-overwrites", "-o", str(tmp), f"https://www.youtube.com/watch?v={vid}"],
-                     check=True, timeout=3 * 3600)
+                     check=True, timeout=3 * 3600, meanwhile=follow)
     except stopping.Stopped:
         for f in dest.parent.glob(f"{dest.stem}.part*"):
             f.unlink()

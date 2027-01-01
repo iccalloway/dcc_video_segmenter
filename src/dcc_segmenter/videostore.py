@@ -25,9 +25,10 @@ import tempfile
 import threading
 import time
 from contextlib import contextmanager
+from functools import partial
 from pathlib import Path
 
-from . import config, stopping
+from . import config, progress, stopping
 
 log = logging.getLogger(__name__)
 VIDEO = "game.mp4"
@@ -57,8 +58,45 @@ def rclone(*args: str, timeout: float, run=stopping.run, missing_ok=False) -> st
         return ""
     if r.returncode:
         err = (r.stderr.strip().splitlines() or ["unknown error"])[-1]
-        raise StoreError(re.sub(r"https?://[^\s\"]+", "<address>", err))    # they can hold keys
+        raise StoreError(_without_addresses(err))
     return r.stdout
+
+
+def _copy(source: str, dest: str, said: Path):
+    """Copy a video to or from the store, following how far it is through what
+    rclone writes to the file `said`."""
+    if not progress.wanted():
+        rclone("copyto", source, dest, timeout=6 * 3600)
+        return
+
+    def lines():
+        try:
+            with open(said, "rb") as f:
+                f.seek(max(0, said.stat().st_size - 20_000))
+                raw = f.read().splitlines()
+        except OSError:
+            return
+        for line in reversed(raw):
+            try:
+                yield json.loads(line)
+            except ValueError:                           # the first may be cut off, the last still being written
+                continue
+
+    def follow():
+        for x in lines():
+            if stats := x.get("stats"):
+                progress.at(stats.get("bytes", 0) / max(1, stats.get("totalBytes", 0)))
+                return
+    try:
+        rclone("copyto", source, dest, "--log-file", str(said), "--use-json-log", "--stats", "2s",
+               "--stats-log-level", "NOTICE", timeout=6 * 3600, run=partial(stopping.run, meanwhile=follow))
+    except StoreError as e:
+        why = next((x["msg"] for x in lines() if x.get("level") in ("error", "critical") and x.get("msg")), str(e))
+        raise StoreError(_without_addresses(why)) from None
+
+
+def _without_addresses(text: str) -> str:
+    return re.sub(r"https?://[^\s\"]+", "<address>", text)           # they can hold keys
 
 
 def _local(sheet_dir: Path) -> list[int] | None:
@@ -131,6 +169,7 @@ def _store(sheet_dir: Path, settings: config.Settings) -> bool:
     here = _local(sheet_dir)
     if here is None:
         return False
+    progress.stage(progress.STORE)
     for f in sheet_dir.glob(".store-*"):                 # left by a run that was cut off
         if time.time() - f.stat().st_mtime > 6 * 3600:
             shutil.rmtree(f, ignore_errors=True)
@@ -144,7 +183,7 @@ def _store(sheet_dir: Path, settings: config.Settings) -> bool:
             if abs(long - seconds(sheet_dir / VIDEO)) > 1:
                 raise StoreError("couldn't prepare the video (part of it was lost)")
             log.info("  copying the full video to %s", remote)
-            rclone("copyto", str(ready), remote, timeout=6 * 3600)
+            _copy(str(ready), remote, Path(tmp) / "log")
         there = json.loads(rclone("lsjson", "--stat", remote, *QUICK, timeout=60))["Size"]
         if there != size:
             raise StoreError(f"{there} of {size} bytes arrived")
@@ -277,7 +316,8 @@ def _fetch(sheet_dir: Path):
     info, part = stored(sheet_dir), sheet_dir / "game.part.mp4"
     try:
         log.info("  fetching the full video from %s", info["remote"])
-        rclone("copyto", info["remote"], str(part), timeout=6 * 3600)
+        progress.stage(progress.DOWNLOAD)
+        _copy(info["remote"], str(part), sheet_dir / "game.part.mp4.log")
         if (got := part.stat().st_size) != info["bytes"]:
             raise StoreError(f"only {got} of {info['bytes']} bytes of the video arrived")
         part.rename(sheet_dir / VIDEO)

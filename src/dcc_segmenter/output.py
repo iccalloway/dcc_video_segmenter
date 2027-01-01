@@ -8,6 +8,8 @@ from pathlib import Path
 
 import numpy as np
 
+from . import progress
+
 
 def review_sheet(game, out_png):
     """One row per throw: delivery frame + target house just before next throw."""
@@ -18,7 +20,7 @@ def review_sheet(game, out_png):
     throws = game.throws
 
     rows = []
-    for i, th in enumerate(throws):
+    for i, th in enumerate(progress.each(throws)):
         nxt = throws[i + 1].t if i + 1 < len(throws) else th.t + 40
         settle = min(nxt - 3, th.t + 45)
         f0, f1 = grab(th.t + 1), grab(settle)
@@ -101,7 +103,7 @@ def export_clips(game, clip_dir, before=()):
     have = {w: t.clip for w, t in zip(clip_windows(old), old) if t.clip and (clip_dir / t.clip).exists()}
     real = [t for t in game.throws if not t.suspect]
     keep = {}                                       # old clip -> new name
-    for th, (start, stop), name in zip(real, clip_windows(real), clip_names(real)):
+    for th, (start, stop), name in progress.each(zip(real, clip_windows(real), clip_names(real))):
         th.clip = name
         if not name:
             continue
