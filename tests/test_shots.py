@@ -388,6 +388,27 @@ def test_stone_that_never_arrives_was_hogged():
     assert P.follow(clip([]), bare, S.find_house(bare), 18.0, lay, [0], "red", None, {})["thrown_to"] is None
 
 
+def test_hogged_stone_that_a_player_pushes_away_was_hogged():
+    bare = picture()
+    house = S.find_house(bare)
+    hog = house.feet(0, 348)[1]
+    def goes(x, slows=0.0, lay=()):
+        """A stone goes up the sheet at 5 pixels a frame, or slows down; x: where it is across, by frame."""
+        y = lambda i: 340 - 5 * (i - 100) + slows * (i - 100) ** 2
+        out = clip([lambda i: (x(i), y(i), YELLOW) if 100 <= i < 180 and y(i) > 8 else None])
+        return P.follow(out, bare, house, hog, list(lay), [], "yellow", None, {})
+    round_ = lambda i: 150 - 2.5 * max(0, i - 145)      # round to the middle, as fast as before
+    r = goes(round_)
+    assert r["thrown_to"]["short"] and r["moves"] == []
+    assert goes(lambda i: 150)["thrown_to"]["over"] == "back"                          # straight through
+    assert goes(lambda i: 150 - 0.006 * (i - 100) ** 2, 0.01)["thrown_to"]["over"] == "back"      # it curled
+    stops = P.Track("yellow", list(range(75)), [(4, 17 - .3 * min(i, 30) - .3 * max(0, i - 55)) for i in range(75)])
+    stops.p = [(x - .3 * max(0, i - 55), y) for i, (x, y) in enumerate(stops.p)]
+    assert not P._pushed(stops, [])               # it lay there before it was pushed away
+    x, y = house.feet(150, 115)
+    assert "short" not in (goes(round_, lay=[S.Stone(x + 0.9, y, "red")])["thrown_to"] or {})      # it may have hit that one
+
+
 def test_stones_cleared_after_the_last_throw_are_not_its_doing():
     def spot(first, last):
         return S.Spot(0, 0, list(range(first, last + 1)), "red", [])

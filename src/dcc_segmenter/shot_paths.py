@@ -22,6 +22,7 @@ FAINT_RED = 4.5
 FAST_FT = 2.2               # the most a stone moves in a frame
 TOUCH = 0.02                # how much of the ring around a stone a broom at it covers, at least
 TOUCHES = 4                 # in a row; anything passing by is gone sooner
+TURNED = 0.94               # cosine of how far a stone that slides by itself turns at most, while it's fast
 EVERY = 5                   # frames between the positions that are kept
 MOVED_FT = 1.5              # a track that covers less than this stood still
 
@@ -289,6 +290,25 @@ def _exit(track: Track, hog: float, others: list[S.Stone], view: tuple[float, fl
         d = _unit(np.array([side * np.abs(d).max(), d[1]]))
     return {"x": round(float(p[0]), 2), "y": round(float(p[1]), 2), "dx": round(float(d[0]), 2), "dy": round(float(d[1]), 2),
             "over": over}
+
+
+def _pushed(track: Track, others: list[S.Stone]) -> bool:
+    """Whether a player pushed the stone along, as they do to clear away one that
+    was hogged: it turned with nothing there to hit, and was as fast as before.
+    A stone that slides by itself only curls that much when it has almost stopped."""
+    t, p = np.array(track.t), np.array(track.p)
+    way = track.heading(first=True)
+    for k in range(FPS, len(t) - FPS // 2):
+        if _near(p[k], others, 1.8):
+            return False                         # it may have hit that one
+        on = (t >= t[k]) & (t <= t[k] + FPS)
+        if on.sum() > FPS // 2 and t[on][-1] - t[k] >= 0.7 * FPS:
+            v = np.polyfit(t[on], p[on], 1)[0]
+            if np.hypot(*v) < 0.2 * np.hypot(*way):
+                return False                     # it stopped first, so it did come this far
+            if np.hypot(*v) > max(0.2, 0.8 * np.hypot(*way)) and _unit(v) @ _unit(way) < TURNED:
+                return True
+    return False
 
 
 def _burned(track: Track, frames: np.ndarray, bare: np.ndarray, house: S.House, hog: float,
@@ -599,8 +619,10 @@ def follow(frames: np.ndarray, bare: np.ndarray, house: S.House, hog: float, bef
             out["gone_to"].append(to)
     if came is not None and any(m.begin < came.t[0] - FPS / 2 for m in moves):
         came = None                              # someone walking by, after the stone had hit another
+    whole = None if came is None else _follow(came, ts, hog, before)
+    if rest is None and whole is not None and _pushed(whole, before):
+        came = None                              # the clean-up: the throw itself was hogged
     if came is not None:
-        whole = _follow(came, ts, hog, before)
         if rest is None:
             whole, out["thrown_to"] = leaves(whole, before)
             end = spot(out["thrown_to"])

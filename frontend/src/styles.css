@@ -44,13 +44,15 @@ a:not([class]), a.small, button.link { text-decoration: underline; text-decorati
 
 .top {
   display: flex; align-items: center; gap: 24px;
-  padding: 0 24px; height: 52px; background: var(--panel); border-bottom: 1px solid var(--line);
+  padding: 0 24px; height: 52px; background: var(--accent);
   position: sticky; top: 0; z-index: 5;
 }
-.brand { font-weight: 650; color: var(--ink); }
+.brand { font-weight: 650; color: var(--accent-ink); }
 .top nav { display: flex; gap: 4px; }
-.top nav a { padding: 6px 12px; border-radius: 6px; color: var(--muted); }
-.top nav a.active { background: var(--select); color: var(--accent); font-weight: 550; }
+.top nav a { padding: 6px 12px; border-radius: 6px; color: #c9c4b9; }
+.top nav a:hover { color: var(--accent-ink); }
+.top nav a.active { background: #4a4741; color: var(--accent-ink); font-weight: 550; }
+.top a:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; border-radius: 6px; }
 
 main { padding: 20px 24px 48px; max-width: 1500px; margin: 0 auto; }
 .bar { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; flex-wrap: wrap; }
