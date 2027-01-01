@@ -19,16 +19,19 @@ import shutil
 import threading
 import time
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from .. import config, corrections, pipeline, replays, stopping, upload
+from .. import clips as clip_files
+from .. import config, corrections, pipeline, replays, stopping, tidy, upload, videostore
 from ..eval import labels as L
 from . import leagues
 from .activity import Downloads
@@ -41,6 +44,7 @@ STREAM_LIST_MAX_AGE = 15 * 60      # s before the channel's stream list is read 
 
 
 APPLY_AFTER = 4                    # s without another edit before corrections are applied
+HOUSE_FIRST, HOUSE_EVERY = 300, 6 * 3600     # s: storing videos and cleaning up, after the start and then
 
 
 # ------------------------------------------------------------------ jobs
@@ -125,6 +129,35 @@ class State:
         self.refresh_tried = 0.0        # last attempt, so a failing one isn't repeated at once
         logging.getLogger("dcc_segmenter").addHandler(_JobLog(self))
         threading.Thread(target=self._worker, name="dcc-worker", daemon=True).start()
+        if settings.video_store:
+            threading.Thread(target=self._keep_house, name="dcc-house", daemon=True).start()
+
+    # -- the video store
+    def _keep_house(self):
+        """Store videos that aren't yet, and free the disk, from time to time."""
+        time.sleep(HOUSE_FIRST)
+        while True:
+            try:
+                videostore.store_pending(self.settings)
+                tidy.tidy_all(self.settings, hold=self.hold)
+            except Exception:  # noqa: BLE001  (tried again next time)
+                log.exception("storing videos or cleaning up failed")
+            time.sleep(HOUSE_EVERY)
+
+    @contextmanager
+    def hold(self, d: Path):
+        """Keeps a game from being analysed or corrected meanwhile. Gives False if it is being."""
+        game_id = f"{d.parent.name}/{d.name}"
+        lock = self.game_lock(game_id)
+        if not lock.acquire(blocking=False):
+            yield False
+            return
+        try:
+            with self.lock:
+                waiting = game_id in self.applying
+            yield not waiting
+        finally:
+            lock.release()
 
     # -- streams
     def streams(self) -> dict:
@@ -231,7 +264,7 @@ class State:
         me = threading.current_thread()
         error = ""
         try:
-            with self.game_lock(game_id):
+            with self.game_lock(game_id), videostore.at_hand(d):
                 pipeline.apply_corrections(d, self.labels_file(d), _stones_per_end(d), clips=self.settings.clips)
         except Exception as e:  # noqa: BLE001  (shown in the UI; the old results are still there)
             log.exception("applying corrections to %s failed", game_id)
@@ -312,11 +345,14 @@ class State:
     def _run(self, job: Job):
         if job.rerun:
             d = self.out / job.game_id
-            pipeline.analyse(d / "game.mp4", d, job.stones_per_end, clips=self.settings.clips,
-                             labels=self.labels_file(d))
+            with videostore.at_hand(d):
+                pipeline.analyse(d / "game.mp4", d, job.stones_per_end, clips=self.settings.clips,
+                                 labels=self.labels_file(d))
             job.status, job.message = "done", "finished"
             if self.settings.upload:
                 upload.upload_sheet(d, self.settings)
+            if self.settings.video_store:
+                videostore.store(d, self.settings)
             return
         with self.lock:
             cache = replays.load_cache(self.cache_path)
@@ -381,7 +417,9 @@ def _game_summary(d: Path) -> dict:
         "stones_per_end": _stones_per_end(d),
         "outdated": pipeline.method_used(d) < pipeline.METHOD,
         "video": src.get("video", ""),
-        "has_game_video": (d / "game.mp4").exists(),
+        "has_game_video": videostore.available(d),
+        "video_stored": videostore.stored(d) is not None,
+        "video_on_disk": (d / "game.mp4").exists(),
         "has_review": (d / "review.jpg").exists(),
         "uploaded": (upload.status(d) or {}).get("remote", ""),
     }
@@ -407,6 +445,17 @@ class _Sink(io.RawIOBase):
         return data
 
 
+def _clip_sizes(d: Path, names: list[str]) -> list[int]:
+    """Bytes of each clip: an estimate, from its length, for those still to be made."""
+    found = {n: f.stat().st_size for n in names if (f := d / "clips" / n).exists()}
+    if len(found) == len(names):
+        return [found[n] for n in names]
+    windows, info = clip_files.windows(d), videostore.stored(d) or {}
+    size = info.get("bytes") or ((d / "game.mp4").stat().st_size if (d / "game.mp4").exists() else 0)
+    rate = size / info["seconds"] if info.get("seconds") else 130_000
+    return [found.get(n) or int(rate * (windows[n][1] - windows[n][0])) for n in names]
+
+
 def _file_stream(path: Path):
     with open(path, "rb") as f:
         while chunk := f.read(1 << 18):
@@ -416,11 +465,21 @@ def _file_stream(path: Path):
 def _zip_stream(files: list[tuple[str, Path | bytes]]):
     """Yield a ZIP (stored: clips are already compressed video) as it's built."""
     sink = _Sink()
+    making = ThreadPoolExecutor(3)                       # clips that were cleaned up are cut a few ahead
+    try:
+        ready = [(n, making.submit(clip_files.at_hand, f) if isinstance(f, Path) else f) for n, f in files]
+        yield from _zip(sink, ready)
+    finally:
+        making.shutdown(wait=False, cancel_futures=True)
+
+
+def _zip(sink: _Sink, files):
     with zipfile.ZipFile(sink, "w", zipfile.ZIP_STORED, allowZip64=True) as z:
         for name, src in files:
             if isinstance(src, bytes):
                 z.writestr(name, src)
             else:
+                src = src.result()
                 info = zipfile.ZipInfo(name, time.localtime(src.stat().st_mtime)[:6])
                 with z.open(info, "w", force_zip64=True) as w, open(src, "rb") as f:
                     while chunk := f.read(1 << 20):
@@ -497,7 +556,7 @@ def create_app(settings: config.Settings) -> FastAPI:
     @app.post("/api/games/{folder}/{sheet}/rerun", status_code=202)
     def rerun(folder: str, sheet: str):
         d = sheet_dir(folder, sheet)
-        if not (d / "game.mp4").exists():
+        if not videostore.available(d):
             raise HTTPException(400, "The full game video is missing. Process the game again from Streams.")
         return asdict(state.rerun(d))
 
@@ -514,7 +573,7 @@ def create_app(settings: config.Settings) -> FastAPI:
         if clips:
             wanted = set(clips.split(","))
             rows = [r for r in rows if r["clip"] in wanted]
-        rows = [r for r in rows if r["clip"] and (d / "clips" / r["clip"]).exists()]
+        rows = [r for r in rows if clip_files.available(d, r["clip"])]
         if not rows:
             raise HTTPException(404, "no clips to export")
         buf = io.StringIO()
@@ -527,7 +586,7 @@ def create_app(settings: config.Settings) -> FastAPI:
         fname = f"{base}{'_selection' if clips else ''}.zip"
         g = _game_summary(d)
         data = downloads.send(g["id"], g["name"], g["sheet"], label or ("" if clips else "game"),
-                              [f for _, f in files[1:]], _zip_stream(files))
+                              _clip_sizes(d, [r["clip"] for r in rows]), _zip_stream(files))
         return StreamingResponse(data, media_type="application/zip",
                                  headers={"Content-Disposition": f'attachment; filename="{fname}"'})
 
@@ -539,12 +598,29 @@ def create_app(settings: config.Settings) -> FastAPI:
     @app.get("/media/{path:path}")
     def media(path: str, download: bool = False):
         full = (out / path).resolve()
+        if (out in full.parents and full.name == videostore.VIDEO and not full.exists()
+                and videostore.stored(full.parent)):
+            try:
+                url = videostore.link(full.parent)
+            except videostore.StoreError as e:
+                log.error("no link to the video of %s: %s", full.parent, e)
+                raise HTTPException(502, "The video store can't be reached right now.") from None
+            # asked for again each time, as the address stops working after a while
+            return RedirectResponse(url, 307, {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
+        if out in full.parents and full.parent.name == "clips" and not full.exists():
+            try:
+                clip_files.at_hand(full)
+            except FileNotFoundError:
+                raise HTTPException(404) from None
+            except OSError as e:
+                log.error("no clip %s: %s", full, e)
+                raise HTTPException(502, "This clip can't be made right now.") from None
         if out not in full.parents or not full.is_file() or full.suffix not in (".mp4", ".jpg"):
             raise HTTPException(404)
         if download and full.parent.name == "clips":     # followed like the zips
             d = full.parent.parent
             g = _game_summary(d)
-            data = downloads.send(g["id"], g["name"], g["sheet"], f"throw {full.name}", [full], _file_stream(full))
+            data = downloads.send(g["id"], g["name"], g["sheet"], f"throw {full.name}", [full.stat().st_size], _file_stream(full))
             return StreamingResponse(data, media_type="video/mp4", headers={
                 "Content-Disposition": f'attachment; filename="{full.name}"', "Content-Length": str(full.stat().st_size)})
         return FileResponse(full, filename=full.name if download else None,

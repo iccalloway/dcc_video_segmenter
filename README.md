@@ -312,8 +312,9 @@ so the league can watch clips without running the tool.
 
 From then on, every game is uploaded as soon as it's processed, to
 `DCC Clips/<game>/sheet<N>/` in that Drive: the clips, `throws.csv` and
-`review.jpg`. The full game video isn't uploaded, since it's already on
-YouTube (set `upload_video = true` to include it). Games already processed
+`review.jpg`. The full game video isn't uploaded, since it's large (set
+`upload_video = true` to include it, or see [Video store](#video-store):
+YouTube only has the replays for a few weeks). Games already processed
 are uploaded on the next run, and failed uploads are retried every run. To
 upload right away:
 
@@ -328,6 +329,63 @@ you start it with `dcc-segment web --config config/my_games.toml`.
 
 Sharing the Drive folder with the league is up to you, in Google Drive.
 
+## Video store
+
+The club's replays stay on YouTube for only two or three weeks, so the full
+game videos (about 1 GB each) are often the only copies. They can be kept in
+cloud file storage, such as [Cloudflare R2](https://developers.cloudflare.com/r2/):
+
+1. Make a **private** bucket, and a key with *Object Read & Write* for only
+   that bucket.
+2. Add it to rclone as an S3 remote (`rclone config`: type `s3`, provider
+   `Cloudflare`, endpoint `https://<account id>.r2.cloudflarestorage.com`,
+   `acl = private`, `no_check_bucket = true`). In Docker, run that as
+   `docker compose run --rm web rclone config`. Never commit the key.
+3. Add the bucket to your config's `[settings]`:
+
+   ```toml
+   video_store = "r2:dcc-games"
+   ```
+
+From then on, each game's video is copied there once it's processed, and the
+copy's size is checked. `dcc-segment upload CONFIG` copies the videos of games
+processed earlier; `dcc-segment run` also retries failed ones.
+
+`dcc-segment web` does both too, a few minutes after it starts and then every
+six hours.
+
+If a game's `game.mp4` isn't on your disk, the web app plays the stored copy,
+and fetches it for as long as a re-run or a correction needs it. The browser gets it straight from the store through a
+private link, which works for 12 hours for anyone who has it. Deleting a game's
+folder leaves its video in the store.
+
+### Freeing disk space
+
+Nothing is removed from your disk unless you also set how long to keep it:
+
+```toml
+keep_days = 14             # 0, the default, keeps everything
+```
+
+A game's video is then removed from the disk once it has been in the store
+that long and the game's throws haven't changed since, and its clips once they
+haven't been used for that long. That leaves about 20 MB per game. Right
+before, the stored copy is checked: its size, and that it opens and is as long
+as the game. With `upload` set, a game also has to be uploaded first.
+
+Clips are cut again from the stored video when someone downloads or analyzes
+them, which takes about a second each. The stored video is then the only copy,
+so don't empty the bucket, and consider a
+[bucket lock](https://developers.cloudflare.com/r2/buckets/bucket-locks/).
+
+`dcc-segment run` and `dcc-segment web` clean up by themselves. To see what would
+go, or to do it now:
+
+```bash
+dcc-segment cleanup config/my_games.toml --dry-run
+dcc-segment cleanup config/my_games.toml --days 3    # instead of keep_days
+```
+
 ## Config reference
 
 ```toml
@@ -339,6 +397,8 @@ max_age_days = 21          # stop retrying a game after this (raise it for old g
 clips = true               # cut one clip per throw
 upload = ""                # rclone destination, e.g. "gdrive:DCC Clips" ("" = off)
 upload_video = false       # also upload the full game video
+video_store = ""           # keep the full videos here, e.g. "r2:dcc-games" ("" = only on disk)
+keep_days = 0              # with video_store: remove videos and clips from the disk after this many days (0 = never)
 
 [[draw]]                   # one game
 name = "Wednesday Doubles 2026-12-02"
@@ -373,6 +433,7 @@ git.
 | `dcc-segment schedule run CONFIG` | Run that config now and then hourly in the foreground (`--every MIN` to change), for Docker or a server. |
 | `dcc-segment record --name N --sheet S --start T` | Record a live stream instead of using the replay (only needed if replays stop being available). |
 | `dcc-segment upload CONFIG` | Upload processed games not yet uploaded to the config's `upload` destination. `--to REMOTE` to override it, `--game TEXT`, `--force` to upload again, `--dry-run`. |
+| `dcc-segment cleanup CONFIG` | Remove videos and clips from the disk that the video store has, after `keep_days`. `--days N` instead of that, `--game TEXT`, `--dry-run`. |
 | `dcc-segment doctor` | Check that ffmpeg and yt-dlp are available. |
 
 ## Output
@@ -402,6 +463,7 @@ For each game and sheet: `games/<date>_<time>_<name>/sheet<N>/`
 - `shots/`: what throws did to the stones, for throws analysed on the game's page.
 - `analysis.json`: which version of the detection made the results, and when.
 - `upload.json`: where and when the sheet was uploaded (only with `upload`).
+- `video.json`: where the full video is stored (only with `video_store`).
 
 Disk use is roughly 0.7 GB per game video plus 0.6 GB of clips.
 
@@ -452,6 +514,9 @@ Code: [`src/dcc_segmenter/`](src/dcc_segmenter/) (Python) and
 - `corrections.py`: applies manual corrections to a game's results, and keeps them through a re-run.
 - `scheduler.py`: the hourly job (launchd, cron, or a foreground loop).
 - `upload.py`: uploads with rclone.
+- `videostore.py`: keeps the full videos in cloud file storage.
+- `clips.py`: makes a throw's clip when it's needed.
+- `tidy.py`: frees disk space (`keep_days`).
 - `web/app.py`: the web app's API (FastAPI).
 - `web/leagues.py`: the leagues' draw times and rules, for the web app.
 - `live.py`: live recording.

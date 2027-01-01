@@ -77,7 +77,7 @@ def sheet(tmp_path, monkeypatch):
     """An analysed sheet whose clips hold the start time they were cut at."""
     cut = []
 
-    def run(cmd, check):
+    def run(cmd, check, **kw):
         cut.append(float(cmd[cmd.index("-ss") + 1]))
         with open(cmd[-1], "w") as f:
             f.write(cmd[cmd.index("-ss") + 1])

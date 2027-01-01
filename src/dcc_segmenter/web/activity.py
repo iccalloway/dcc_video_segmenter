@@ -10,7 +10,6 @@ import time
 from bisect import bisect_right
 from dataclasses import dataclass, field
 from itertools import accumulate
-from pathlib import Path
 from typing import Callable, Iterator
 
 from fastapi import HTTPException
@@ -167,11 +166,11 @@ class Downloads(Tasks):
         super().__init__()
         logging.getLogger("uvicorn.error").addFilter(_Quiet())
 
-    def send(self, game_id: str, name: str, sheet: int, label: str, clips: list[Path], data: Iterator[bytes]) -> Iterator[bytes]:
-        """data, listed while it's being sent."""
+    def send(self, game_id: str, name: str, sheet: int, label: str, sizes: list[int], data: Iterator[bytes]) -> Iterator[bytes]:
+        """data, listed while it's being sent. sizes: of each file, more or less."""
         with self.lock:
-            upto = list(accumulate(c.stat().st_size for c in clips))     # how much is sent when each file is
-            d = Download(next(self.ids), game_id, name, sheet, label, total=len(clips), size=upto[-1])
+            upto = list(accumulate(sizes))                             # how much is sent when each file is
+            d = Download(next(self.ids), game_id, name, sheet, label, total=len(sizes), size=upto[-1])
             self._add(d)
 
         def chunks():
@@ -186,6 +185,7 @@ class Downloads(Tasks):
                     d.sent = min(d.size, d.sent + len(chunk))
                     d.done = bisect_right(upto, d.sent)
                 with self.lock:
+                    d.sent, d.done = d.size, d.total
                     d.end("done")
             finally:                                     # also when the browser went away
                 with self.lock:

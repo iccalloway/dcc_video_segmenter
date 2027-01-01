@@ -14,6 +14,7 @@ import { GuardRule, ShotNotes, ShotPanel } from "../components/ShotPanel";
 import { clock, over, starts, Timeline } from "../components/Timeline";
 import { useShots } from "../components/shots";
 import { fmtDraw, usePoll } from "../util";
+import { useRenew } from "../renew";
 
 
 const TEAM = { yellow: "Yellow", red: "Red", "": "Unknown" };
@@ -101,6 +102,11 @@ export function GameView({ id }: { id: string }) {
     else if (!waiting) v.addEventListener("loadedmetadata", go, { once: true });
     setStarted(true);
   };
+  const renew = useRenew((_, t, paused) => {
+    const to = goal.current ?? t;
+    goal.current = null;
+    if (to > 0) playFrom(to, paused);
+  });
   const isOver = (r: Throw) => {
     const next = playable[playable.indexOf(r) + 1];
     return Math.min(over(r, shots.results), next ? starts(next) - 0.3 : Infinity);
@@ -278,6 +284,7 @@ export function GameView({ id }: { id: string }) {
                   </>
                 )}
                 {corrected && <><dt>Corrections</dt><dd><CorrectionsNote game={game} reload={reload} /></dd></>}
+                {game.video_stored && <><dt>Full video</dt><dd>{game.video_on_disk ? "On the server, with a copy in the video store" : "In the video store"}</dd></>}
                 {game.uploaded && <><dt>Saved to</dt><dd title="Uploaded with rclone">{game.uploaded}</dd></>}
               </dl>
               {game.video && (
@@ -344,8 +351,9 @@ export function GameView({ id }: { id: string }) {
         <div className="video-panel">
           <div className="player">
             <video ref={video} controls playsInline preload="metadata"
-              onTimeUpdate={(e) => { keepTo(e.currentTarget, !e.currentTarget.paused); follow(); }}
+              onTimeUpdate={(e) => { renew.follow(e); keepTo(e.currentTarget, !e.currentTarget.paused); follow(); }}
               onSeeked={(e) => keepTo(e.currentTarget, false)}
+              onSeeking={renew.follow} onError={(e) => full && renew.onError(e)}
               onPlay={(e) => { setStarted(true); keepTo(e.currentTarget, false); }} />
             {!current && !started && <div className="player-empty">Select a throw to watch it</div>}
           </div>

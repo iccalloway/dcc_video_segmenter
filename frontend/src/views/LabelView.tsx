@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, Game, LabelRow, media } from "../api";
 import { byTime, endProblems, fmtT, needsLook, parseT, renumber, renumberFrom, Row, sectionEnds, suggest } from "../labels";
 import { fmtDraw } from "../util";
+import { useRenew } from "../renew";
 
 type Filter = "look" | "unchecked" | "all";
 const LEAD_IN = 5; // seconds shown before the delivery
@@ -104,6 +105,13 @@ export function LabelView({ id }: { id: string }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [speed, setSpeed] = useState(1);
   const video = useRef<HTMLVideoElement>(null);
+
+  const renew = useRenew((v, t, paused) => v.addEventListener("loadedmetadata", () => {
+    v.currentTime = t;
+    v.playbackRate = speed;            // loading it again resets this
+    if (!paused) v.play().catch(() => {});
+  }, { once: true }));
+
   const list = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -318,7 +326,8 @@ export function LabelView({ id }: { id: string }) {
         </div>
       )}
           {game.has_game_video ? (
-            <div className="player"><video ref={video} src={media.gameVideo(id)} controls playsInline preload="metadata" /></div>
+            <div className="player"><video ref={video} src={media.gameVideo(id)} controls playsInline preload="metadata"
+              onTimeUpdate={renew.follow} onSeeking={renew.follow} onError={renew.onError} /></div>
           ) : (
             <div className="notice error">The full game video isn't in this game's folder, so there's nothing to watch.</div>
           )}

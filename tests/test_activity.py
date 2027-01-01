@@ -220,13 +220,11 @@ def test_a_single_clip_is_listed_too(client):
     assert len(client.get("/api/activity").json()["downloads"]) == 1
 
 
-def test_downloads_can_be_cancelled_and_abandoned(tmp_path):
-    f = tmp_path / "a.mp4"
-    f.write_bytes(b"\0" * 30)
+def test_downloads_can_be_cancelled_and_abandoned():
     downloads = Downloads()
 
     def start():
-        return downloads.send(GAME, "Test", 2, "game", [f], iter([b"\0" * 10] * 3))
+        return downloads.send(GAME, "Test", 2, "game", [30], iter([b"\0" * 10] * 3))
     data = start()
     next(data)
     downloads.cancel(1)

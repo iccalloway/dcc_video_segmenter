@@ -87,7 +87,9 @@ export type GameSummary = {
   clips: number;
   stones_per_end: number | null;
   video: string;
-  has_game_video: boolean;
+  has_game_video: boolean; // on the server or in the video store
+  video_stored: boolean; // the video store has a copy
+  video_on_disk: boolean;
   has_review: boolean;
   corrections: Corrections | null;
   outdated: boolean; // made with an older detection method than the app's

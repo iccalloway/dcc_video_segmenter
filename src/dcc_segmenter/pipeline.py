@@ -21,7 +21,8 @@ import time
 from dataclasses import asdict
 from pathlib import Path
 
-from . import corrections, features, output, stopping
+from . import clips as clip_files
+from . import corrections, features, output, stopping, videostore
 from .eval import labels as L
 from .features.motion import Motion
 from .features.occupancy import Occupancy
@@ -69,10 +70,11 @@ def analyse(video: str | Path, out_dir: str | Path, stones_per_end: int = 16,
         if rows is not None:
             log.info("applying manual corrections")
             game.throws = corrections.result(rows, game.throws, stones_per_end)
-        if clips:
-            log.info("cutting clips")
-            output.export_clips(game, out_dir / "clips")
-        write_csv(game, out_dir / "throws.csv")
+        with clip_files.changing(out_dir):
+            if clips:
+                log.info("cutting clips")
+                output.export_clips(game, out_dir / "clips")
+            write_csv(game, out_dir / "throws.csv")
         _write_info(out_dir, method=METHOD, time=time.time(), stones_per_end=stones_per_end, corrections=applied)
         if review:
             output.review_sheet(game, str(out_dir / "review.jpg"))
@@ -98,12 +100,14 @@ def apply_corrections(out_dir: str | Path, labels: str | Path, stones_per_end: i
     game = Game(out_dir / "game.mp4", stones_per_end, throws)
     for th in throws:
         th.clip = ""
-    if clips:
-        output.export_clips(game, out_dir / "clips", before)
-    write_csv(game, out_dir / "throws.csv")
+    with clip_files.changing(out_dir):
+        if clips:
+            output.export_clips(game, out_dir / "clips", before)
+        write_csv(game, out_dir / "throws.csv")
     _write_info(out_dir, corrections=applied)
     if (out_dir / "review.jpg").exists():
         output.review_sheet(game, str(out_dir / "review.jpg"))
+    board_cards(out_dir)                            # while the video is here; only read again if the last throw changed
     return game
 
 
@@ -117,7 +121,8 @@ def detected(out_dir: str | Path) -> list[Throw]:
 
 def board_cards(out_dir: str | Path) -> list[Card]:
     """The cards on the scoreboard around the game's last throw. Read once (it
-    takes a few seconds) and kept in scoreboard.json; [] without a video."""
+    takes a few seconds, or a minute if the video has to be fetched) and kept in
+    scoreboard.json; [] without a video."""
     out_dir = Path(out_dir)
     last = max((t.t for t in read_csv(out_dir / "throws.csv") if not t.suspect), default=None)
     made_for = {"version": Scoreboard.version, "last_throw": last}
@@ -127,9 +132,9 @@ def board_cards(out_dir: str | Path) -> list[Card]:
             return [Card(**c) for c in d["cards"]]
     except (OSError, ValueError, KeyError, TypeError):
         pass
-    if last is None or not (out_dir / "game.mp4").exists():
+    if last is None or not videostore.available(out_dir):
         return []
-    with GameVideo(out_dir / "game.mp4") as video:
+    with videostore.at_hand(out_dir), GameVideo(out_dir / "game.mp4") as video:
         up = cards(Scoreboard().compute(video, None, {"last_throw": last}))
     tmp = out_dir / (BOARD + ".tmp")
     tmp.write_text(json.dumps({**made_for, "cards": [asdict(c) for c in up]}) + "\n")

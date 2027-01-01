@@ -11,6 +11,8 @@ A config lists games to process and, optionally, settings:
     clips = true                    # cut one video clip per throw
     upload = "gdrive:DCC Clips"     # copy results here with rclone ("" = off)
     upload_video = false            # also upload the full game video
+    video_store = "r2:dcc-games"    # keep the full game videos here ("" = only on disk)
+    keep_days = 14                  # then remove videos and clips from the disk after this (0 = never)
 
     [[draw]]                        # one game
     name = "Thursday Competitive"
@@ -48,7 +50,9 @@ class Settings:
     lookback_days: int = 14
     clips: bool = True
     upload: str = ""              # rclone destination, e.g. "gdrive:DCC Clips"; "" = off
-    upload_video: bool = False    # also upload game.mp4 (it's on YouTube already)
+    upload_video: bool = False    # also upload game.mp4
+    video_store: str = ""         # rclone remote and bucket for the full videos (videostore.py); "" = off
+    keep_days: float = 0          # with video_store: free the disk after this many days (tidy.py); 0 = never
 
 
 @dataclass
