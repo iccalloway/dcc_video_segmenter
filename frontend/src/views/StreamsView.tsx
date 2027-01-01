@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, Cancelled, GameSummary, League, Stream, StreamList } from "../api";
 import { DAYS, Draw, drawsOn, gameLength, hasDraw, leaguesOn, NEAR } from "../leagues";
 import { ago, fmtDay, fmtTime, hhmm, isoDate, undated, usePoll } from "../util";
@@ -10,7 +10,8 @@ type Day = { date: string; label: string; t0: number; t1: number; lanes: Map<num
 /** A live stream has no length yet: it's only known to run until the list was read. */
 const streamEnd = (s: Stream, updated: number) => s.start + (s.duration ?? Math.max(updated - s.start, 900));
 
-const MAX_HOUR_LABELS = 14;
+const MIN_HOURS = 8;  // a day shows at least this much, so a short stream isn't stretched
+const HOUR_PX = 62;   // an hour is at least this wide: days that don't fit scroll
 
 function groupByDay(streams: Stream[], updated: number): Day[] {
   const days = new Map<string, Day>();
@@ -27,10 +28,16 @@ function groupByDay(streams: Stream[], updated: number): Day[] {
     if (!day.lanes.has(s.sheet)) day.lanes.set(s.sheet, []);
     day.lanes.get(s.sheet)!.push(s);
   }
-  // round the axis out to whole hours
+  // round the axis out to whole hours, and a short one to MIN_HOURS with the streams in the middle
   for (const day of days.values()) {
     day.t0 = Math.floor(day.t0 / 3600) * 3600;
     day.t1 = Math.ceil(day.t1 / 3600) * 3600;
+    const more = MIN_HOURS - (day.t1 - day.t0) / 3600;
+    if (more > 0) {
+      const midnight = new Date(`${day.date}T00:00`).getTime() / 1000;
+      day.t0 = Math.max(midnight, day.t0 - Math.floor(more / 2) * 3600);
+      day.t1 = day.t0 + MIN_HOURS * 3600;
+    }
   }
   return [...days.values()].sort((a, b) => b.date.localeCompare(a.date));
 }
@@ -97,7 +104,7 @@ export function StreamsView({ games }: { games: GameSummary[] }) {
             Refresh
           </button>
           <span className="grow" />
-          <a className="btn" href="#leagues">Leagues</a>
+          <a className="btn" href="#leagues">League Settings</a>
         </div>
         <p className="muted small">
           Each sheet streams a whole session as one video. Click your league's draw to fill in the form, or
@@ -161,7 +168,7 @@ function DayLeagues({ label, leagues, cancelled, onCancel }: {
       <h3>{label}</h3>
       {names.length > 0 && <>
         {off.length > 0 && <span className="muted small">{none ? "No leagues this day" : `Cancelled: ${off.join(", ")}`}</span>}
-        <button className="link small" aria-expanded={open} aria-label={`Leagues on ${label}`} onClick={() => setOpen(!open)}>{open ? "Done" : "Leagues This Day"}</button>
+        <button className="link" aria-expanded={open} aria-label={`Leagues on ${label}`} onClick={() => setOpen(!open)}>{open ? "Done" : "Leagues This Day"}</button>
         {open && (
           <div className="day-leagues small" role="group" aria-label={`Leagues playing on ${label}`}>
             <span className="muted">Playing:</span>
@@ -184,7 +191,6 @@ function DayTimeline({
   const pct = (t: number) => `${((t - day.t0) / span) * 100}%`;
   const hours: number[] = [];
   for (let t = day.t0; t <= day.t1; t += 3600) hours.push(t);
-  const step = [1, 2, 3, 6, 12].find((n) => hours.length / n <= MAX_HOUR_LABELS) ?? 24;
 
   const clickBar = (e: React.MouseEvent<HTMLDivElement>, s: Stream) => {
     const box = e.currentTarget.parentElement!.getBoundingClientRect();
@@ -205,18 +211,27 @@ function DayTimeline({
   const draws = drawsOn(leagues.filter((l) => !cancelled.includes(l.name)), day.date);
   const open = (sheet: number, ss: Stream[]) => draws.filter((d) => ss.some((s) => hasDraw(s, d))
     && !sheetGames(sheet).some((g) => Math.abs(new Date(g.draw).getTime() / 1000 - d.start) <= NEAR));
+  // a day that scrolls opens at its first draw or game, or else where its streams start
+  const played = [...streamed.map((d) => d.start), ...games.filter((g) => g.draw.startsWith(day.date)).map((g) => new Date(g.draw).getTime() / 1000)];
+  const first = Math.min(...(played.length ? played : [...day.lanes.values()].flat().map((s) => s.start)));
+  const scroller = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const box = scroller.current, track = box?.querySelector<HTMLElement>(".axis");
+    if (box && track) box.scrollLeft = ((first - 1200 - day.t0) / span) * track.offsetWidth;
+  }, [first, day.t0]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const pickDraw = (sheet: number, d: Draw) =>
     onPick({ date: day.date, time: d.time, sheet, at: d.start, league: d.league, minutes: d.minutes });
 
   return (
     <div className="day">
       <DayLeagues label={day.label} leagues={listed} cancelled={cancelled} onCancel={onCancel} />
-      <div className="axis" style={{ ["--hour" as string]: `${(3600 / span) * 100}%` }}>
-        {hours.map((t, i) =>
-          i % step ? null : (
-            <span key={t} style={{ left: pct(t) }}>{fmtTime(new Date(t * 1000)).replace(":00", "")}</span>
-          ),
-        )}
+      <div className="day-scroll" ref={scroller}><div style={{ minWidth: 80 + (span / 3600) * HOUR_PX }}>
+      <div className="lane hours">
+        <div className="label" />
+        <div className="axis">
+          {hours.map((t) => <span key={t} style={{ left: pct(t) }}>{fmtTime(new Date(t * 1000)).replace(":00", "")}</span>)}
+        </div>
       </div>
       {[...day.lanes.entries()].sort((a, b) => a[0] - b[0]).map(([sheet, ss]) => (
         <div className="lane" key={sheet}>
@@ -284,6 +299,7 @@ function DayTimeline({
           </div>
         </div>
       ))}
+      </div></div>
     </div>
   );
 }

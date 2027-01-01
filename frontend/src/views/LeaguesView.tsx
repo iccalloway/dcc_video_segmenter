@@ -54,7 +54,7 @@ export function LeaguesView() {
     <form className="leagues" onSubmit={save}>
       <div className="bar">
         <a href="#streams" className="back">← Streams</a>
-        <h1>Leagues</h1>
+        <h1>League Settings</h1>
       </div>
       <p className="muted small">
         Each league's draws are marked on the Streams page. Clicking one fills in the form with these settings.
