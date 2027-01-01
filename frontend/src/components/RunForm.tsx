@@ -5,6 +5,9 @@ import { RuleSelect } from "./RuleSelect";
 
 export type Pick = { date: string; time: string; sheet: number; at: number; league?: League; minutes?: number };
 
+const ANALYZE = "analyze-after"; // whether throws are analyzed afterwards: the last choice
+const remembered = () => { try { return localStorage.getItem(ANALYZE) === "1"; } catch { return false; } };
+
 export function RunForm({
   pick, sheets, onSubmitted,
 }: { pick: Pick | null; sheets: number[]; onSubmitted: () => void }) {
@@ -18,6 +21,7 @@ export function RunForm({
   const [preroll, setPreroll] = useState(15);
   const [duration, setDuration] = useState<number | "">("");
   const [redo, setRedo] = useState(false);
+  const [analyze, setAnalyze] = useState(remembered);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -57,7 +61,9 @@ export function RunForm({
         preroll_min: preroll,
         duration_min: duration === "" ? undefined : duration,
         redo,
+        analyse: analyze,
       });
+      try { localStorage.setItem(ANALYZE, analyze ? "1" : ""); } catch { /* it's just not remembered */ }
       onSubmitted();
     } catch (err) {
       setError((err as Error).message);
@@ -92,6 +98,9 @@ export function RunForm({
         Name <input type="text" value={name} placeholder="e.g. Thursday Competitive" onChange={(e) => setName(e.target.value)} />
       </label>
       <label>Free guard zone <RuleSelect value={rule} onChange={setRule} /></label>
+      <label className="check">
+        <input type="checkbox" checked={analyze} onChange={(e) => setAnalyze(e.target.checked)} /> Analyze Throws When Done
+      </label>
       <details>
         <summary>Options</summary>
         <div className="row2">
@@ -112,6 +121,7 @@ export function RunForm({
       <p className="muted small">
         The draw time can be approximate: the cut starts {preroll} minutes before it, and the throws are
         found inside. It takes about 5–10 minutes per game.
+        {analyze && " You can watch the game as soon as that's done. Its throws are analyzed after any other streams, which can take another 10–20 minutes."}
       </p>
       {error && <div className="notice error">{error}</div>}
       <button className="btn primary" type="submit" disabled={busy || !date}>

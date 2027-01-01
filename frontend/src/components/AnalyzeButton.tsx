@@ -2,17 +2,18 @@ import { ReactNode } from "react";
 import { AnalyzeIcon } from "./AnalyzeIcon";
 import { ShotResults } from "./shots";
 
-/** Analyzes `clips`. `by` names the button, so its progress and Stop show up where it was clicked. */
+/** Analyzes `clips`. `by` names the button, so it's off while what it started is running: the Activity dock shows how far that is. */
 export function AnalyzeButton({ shots, by, clips, className = "btn", title, children }: {
   shots: ShotResults; by: string; clips: string[]; className?: string; title?: string; children: ReactNode;
 }) {
   const batch = shots.started(by);
+  if (batch && !by.startsWith("throw ")) {
+    return <button className={className} disabled title="Being analyzed: see Throw Analyses below"><AnalyzeIcon /> <span>{children}</span></button>;
+  }
   if (batch) {
     return (
       <span className="analyzing" role="status">
-        {batch.cancelling ? "Stopping…" : batch.status === "queued" ? "Waiting…"
-          : batch.total > 1 ? `Analyzing ${Math.min(batch.done + 1, batch.total)} of ${batch.total}…` : "Analyzing…"}
-        {batch.total > 1 && batch.can_cancel && <button className="link" onClick={() => shots.stop(batch.id)}>Stop</button>}
+        {batch.status === "queued" ? "Waiting…" : "Analyzing…"}
       </span>
     );
   }

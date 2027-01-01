@@ -53,6 +53,8 @@ export type Batch = Task & {
   total: number;
   done: number; // with those that failed
   failed: Record<string, string>; // clip -> why
+  background: boolean; // a whole game, by itself after processing: everything else goes first
+  held: boolean; // it's waiting for streams being processed
 };
 
 /** A zip of clips being sent. */
@@ -69,6 +71,7 @@ export type JobRequest = {
   preroll_min?: number;
   rule?: FreeGuardRule; // kept for the game if it isn't its league's
   redo?: boolean;
+  analyse?: boolean; // also analyze its throws afterwards
 };
 
 /** Manual corrections of a game, and whether its throws and clips include them. */
@@ -88,6 +91,7 @@ export type GameSummary = {
   throws: number;
   ends: number;
   checks: number;
+  flagged: number; // throws whose drawing someone said looks wrong
   clips: number;
   stones_per_end: number | null;
   video: string;
@@ -160,6 +164,18 @@ export type Shot = {
   sure: boolean;
 };
 
+/** A throw whose drawing was flagged as wrong: as it was then, and as it is now. */
+export type Marked = {
+  game_id: string; name: string; draw: string; sheet: number;
+  key: string; clip: string; time: number;
+  at: string; // when it was flagged, ISO local time
+  version: number; // of the analysis then
+  note: string;
+  marked: Shot;
+  now: Shot | null;
+  state: "same" | "changed" | "none" | "gone"; // none: not analyzed since the analysis was improved; gone: the throw was corrected
+};
+
 export type FreeGuardRule = "four" | "five" | "doubles" | "off";
 
 /** A league's draws and rules (src/dcc_segmenter/web/leagues.py). */
@@ -176,7 +192,8 @@ export type League = {
 export type Cancelled = Record<string, string[]>;
 /** source: the club's scoreboard, or an estimate from where the stones lay. colour null: a blank end. */
 export type EndScore = { end: string; source: "board" | "stones"; colour: "red" | "yellow" | null; points: number };
-export type Shots = { rule: FreeGuardRule; shots: Record<string, Shot> };
+/** flagged: the clips whose drawing looks wrong. */
+export type Shots = { rule: FreeGuardRule; flagged: string[]; shots: Record<string, Shot> };
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
   // reading takes well under a second, so say so when the server is stuck rather than wait for ever
@@ -234,6 +251,20 @@ export const api = {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ rule }),
+    }),
+  marked: () => call<Marked[]>("api/marked"),
+  noteMarked: (id: string, key: string, note: string) =>
+    call<Marked[]>(`api/marked/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ key, note }),
+    }),
+  unmark: (id: string, key: string) => call<Marked[]>(`api/marked/${id}?key=${encodeURIComponent(key)}`, { method: "DELETE" }),
+  flagShot: (id: string, clip: string, wrong: boolean) =>
+    call<Shots>(`api/shots/${id}/${encodeURIComponent(clip)}/flag`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ wrong }),
     }),
   /** One after the other, on the server; the results are in `shots` as they come. */
   analyseShots: (id: string, clips: string[], label: string) =>

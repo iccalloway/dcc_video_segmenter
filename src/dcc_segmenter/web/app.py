@@ -36,7 +36,7 @@ from ..eval import labels as L
 from . import leagues
 from .activity import Downloads
 from .label_api import add_label_routes
-from .shots_api import add_shot_routes, game_rule, keep_rule
+from .shots_api import WANTED, add_shot_routes, game_rule, keep_rule, marked
 
 log = logging.getLogger(__name__)
 STATIC = Path(__file__).parent / "static"
@@ -60,6 +60,7 @@ class Job:
     preroll_min: float
     redo: bool = False
     rule: str = ""                  # free guard zone rule; "" = the league's
+    analyse: bool = False           # also analyse its throws afterwards
     rerun: bool = False             # analyse the video already on disk again
     status: str = "queued"          # queued | running | done | failed | cancelled
     stages: list[str] = field(default_factory=list)       # those it goes through (progress.py)
@@ -87,6 +88,7 @@ class JobRequest(BaseModel):
     preroll_min: float | None = Field(default=None, ge=0, le=90)
     rule: leagues.Rule | None = Field(default=None, description="free guard zone rule, if not the league's")
     redo: bool = False
+    analyse: bool = Field(default=False, description="also analyse its throws afterwards")
 
 
 class _JobLog(logging.Handler):
@@ -120,6 +122,7 @@ class State:
         self.game_locks: dict[str, threading.Lock] = {}   # held while a game's files are rewritten
         self.applying: dict[str, threading.Timer] = {}    # games whose corrections are being applied
         self.apply_errors: dict[str, str] = {}
+        self.analyse_game = lambda d: None                 # in the background; set by create_app
         self.refreshing = False
         self.refresh_error = ""
         self.refresh_tried = 0.0        # last attempt, so a failing one isn't repeated at once
@@ -215,7 +218,7 @@ class State:
                   name=req.name.strip() or f"Sheet {req.sheet} {req.start:%Y-%m-%d %H%M}",
                   duration_min=req.duration_min or (120 if spe == 10 else 135),
                   preroll_min=req.preroll_min if req.preroll_min is not None else self.settings.preroll_min,
-                  rule=req.rule or "", redo=req.redo)
+                  rule=req.rule or "", redo=req.redo, analyse=req.analyse)
         job.game_id = f"{job.game().folder}/sheet{job.sheet}"
         job.stages = self._stages(progress.STAGES)
         self.jobs[job.id] = job
@@ -240,6 +243,11 @@ class State:
     def views(self) -> list[dict]:
         with self.lock:
             return [self.view(j) for j in sorted(self.jobs.values(), key=lambda j: -j.id)]
+
+    def busy(self) -> bool:
+        """Streams are being processed or waiting, or corrections applied: other work can wait."""
+        with self.lock:
+            return bool(self.applying) or any(j.status in ("queued", "running") for j in self.jobs.values())
 
     def cancel(self, id_: int):
         with self.lock:
@@ -400,6 +408,11 @@ class State:
             # only kept when it isn't the league's, so the game follows a change to that
             if new and job.rule and job.rule != game_rule(d, self.league_rule):
                 keep_rule(d, job.rule)
+            if job.analyse:
+                try:
+                    self.analyse_game(d)
+                except Exception:  # noqa: BLE001  (the game itself is fine)
+                    log.exception("the throws of %s aren't analysed", job.game_id)
             self._done(job, d)
         else:
             job.status = "failed"
@@ -443,6 +456,7 @@ def _game_summary(d: Path) -> dict:
         "draw": src.get("draw") or draw,
         "throws": len(rows), "ends": len({r["end"] for r in rows}),
         "checks": len({r["end"] for r in rows if r["check"]}),
+        "flagged": marked(d),
         "clips": sum(1 for r in rows if r["clip"]),
         "stones_per_end": _stones_per_end(d),
         "outdated": pipeline.method_used(d) < pipeline.METHOD,
@@ -620,7 +634,13 @@ def create_app(settings: config.Settings) -> FastAPI:
                                  headers={"Content-Disposition": f'attachment; filename="{fname}"'})
 
     add_label_routes(app, settings.labels_dir, out, sheet_dir, changed=state.apply_soon)
-    analyses = add_shot_routes(app, sheet_dir, state.league_rule, _stones_per_end, _game_summary)
+    analyses = add_shot_routes(app, out, sheet_dir, state.league_rule, _stones_per_end, _game_summary, hold=state.busy)
+    state.analyse_game = analyses.want
+    for f in out.glob(f"*/sheet*/shots/{WANTED}"):            # not finished when the app was stopped
+        try:
+            analyses.want(f.parent.parent)
+        except Exception:  # noqa: BLE001
+            log.exception("the throws of %s aren't analysed", f.parent.parent)
     downloads = Downloads()
     leagues.add_league_routes(app, state.leagues_path, state.cancelled_path)
 

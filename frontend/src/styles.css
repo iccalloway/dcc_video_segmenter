@@ -159,10 +159,14 @@ form .filled { margin: -6px 0 10px; }
 .table.games tbody tr { cursor: pointer; }
 .table.games tbody tr:hover { background: var(--hover); }
 @media (max-width: 700px) { /* a phone: what tells games apart, then the corrections */
-  .table.games th, .table.games td { padding: 8px; }
+  .table.games th, .table.games td { padding: 8px 6px; }
   .table.games :is(th, td):is(:nth-child(4), :nth-child(5), :nth-child(6)) { display: none; }
-  .table.games .when { white-space: normal; min-width: 96px; }
+  .table.games .when { white-space: normal; min-width: 88px; }
+  .table.games .wide { display: none; }
+  .table.games .row-tools .btn { padding: 4px 7px; }
 }
+.table .row-tools { display: flex; flex-wrap: wrap; gap: 6px; }
+.table .row-tools .btn { padding: 4px 9px; font-size: 12.5px; white-space: nowrap; }
 .table .title { font-weight: 600; color: var(--ink); }
 .table .title:hover { color: var(--accent); }
 .table .when, .table .notes > * { white-space: nowrap; }
@@ -344,14 +348,26 @@ main:has(> .game-page), main:has(> .stream-page) { max-width: none; padding: 0; 
 .counts { gap: 8px; }
 .bar.shot-links { min-height: 50px; margin: 0; padding: 0 12px; }
 .shot-links { container-type: inline-size; }              /* not the panel: .shot-empty's height is measured from the page */
-@container (max-width: 300px) { .shot-links .status { display: none; } } /* no room beside the links */
-@container (max-width: 210px) { .shot-links .wide { display: none; } .shot-links .link { font-size: 12.5px; } .shot-links > button { margin-left: 4px; } .shot-links > button svg { display: none; } }
+@container (max-width: 360px) { .shot-links .status { display: none; } } /* no room beside the links */
+@container (max-width: 280px) { .shot-links .grow { display: none; } .shot-links > :nth-child(1 of :not(.grow, .status)) { margin-left: auto; } .shot-links .link { font-size: 12px; } .shot-links > button:has(svg) > span { display: none; } } /* Re-Analyze is its icon */
 .shot-tabs .seg { margin: 0; background: var(--panel); }
 /* the ice, with Before/After on it, above the back line so no stone is under them */
 .shot-card { background: #eef3f6; border: 1px solid #c3ced8; border-radius: var(--radius); overflow: hidden; }
 .sheet { width: 100%; display: block; }
 .shot-empty { display: grid; place-items: center; height: calc(var(--drawing) * 1.7761 + 42.5px); padding: 16px; text-align: center; color: var(--muted);
   border-bottom: 1px solid var(--line); }
+/* flagged analyses */
+.flagged-game h2 { margin: 18px 0 8px; }
+.mark { display: flex; flex-wrap: wrap; gap: 16px 20px; margin-bottom: 12px; padding: 14px 16px; border: 1px solid var(--edge); border-radius: 10px; background: var(--panel); }
+.mark-side { flex: 1 1 300px; max-width: 560px; display: grid; gap: 10px; align-content: start; min-width: 0; }
+.mark-head, .mark-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.mark video { width: 100%; aspect-ratio: 16 / 9; border-radius: 6px; background: #000; }
+.mark-side label { color: var(--muted); }
+.mark-side input { display: block; box-sizing: border-box; width: 100%; margin-top: 4px; padding: 7px 9px; border: 1px solid var(--edge-2); border-radius: 6px; background: var(--panel); color: var(--ink); font: inherit; }
+.mark figure { flex: 0 0 200px; width: 200px; margin: 0; }
+.mark figcaption { margin-bottom: 4px; font-weight: 600; }
+.mark figure > :last-child { margin-top: 6px; }
+@media (max-width: 560px) { .mark figure { flex: 1 1 140px; } .mark .shot-tabs { flex-wrap: wrap; height: auto; } }
 /* the game over time, and below it the listed end's throws, drawn wider */
 .timeline { display: grid; grid-template-columns: 48px minmax(0, 1fr); column-gap: 8px; align-items: center; grid-column: 1 / -1; min-width: 0; padding: 12px 16px;
   border: 1px solid var(--edge); border-radius: 10px; background: var(--panel); box-shadow: 0 1px 3px rgba(var(--shade), .07); font-variant-numeric: tabular-nums; }

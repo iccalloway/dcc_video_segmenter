@@ -22,7 +22,7 @@ from pathlib import Path
 from . import config, videostore
 
 log = logging.getLogger(__name__)
-GAMES = ["- upload.json", "+ /leagues.json", "+ /cancelled_leagues.json",
+GAMES = ["- upload.json", "- wanted.json", "+ /leagues.json", "+ /cancelled_leagues.json",
          "+ /*/DONE", "+ /*/GAVE_UP", "+ /*/sheet*/*.json", "+ /*/sheet*/*.csv",
          "+ /*/sheet*/review.jpg", "+ /*/sheet*/shots/*.json", "- **"]
 LABELS = ["+ /*.csv", "- **"]

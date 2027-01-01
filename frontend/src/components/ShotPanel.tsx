@@ -9,15 +9,17 @@ import { ShotResults } from "./shots";
 /** The stones before and after the chosen throw, beside the video. */
 export function ShotPanel({ shots, clip }: { shots: ShotResults; clip: string }) {
   const [when, setWhen] = useState<When>("after");
-  const shot = shots.results[clip];
+  const shot = shots.results[clip], wrong = shots.flagged.includes(clip);
   const links = (
     <div className="bar tight shot-links">
       <span className="status">Experimental</span>
       <span className="grow" />
       {shot && (
         <>
+          <button className={`link small flag${wrong ? " on" : ""}`} aria-pressed={wrong} onClick={() => shots.flag(clip, !wrong)}
+            title={wrong ? "Flagged as wrong. Click to take that back." : "Flag this analysis as wrong, so it can be improved"}>{wrong ? "⚑ Flagged" : "Flag Analysis"}</button>
           <PopOut label="Legend" className="legend-out" link hover><ShotLegend guards={shots.rule !== "off"} /></PopOut>
-          <AnalyzeButton shots={shots} by={`throw ${clip}`} clips={[clip]} className="link small">Re-Analyze<span className="wide"> Throw</span></AnalyzeButton>
+          <AnalyzeButton shots={shots} by={`throw ${clip}`} clips={[clip]} className="link small" title="Analyze this throw again">Re-Analyze</AnalyzeButton>
         </>
       )}
     </div>

@@ -29,7 +29,7 @@ export function GamesView({ games, error, reload }: { games: GameSummary[] | nul
             <thead>
               <tr>
                 <th>Game</th><th>Draw</th><th className="n">Sheet</th><th className="n">Ends</th><th className="n">Throws</th>
-                <th>Notes</th><th>Manual corrections</th>
+                <th>Notes</th><th aria-label="Corrections and flagged analyses" />
               </tr>
             </thead>
             <tbody>
@@ -51,9 +51,15 @@ export function GamesView({ games, error, reload }: { games: GameSummary[] | nul
                         <RerunStatus job={job} />
                         {g.outdated && !isActive(job) && <span className="status old">Older detection</span>}
                         {g.checks > 0 && <span className="warn-text">{g.checks} end{g.checks > 1 ? "s" : ""} to check</span>}
+                        <Corrections game={g} />
                       </div>
                     </td>
-                    <td><Corrections game={g} /></td>
+                    <td>
+                      <div className="row-tools">
+                        <a className="btn" href={`#corrections/${g.id}`}><span>Correct<span className="wide"> Throws</span></span></a>
+                        {g.flagged > 0 && <a className="btn" href={`#flagged/${g.id}`}><span>Flagged<span className="wide"> Analyses</span> ({g.flagged})</span></a>}
+                      </div>
+                    </td>
                   </tr>
                 );
               })}
@@ -65,20 +71,19 @@ export function GamesView({ games, error, reload }: { games: GameSummary[] | nul
   );
 }
 
-/** How far a game's manual corrections are, and the way to them. */
+/** How far a game's manual corrections are. */
 function Corrections({ game: g }: { game: GameSummary }) {
   const c = g.corrections;
   const started = c !== null && c.rows > 0;
   const all = started && c.checked === c.rows;
   return (
-    <div className="notes">
-      <a href={`#corrections/${g.id}`}>{started ? "Open" : "Correct throws"}</a>
+    <>
       {started && (all
-        ? <span className="ok-text">All {c.rows} checked</span>
-        : <span className="muted"><progress max={c.rows} value={c.checked} aria-hidden="true" /> {c.checked} of {c.rows} checked</span>)}
-      {(c?.state === "waiting" || c?.state === "failed") && <span className="warn-text" title={c.error || undefined}>Not applied</span>}
-      {c?.state === "updating" && <span className="muted">Applying…</span>}
+        ? <span className="ok-text">All {c.rows} throws checked</span>
+        : <span className="muted"><progress max={c.rows} value={c.checked} aria-hidden="true" /> {c.checked} of {c.rows} throws checked</span>)}
+      {(c?.state === "waiting" || c?.state === "failed") && <span className="warn-text" title={c.error || undefined}>Corrections not applied</span>}
+      {c?.state === "updating" && <span className="muted">Applying corrections…</span>}
       {!g.has_game_video && <span className="warn-text">Full game video missing</span>}
-    </div>
+    </>
   );
 }

@@ -211,7 +211,7 @@ export function GameView({ id }: { id: string }) {
     const free = clips.filter((c) => !shots.queue.includes(c) && !shots.running.includes(c));
     const left = free.filter((c) => !shots.results[c]), again = left.every((c) => shots.failed[c]);
     const where = only ? `End ${only}` : "the game";
-    if (!stones || (again && free.length < clips.length)) return { clips: [], again, word: "", title: "" };
+    if (!stones || (again && free.length < clips.length)) return { clips: [], again: false, word: "Analyze", title: "" };
     return {
       clips: again ? clips : left, again, word: again ? "Re-Analyze" : "Analyze",
       title: (again ? `Analyze all ${clips.length} throws of ${where} again. What's known now stays until each is done.`
@@ -243,7 +243,7 @@ export function GameView({ id }: { id: string }) {
         onClick={() => play(r)}
       >
         <span title={`${TEAM[r.team]} stone`}>S{r.stone}</span>
-        <span className="marks">{warn && <span className="warn" title={warn}>⚠</span>}</span>
+        <span className="marks">{warn && <span className="warn" title={warn}>⚠</span>}{shots.flagged.includes(r.clip) && <span className="warn" title="Its analysis was flagged as wrong">⚑</span>}</span>
         <span className="t">{elapsed(r)}</span>
         {state ? <span className={`did ${failed ? "err-text" : "muted"}`} title={failed || undefined}>{state}</span>
           : did && sum && (
@@ -294,6 +294,7 @@ export function GameView({ id }: { id: string }) {
                   title="One picture with the delivery and result of every throw">Download review sheet ↓</a>
               )}
               <a href={`#corrections/${game.id}`}>Correct these throws</a>
+              {(game.flagged > 0 || shots.flagged.length > 0) && <a href={`#flagged/${game.id}`}>View flagged analyses</a>}
               {game.has_game_video && !isActive(job) && (
                 <RerunButton games={[game]} text={game.outdated ? "Re-run with improved detection" : "Re-run"} onQueued={jobs.reload} />
               )}
